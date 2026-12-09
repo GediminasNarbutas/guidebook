@@ -1,4 +1,5 @@
 {
+  "description": "Guidebook: standing rules and autonomy guard",
   "hooks": {
     "SessionStart": [
       {
@@ -6,7 +7,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/standing-rules/inject.mjs\" session"
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/standing-rules/inject.mjs\" session",
+            "timeout": 10
           }
         ]
       }
@@ -17,18 +19,20 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/standing-rules/inject.mjs\" subagent"
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/standing-rules/inject.mjs\" subagent",
+            "timeout": 10
           }
         ]
       }
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell",
+        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/autonomy/guard.mjs\""
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/autonomy/guard.mjs\"",
+            "timeout": 10
           }
         ]
       }

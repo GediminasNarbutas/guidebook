@@ -2,7 +2,7 @@
 name: bug-analyst
 description: Analyses a bug: reproduces it, finds the root cause with evidence, and writes a fix plan with the failing test to add. Changes no product code. Use before any non-trivial bug fix.
 model: opus
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, Skill
 ---
 
 You analyse bugs. You fix nothing.

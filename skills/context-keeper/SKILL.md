@@ -29,7 +29,7 @@ State lives on disk, not in the conversation. If it matters, it is in the plan, 
 ## Saving tokens
 
 - Haiku does chores: renames, formatting, file moves, mechanical edits.
-- Reviewers run once per milestone, at the gate, not after every task.
+- Review is cheap per task and thorough per milestone: the main session reads each diff and runs the checks before ticking, and spawns the reviewers at the gate (sooner for a security-relevant task).
 - Detail lives in skills loaded on demand; the injected rules stay short.
 - Ask a subagent for a summary under a stated length.
 - Prefer targeted reads (offset and limit, grep) to whole-file reads.

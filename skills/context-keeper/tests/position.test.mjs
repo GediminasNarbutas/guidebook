@@ -153,3 +153,71 @@ test('position: dirty tree counts changed files', { skip: gitSkip }, () => {
   const out = positionBlock(root, readConfig(root));
   assert.match(out, /dirty \(2 changed files\)/i);
 });
+
+test('position: question headings inside a fenced code block are not counted', () => {
+  const root = tmp();
+  write(root, 'docs/PLAN.md', PLAN_MID);
+  write(root, 'docs/OPEN-QUESTIONS.md', '# Open\n\n### Q1: a\n\n### Q2: b\n\n```\n### Q3: example\n```\n\n~~~md\n### Q4: example\n~~~\n');
+  assert.match(positionBlock(root, readConfig(root)), /open questions: 2/i);
+});
+
+test('position: two question headings count 2', () => {
+  const root = tmp();
+  write(root, 'docs/PLAN.md', PLAN_MID);
+  write(root, 'docs/OPEN-QUESTIONS.md', '### Q3: a\n\n### Q9: b\n');
+  assert.match(positionBlock(root, readConfig(root)), /open questions: 2/i);
+});
+
+test('position: fenced headings and checkboxes are ignored', () => {
+  const root = tmp();
+  write(root, 'docs/PLAN.md', '### M1 Real milestone\n- [x] a\n```\n# Example\n- [ ] example task in fence\n```\n- [ ] real task\n');
+  const out = positionBlock(root, readConfig(root));
+  assert.match(out, /Milestone: M1 Real milestone/);
+  assert.match(out, /Next task: real task/);
+  assert.doesNotMatch(out, /example/);
+});
+
+test('position: tilde fences are ignored too', () => {
+  const root = tmp();
+  write(root, 'docs/PLAN.md', '### M1 x\n~~~\n- [ ] in fence\n~~~\n- [ ] outside\n');
+  assert.match(positionBlock(root, readConfig(root)), /Next task: outside/);
+});
+
+test('position: milestone is the nearest M heading, not a later sub-heading', () => {
+  const root = tmp();
+  write(root, 'docs/PLAN.md', '### M2 Current\n#### Notes\n- [ ] task\n');
+  assert.match(positionBlock(root, readConfig(root)), /Milestone: M2 Current/);
+});
+
+test('position: no M heading gives Milestone: unknown', () => {
+  const root = tmp();
+  write(root, 'docs/PLAN.md', '# Plan\n## Phase one\n- [ ] task\n');
+  assert.match(positionBlock(root, readConfig(root)), /Milestone: unknown/);
+});
+
+test('position: nested checkboxes count as tasks', () => {
+  const root = tmp();
+  write(root, 'docs/PLAN.md', '### M1 x\n- [x] parent\n  - [ ] nested task\n');
+  assert.match(positionBlock(root, readConfig(root)), /Next task: nested task/);
+});
+
+test('position: detached HEAD prints the short sha', { skip: gitSkip }, () => {
+  const root = tmp();
+  initRepo(root);
+  write(root, 'docs/PLAN.md', PLAN_MID);
+  commitAll(root);
+  git(root, 'checkout', '--detach');
+  assert.match(positionBlock(root, readConfig(root)), /Branch: detached at [0-9a-f]{4,}/);
+});
+
+test('readConfig keeps only valid values', () => {
+  const root = tmp();
+  write(root, '.guidebook/config.json', JSON.stringify({ autonomy: 'yolo', planPath: 5, decisionsPath: null, questionsPath: ['x'] }));
+  assert.deepEqual(readConfig(root), cfg());
+});
+
+test('readConfig accepts string paths and a valid autonomy', () => {
+  const root = tmp();
+  write(root, '.guidebook/config.json', JSON.stringify({ autonomy: 'merge', decisionsPath: 'd.md', questionsPath: 'q.md' }));
+  assert.deepEqual(readConfig(root), cfg({ autonomy: 'merge', decisionsPath: 'd.md', questionsPath: 'q.md' }));
+});

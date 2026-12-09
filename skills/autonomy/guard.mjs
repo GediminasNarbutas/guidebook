@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Autonomy guard: PreToolUse hook for Bash and PowerShell.
+// Autonomy guard: PreToolUse hook for Bash, PowerShell and the file-editing tools.
 // Reads the hook JSON on stdin. Prints nothing for commands it does not object to,
 // or one JSON decision (ask | deny). It never prints allow. Always exits 0.
+// Editing .guidebook/config.json (the autonomy setting itself) always asks.
 // Level comes from <project>/.guidebook/config.json, key "autonomy" (ask | push | merge).
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -30,6 +31,12 @@ function matchParen(src, open) {
     else if (c === ')' && --depth === 0) return i;
   }
   return src.length;
+}
+
+// word separators: space, tab, VT, FF, NBSP, U+2000 to U+200B, U+3000
+function isSep(c) {
+  const k = c.charCodeAt(0);
+  return k === 32 || k === 9 || k === 11 || k === 12 || k === 0xa0 || (k >= 0x2000 && k <= 0x200b) || k === 0x3000;
 }
 
 function tokenize(src, mode) {
@@ -123,7 +130,7 @@ function tokenize(src, mode) {
       }
       buf += c; i++; continue;
     }
-    if (c === ' ' || c === '\t') { flush(); i++; continue; }
+    if (isSep(c)) { flush(); i++; continue; }
     if (c === '\n' || c === '\r' || c === ';' || c === '|' || c === '&' || c === '(' || c === ')') {
       endSeg(); i++; continue;
     }
@@ -138,11 +145,15 @@ function tokenize(src, mode) {
     }
     if (c === '{') {
       if (has) { buf += c; braces++; i++; continue; }
-      const close = src.indexOf('}', i + 1);
-      const inner = close < 0 ? '' : src.slice(i + 1, close);
-      if (close > 0 && !/[\s'"]/.test(inner) && (inner.includes(',') || inner.includes('..'))) {
-        buf += c; has = true; braces++; i++; continue; // brace expansion {a,b}
+      // brace expansion {a,b}: a close brace within 256 characters, no space or quote inside
+      let expand = false, comma = false;
+      for (let k = i + 1, lim = Math.min(n, i + 257); k < lim; k++) {
+        const d = src[k];
+        if (d === '}') { expand = comma; break; }
+        if (d === "'" || d === '"' || isSep(d) || d === '\n' || d === '\r') break;
+        if (d === ',' || (d === '.' && src[k + 1] === '.')) comma = true;
       }
+      if (expand) { buf += c; has = true; braces++; i++; continue; }
       endSeg(); i++; continue;
     }
     if (c === '}') {
@@ -181,6 +192,9 @@ function exeName(v) {
   const base = s.slice(Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\')) + 1).toLowerCase();
   return base.replace(/\.(exe|cmd|bat|com)$/, '');
 }
+const UNRESOLVED_ARGS = 'These arguments are built at run time, so the guard cannot resolve them';
+// PowerShell splat: @args, @name, or the bare @ left when the tokenizer meets @( ... )
+const isSplat = (w) => !w.q && /^@([A-Za-z_]\w*)?$/.test(w.v);
 const pref = (name, full, min) => name.length >= min && full.startsWith(name);
 
 // flags and positionals of an argument list; vs = short flags taking a value, vl = long ones
@@ -230,12 +244,17 @@ const VAL = {
 function parseGit(args, c, out) {
   let i = 0;
   let foreign = c.foreign;
+  let pushTarget = false;
   while (i < args.length) {
     const t = args[i].v;
+    if (isSplat(args[i])) { out.push(F('unsure', 'splat', UNRESOLVED_ARGS)); return; }
     if (t === '-c') {
-      if (args[i + 1] && /^core\.hookspath(=|$)/i.test(args[i + 1].v)) {
+      const val = args[i + 1] ? args[i + 1].v : '';
+      if (/^core\.hookspath(=|$)/i.test(val)) {
         out.push(F('deny', 'skip-checks', 'Overriding git hooks (core.hooksPath)'));
       }
+      if (/^alias\./i.test(val)) out.push(F('unsure', 'alias', 'A git alias defined with -c (it can run anything)'));
+      if (/^(remote\..+\.(push|pushurl)|push\.default|remote\.pushdefault)(=|$)/i.test(val)) pushTarget = true;
       i += 2; continue;
     }
     if (t === '-C') { foreign = true; i += 2; continue; }
@@ -258,8 +277,18 @@ function parseGit(args, c, out) {
 
   // skipping checks, on any subcommand
   const noVerify = flags.some((f) => f.long && pref(f.name, 'no-verify', 4));
-  const dashN = ['commit', 'push', 'merge'].includes(sub) && flags.some((f) => !f.long && f.name === 'n');
+  // -n means --no-verify on git commit only (on push it is a dry run, on merge it is no stat)
+  const dashN = sub === 'commit' && flags.some((f) => !f.long && f.name === 'n');
   if (noVerify || dashN) out.push(F('deny', 'skip-checks', `Skipping checks (--no-verify) on git ${sub}`));
+
+  if (sub === 'push' && pushTarget) {
+    out.push(F('unsure', 'unknown-target', 'A -c override changes where this push goes, so the guard cannot resolve the target'));
+  }
+  if (sub === 'push' && rest.some(isSplat)) out.push(F('unsure', 'splat', UNRESOLVED_ARGS));
+  if (sub === 'subtree' && rest.some((w) => w.v.toLowerCase() === 'push')) {
+    out.push(F('unsure', 'unknown-target', 'git subtree push has a target the guard cannot resolve'));
+  }
+  if (sub === 'send-pack') out.push(F('unsure', 'unknown-target', 'git send-pack has a target the guard cannot resolve'));
 
   if (sub === 'push') parsePush(flags, pos, { ...c, foreign }, out);
   else if (sub === 'tag') parseTag(flags, pos, out);
@@ -354,6 +383,7 @@ function parseTag(flags, pos, out) {
 // ---------------------------------------------------------------- gh
 function parseGh(args, out) {
   const t = args.map((w) => w.v);
+  if (args.some(isSplat)) out.push(F('unsure', 'splat', UNRESOLVED_ARGS));
   const p = [];
   for (let i = 0; i < t.length && p.length < 2; i++) {
     const a = t[i];
@@ -387,9 +417,23 @@ function parseGh(args, out) {
       else if (/^--method=/i.test(a)) method = a.slice(9).toUpperCase();
       else if (/^(--field|--raw-field|--input)(=|$)/.test(a) || /^-[fF]/.test(a)) field = true;
     }
+    const graphql = t.slice(1).find((a) => !a.startsWith('-')) === 'graphql';
+    if (graphql) {
+      // a query read from a file, built by the shell, or sent with --input cannot be inspected
+      let unresolved = false;
+      for (let i = 0; i < args.length; i++) {
+        const a = t[i];
+        if (/^--input(=|$)/.test(a)) unresolved = true;
+        let tok = null, w = args[i];
+        if (/^(-[fF]|--(raw-)?field)$/.test(a) && args[i + 1]) { tok = t[i + 1]; w = args[i + 1]; }
+        else if (/^-[fF]./.test(a)) tok = a.slice(2);
+        else if (/^--(raw-)?field=/.test(a)) tok = a.slice(a.indexOf('=') + 1);
+        if (tok !== null && /^query=/.test(tok) && w.dyn) unresolved = true;
+      }
+      if (unresolved) { out.push(F('tag', 'api-write', 'Calling gh api graphql with a query the guard cannot read')); return; }
+    }
     const write = method ? method !== 'GET' : field;
     if (!write) return;
-    const graphql = t.slice(1).find((a) => !a.startsWith('-')) === 'graphql';
     if (graphql && !t.some((a) => /mutation/i.test(a) || /=@/.test(a)) && !method) return;
     out.push(F('tag', 'api-write', 'Calling a write endpoint with gh api'));
   }
@@ -414,14 +458,39 @@ function withWeak(out, from, weak) {
   for (let k = from; k < out.length; k++) out[k] = { ...out[k], weak: true };
 }
 
+// NAME=value, or PowerShell $name=value, $env:NAME=value
+const ASSIGN = /^(?:\$(?:[A-Za-z_]\w*:)?)?[A-Za-z_][A-Za-z0-9_]*=/;
+const SP_PARAMS = ['argumentlist', 'args', 'filepath', 'wait', 'nonewwindow', 'passthru', 'verb', 'workingdirectory',
+  'windowstyle', 'usenewenvironment', 'credential', 'loaduserprofile', 'redirectstandardinput',
+  'redirectstandardoutput', 'redirectstandarderror'];
+// Start-Process arguments: drop its own parameters, split array elements on commas
+function flattenStartProcess(rest) {
+  const flat = [];
+  for (const x of rest) {
+    if (!x.q && x.v.length >= 3 && x.v.startsWith('-') && !x.v.includes(',')) {
+      const nm = x.v.slice(1).toLowerCase();
+      if (SP_PARAMS.some((p) => p.startsWith(nm))) continue;
+    }
+    for (const part of x.v.split(',')) if (part) flat.push({ v: part, q: x.q, dyn: x.dyn });
+  }
+  return flat;
+}
+
 function evalSegment(words, c, depth, weak, out) {
   const ws = words.slice();
   while (ws.length) {
     const w = ws[0];
-    if (!w.q && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w.v)) {
+    const am = ASSIGN.exec(w.v);
+    if (am) {
       if (/^GIT_CONFIG_(PARAMETERS|KEY_\d+)=/i.test(w.v) && /hookspath/i.test(w.v)) {
         out.push(F('deny', 'skip-checks', 'Overriding git hooks (core.hooksPath)'));
       }
+      const val = w.v.slice(am[0].length);
+      const spaced = [...val].some(isSep);
+      // c="git push origin f": the value may be run later, so judge it as a weak finding
+      if (spaced) evalString(val, c, depth + 1, true, out);
+      // PowerShell: $r=git push origin f runs git
+      if (w.v.startsWith('$') && val && !spaced) { ws[0] = { v: val, q: w.q, dyn: w.dyn }; continue; }
       ws.shift(); continue;
     }
     if (!w.q && KEYWORDS.has(w.v.toLowerCase())) { ws.shift(); continue; }
@@ -442,7 +511,10 @@ function evalSegment(words, c, depth, weak, out) {
       if (j > 0 && (nm === 'git' || nm === 'gh')) {
         const rest = ws.slice(j + 1);
         const f0 = out.length;
-        if (nm === 'git') parseGit(rest, c, out); else parseGh(rest, out);
+        const sp = c0 === 'start-process' || c0 === 'saps' || c0 === 'start';
+        const argv = sp ? flattenStartProcess(rest) : rest;
+        if (sp && argv.some((x) => x.dyn || isSplat(x))) out.push(F('unsure', 'splat', UNRESOLVED_ARGS));
+        if (nm === 'git') parseGit(argv, c, out); else parseGh(argv, out);
         withWeak(out, f0, w2);
         if (['xargs', 'find', 'parallel'].includes(c0) && out.length > f0) {
           out.push(F('unsure', 'piped-args', 'This push gets its arguments from another command', { weak: true }));
@@ -594,13 +666,55 @@ const format = (decision, reason) => JSON.stringify({
 }) + '\n';
 
 // returns the text to print ('' for nothing); never throws
+const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+const CONFIG_REASON = 'Changing the autonomy setting needs your approval.';
+const READERS = new Set(['cat', 'type', 'less', 'more', 'head', 'tail', 'bat', 'get-content', 'gc', 'jq', 'grep',
+  'select-string', 'ls', 'dir', 'test', 'test-path', 'stat']);
+
+// true when a file path is <something>/.guidebook/config.json (case-insensitive, any slash style)
+export function isConfigPath(file, cwd) {
+  const flat = String(file).replace(/\\/g, '/');
+  const full = resolve(cwd, flat).replace(/\\/g, '/').replace(/\/+/g, '/').toLowerCase();
+  return /(^|\/)\.guidebook\/config\.json(:[^/]*)?[. ]*$/.test(full);
+}
+
+// true when a shell command mentions the config file and is not clearly a pure read
+export function referencesConfig(command) {
+  const text = String(command).toLowerCase().replace(/\\/g, '/');
+  if (!text.includes('.guidebook')) return false;
+  const chunks = text.split(/[;&|\n\r(){}`]/).map((x) => x.replace(/['"]/g, '').replace(/\/+/g, '/'));
+  let found = false;
+  for (const ch of chunks) {
+    if (!ch.includes('.guidebook')) continue;
+    const refers = /\.guidebook\/config\.json/.test(ch) || /\.guidebook\/?[^\s]{0,40}[*?[$]/.test(ch);
+    if (!refers) continue;
+    found = true;
+    const first = ch.split(/[\s\u200b]+/).find((x) => x) || '';
+    if (!READERS.has(exeName(first)) || /[>]/.test(ch)) return true;
+  }
+  // the folder and the file named in different places (cd .guidebook && ... config.json): unsure
+  if (!found) return text.includes('config.json') || /\.guidebook[^\s]{0,40}[*?[$]/.test(text);
+  return false;
+}
+
 export function run(raw, deps = {}) {
   let command = '';
+  let editTool = false;
   try {
     if (typeof raw !== 'string' || !raw.trim()) return '';
     const input = JSON.parse(raw);
     if (!input || typeof input !== 'object') return '';
-    if (input.tool_name !== undefined && input.tool_name !== 'Bash' && input.tool_name !== 'PowerShell') return '';
+    const tool = input.tool_name;
+    if (EDIT_TOOLS.has(tool)) {
+      editTool = true;
+      const ti = input.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {};
+      const file = typeof ti.file_path === 'string' && ti.file_path ? ti.file_path
+        : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
+      if (!file) return '';
+      const where = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
+      return isConfigPath(file, where) ? format('ask', CONFIG_REASON) : '';
+    }
+    if (tool !== undefined && tool !== 'Bash' && tool !== 'PowerShell') return '';
     const cmd = input.tool_input && input.tool_input.command;
     if (typeof cmd !== 'string' || !cmd.trim()) return '';
     command = cmd;
@@ -608,10 +722,15 @@ export function run(raw, deps = {}) {
     const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
     const root = (deps.findRoot || findRoot)(cwd);
     const level = (deps.readLevel || readLevel)(root);
+    const cfg = referencesConfig(command);
     const res = (deps.classify || classify)(command, { level, ...gitContext(root) });
+    if (cfg && res.decision !== 'deny') return format('ask', CONFIG_REASON);
     return res.decision === 'pass' ? '' : format(res.decision, res.reason);
   } catch {
-    return /\b(push|merge|tag|release)\b/i.test(command) ? format('ask', 'guard error, asking to be safe') : '';
+    // on any internal error, ask whenever git, gh or the .guidebook folder is involved
+    const text = editTool || !command ? (editTool && typeof raw === 'string' ? raw : '') : command;
+    const hit = editTool ? /\.guidebook/i.test(text) : /\b(git|gh)(\.exe)?\b/i.test(text) || /\.guidebook/i.test(text);
+    return hit ? format('ask', 'guard error, asking to be safe') : '';
   }
 }
 

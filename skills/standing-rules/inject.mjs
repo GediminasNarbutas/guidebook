@@ -30,12 +30,12 @@ export function buildContext({ kind, mode, rulesText, position, model }) {
     parts = [
       'Guidebook standing rules (light mode: no plan found in this project)',
       ...render(rules.filter((r) => r.light)),
-      'Run project setup to enable the full workflow.',
+      'No plan found in this project. Offer the owner to set one up; do not invent a setup command.',
     ];
   } else {
     parts = ['Guidebook standing rules (full mode)', ...render(rules)];
     if (position) parts.push('', position);
-    if (model && !/opus|fable/i.test(model)) {
+    if (typeof model === 'string' && model && !/opus|fable/i.test(model)) {
       parts.push('', `Note: these rules expect Opus for orchestration and Fable for planning; the current model is ${model}.`);
     }
   }
@@ -46,17 +46,36 @@ function readStdin() {
   try { return fs.readFileSync(0, 'utf8'); } catch { return ''; }
 }
 
+function readInput() {
+  try {
+    const raw = readStdin().trim();
+    const parsed = raw ? JSON.parse(raw) : {};
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  } catch (err) {
+    process.stderr.write(`guidebook inject: stdin ignored: ${err.message}\n`);
+  }
+  return {};
+}
+
+export function safePosition(root, config, compute = positionBlock) {
+  try {
+    return compute(root, config);
+  } catch (err) {
+    process.stderr.write(`guidebook inject: position failed: ${err && err.message ? err.message : err}\n`);
+    return 'Position: unavailable';
+  }
+}
+
 export function main(argv) {
   try {
     const kind = argv[2];
     if (kind !== 'session' && kind !== 'subagent') throw new Error(`unknown kind "${kind}", expected session or subagent`);
-    const raw = readStdin().trim();
-    const input = raw ? JSON.parse(raw) : {};
+    const input = readInput();
+    const rulesText = fs.readFileSync(path.join(here, 'core.md'), 'utf8');
     const root = findProjectRoot(typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd());
     const config = readConfig(root);
     const mode = detectMode(root, config);
-    const rulesText = fs.readFileSync(path.join(here, 'core.md'), 'utf8');
-    const position = kind === 'session' && mode === 'full' ? positionBlock(root, config) : '';
+    const position = kind === 'session' && mode === 'full' ? safePosition(root, config) : '';
     const additionalContext = buildContext({ kind, mode, rulesText, position, model: input.model });
     const hookEventName = kind === 'session' ? 'SessionStart' : 'SubagentStart';
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName, additionalContext } }));

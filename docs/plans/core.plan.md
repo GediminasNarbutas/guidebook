@@ -1,6 +1,6 @@
 # Guidebook core: build plan
 
-> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-09-core-design.md` · awaiting owner go-ahead
+> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-09-core-design.md` · approved by owner 2026-12-09
 
 ## Order of work
 

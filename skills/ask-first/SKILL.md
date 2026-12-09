@@ -32,10 +32,10 @@ Paths come from `.guidebook/config.json`. Defaults apply when a key is missing.
 | Decisions | `decisionsPath` | the `## Decisions` section of the plan |
 | Open questions | `questionsPath` | `docs/OPEN-QUESTIONS.md` |
 
-1. When you ask, add the question to the open questions file under the next free number. Numbers are never reused. Entries are never deleted.
-2. When the owner answers, move the entry to "Answered" with the date and the answer in the owner's words.
-3. Add a dated, numbered line to the decisions section. Quote the owner.
-4. Do both in the next commit.
+1. The questions file holds open questions only, one heading `### Q<n>: title` each.
+2. When you ask, add the question under the next number: one more than the highest `Q<n>` ever used, in the questions file or cited by a decision. Numbers are never reused.
+3. When the owner answers, add a dated, numbered entry to the decisions section. Quote the owner and cite `Q<n>`.
+4. Remove the answered entry from the questions file in the same commit.
 5. Change the plan only as far as the answer requires.
 
 ## No plan file

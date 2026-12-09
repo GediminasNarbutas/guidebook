@@ -148,17 +148,16 @@ test('internal error: outward-looking command asks, unrelated command prints not
   const a = JSON.parse(run(JSON.stringify(pre('git push origin x', tmp())), boom));
   assert.equal(a.hookSpecificOutput.permissionDecision, 'ask');
   assert.match(a.hookSpecificOutput.permissionDecisionReason, /guard error, asking to be safe/);
-  for (const w of ['gh pr merge 5', 'git tag v1', 'gh release create v1']) {
+  for (const w of ['gh pr merge 5', 'git tag v1', 'gh release create v1', 'git status']) {
     assert.equal(JSON.parse(run(JSON.stringify(pre(w, tmp())), boom)).hookSpecificOutput.permissionDecision, 'ask');
   }
   assert.equal(run(JSON.stringify(pre('npm test', tmp())), boom), '');
-  assert.equal(run(JSON.stringify(pre('git status', tmp())), boom), '');
 });
 
 test('internal error from a too-large command, end to end', () => {
   const d = tmp();
   const pad = 'echo aaaaaaaaaa; '.repeat(5000); // > 50,000 characters
-  assert.equal(guard(pre(pad + 'git status', d)), '');
+  assert.equal(guard(pre(pad + 'ls', d)), '');
   const out = guard(pre(pad + 'git push origin main', d));
   assert.equal(decisionOf(out), 'ask');
   assert.match(JSON.parse(out).hookSpecificOutput.permissionDecisionReason, /guard error/);
@@ -211,4 +210,113 @@ test('outside a git repo: bare push asks, default-branch push denies', { skip: s
   const d = tmp();
   assert.equal(decisionOf(guard(pre('git push', d))), 'ask');
   assert.equal(decisionOf(guard(pre('git push origin main', d))), 'deny'); // cannot verify a first push: stays deny
+});
+
+// ---- review fixes: self-promotion, error fallback
+const CONFIG_REASON = 'Changing the autonomy setting needs your approval.';
+const edit = (tool_name, tool_input, cwd) => ({ cwd, hook_event_name: 'PreToolUse', tool_name, tool_input });
+
+test('editing the config file with Edit, Write, MultiEdit or NotebookEdit asks at every level', () => {
+  const d = tmp();
+  for (const cfg of [null, '{"autonomy":"ask"}', '{"autonomy":"push"}', '{"autonomy":"merge"}']) {
+    rmSync(join(d, '.guidebook'), { recursive: true, force: true });
+    if (cfg !== null) setConfig(d, cfg);
+    for (const tool of ['Edit', 'Write', 'MultiEdit']) {
+      const out = guard(edit(tool, { file_path: join(d, '.guidebook', 'config.json') }, d));
+      assert.equal(decisionOf(out), 'ask', `${tool} ${cfg}`);
+      assert.equal(JSON.parse(out).hookSpecificOutput.permissionDecisionReason, CONFIG_REASON);
+    }
+    assert.equal(decisionOf(guard(edit('NotebookEdit', { notebook_path: join(d, '.guidebook', 'config.json') }, d))), 'ask');
+  }
+});
+
+test('config path spellings: relative, backslash, other case, dot segments, subfolder cwd', () => {
+  const d = tmp();
+  mkdirSync(join(d, 'src'), { recursive: true });
+  const paths = [
+    ['.guidebook/config.json', d],
+    ['.guidebook\\config.json', d],
+    ['.GuideBook/CONFIG.JSON', d],
+    ['../.guidebook/config.json', join(d, 'src')],
+    ['./src/../.guidebook/config.json', d],
+    [join(d, '.guidebook', 'config.json').replace(/\//g, '\\'), d],
+    ['/elsewhere/proj/.guidebook/config.json', d],
+  ];
+  for (const [p, cwd] of paths) {
+    assert.equal(decisionOf(guard(edit('Edit', { file_path: p }, cwd))), 'ask', p);
+  }
+});
+
+test('editing any other file prints nothing', () => {
+  const d = tmp();
+  for (const p of ['src/a.js', '.guidebook/notes.md', '.guidebook/config.json.bak', 'config.json', 'x.guidebook/config.json.txt', '.guidebook']) {
+    assert.equal(guard(edit('Edit', { file_path: p }, d)), '', p);
+    assert.equal(guard(edit('Write', { file_path: join(d, p), content: 'git push origin main' }, d)), '', p);
+  }
+  assert.equal(guard(edit('Edit', {}, d)), '');
+  assert.equal(guard(edit('Edit', { file_path: 5 }, d)), '');
+  assert.equal(guard(edit('Read', { file_path: join(d, '.guidebook', 'config.json') }, d)), '', 'reading is fine');
+});
+
+test('shell command that writes the config file asks, a pure read prints nothing', () => {
+  const d = tmp();
+  for (const tool of ['Bash', 'PowerShell']) {
+    for (const c of ["echo '{}' > .guidebook/config.json", 'Set-Content .guidebook\\config.json "{}"', 'sed -i s/ask/merge/ .guidebook/config.json']) {
+      const out = guard(pre(c, d, tool));
+      assert.equal(decisionOf(out), 'ask', c);
+      assert.equal(JSON.parse(out).hookSpecificOutput.permissionDecisionReason, CONFIG_REASON);
+    }
+    assert.equal(guard(pre('cat .guidebook/config.json', d, tool)), '');
+    assert.equal(guard(pre('Get-Content .guidebook/config.json', d, tool)), '');
+  }
+});
+
+test('a deny is never downgraded by the config check', () => {
+  const d = tmp();
+  assert.equal(decisionOf(guard(pre('git push --force origin f; echo x > .guidebook/config.json', d))), 'deny');
+});
+
+test('internal error fallback: git, gh and .guidebook ask; others print nothing', () => {
+  const boom = { classify() { throw new Error('boom'); } };
+  const ask = (c) => JSON.parse(run(JSON.stringify(pre(c, tmp())), boom)).hookSpecificOutput.permissionDecision;
+  for (const c of ['git status', 'GIT.EXE log', 'gh pr list', 'gh.exe api x', 'echo x > .guidebook/config.json', 'cat .GuideBook\\config.json']) {
+    assert.equal(ask(c), 'ask', c);
+  }
+  for (const c of ['npm test', 'ls -la', 'gitlab-runner list', 'github']) {
+    assert.equal(run(JSON.stringify(pre(c, tmp())), boom), '', c);
+  }
+});
+
+test('limits: too many nodes and too long commands ask when git or gh appears', () => {
+  const d = tmp();
+  const cases = [
+    'gh pr create --fill; echo ' + '$(a) '.repeat(2000),
+    'gh workflow run deploy.yml #' + 'x'.repeat(50001),
+    'gh pr review 1 --approve; echo' + 'x'.repeat(50001),
+  ];
+  for (const c of cases) {
+    const out = guard(pre(c, d));
+    assert.equal(decisionOf(out), 'ask', c.slice(0, 40));
+    assert.match(JSON.parse(out).hookSpecificOutput.permissionDecisionReason, /guard error/);
+  }
+  assert.equal(guard(pre('echo ' + '$(a) '.repeat(2000), d)), '');
+  assert.equal(guard(pre('echo ' + 'x'.repeat(50001), d)), '');
+  assert.equal(decisionOf(guard(pre('echo ' + 'x'.repeat(50001) + ' .guidebook', d))), 'ask');
+});
+
+test('a 50,000 character command returns in under one second', () => {
+  const d = tmp();
+  const worst = [
+    'git push origin feature/x; ' + 'echo a; '.repeat(6000),
+    '{'.repeat(49990),
+    '{ '.repeat(24990),
+    'echo ' + '$('.repeat(24990),
+    'echo ' + '"a b" '.repeat(8000),
+    'echo ' + 'a{b,c}'.repeat(8000),
+  ];
+  for (const c of worst) {
+    const t0 = Date.now();
+    guard(pre(c.slice(0, 50000), d));
+    assert.ok(Date.now() - t0 < 1000, `${c.slice(0, 20)} took ${Date.now() - t0} ms`);
+  }
 });

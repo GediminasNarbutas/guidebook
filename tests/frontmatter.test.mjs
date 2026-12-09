@@ -8,6 +8,7 @@ const MODELS = ['fable', 'opus', 'sonnet', 'haiku'];
 const AGENT_LIMIT = 2500;
 const SKILL_LIMIT = 6000;
 const EXPECTED_AGENTS = ['planner', 'implementer', 'chore-runner', 'gate-reviewer', 'bug-analyst'];
+const AGENT_MODELS = { planner: 'fable', implementer: 'sonnet', 'chore-runner': 'haiku', 'gate-reviewer': 'opus', 'bug-analyst': 'opus' };
 
 test('the five agents exist', () => {
   const names = listAgents().map((f) => path.basename(f, '.md'));
@@ -26,6 +27,10 @@ for (const file of listAgents()) {
     if ('tools' in fm.data) {
       assert.match(fm.data.tools, /^[A-Za-z]+(, [A-Za-z]+)*$/, 'tools must be comma-separated names');
     }
+    if ('tools' in fm.data) {
+      assert.ok(fm.data.tools.split(', ').includes('Skill'), 'an agent that declares tools must include Skill');
+    }
+    assert.equal(fm.data.model, AGENT_MODELS[name], `model for ${name} must match the design table`);
     assert.ok(fm.body.trim().length > 0, 'body missing');
     assert.ok(fm.body.length < AGENT_LIMIT, `body is ${fm.body.length} chars, limit ${AGENT_LIMIT}`);
   });
@@ -43,3 +48,8 @@ for (const file of listSkills()) {
     assert.ok(text.length < SKILL_LIMIT, `file is ${text.length} chars, limit ${SKILL_LIMIT}`);
   });
 }
+
+test('the model table covers exactly the five agents', () => {
+  assert.deepEqual(Object.keys(AGENT_MODELS).sort(), [...EXPECTED_AGENTS].sort());
+  assert.deepEqual(listAgents().map((f) => path.basename(f, '.md')).sort(), [...EXPECTED_AGENTS].sort());
+});

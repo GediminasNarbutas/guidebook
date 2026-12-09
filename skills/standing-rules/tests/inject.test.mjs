@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { parseRules, buildContext, stripTags } from '../inject.mjs';
+import { parseRules, buildContext, stripTags, safePosition } from '../inject.mjs';
 import { positionBlock } from '../../context-keeper/position.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -72,7 +72,8 @@ test('light mode session: only light rules, setup line, no position', () => {
   const ctx = buildContext({ kind: 'session', mode: 'light', rulesText, position: 'POS-BLOCK', model: 'claude-opus-4' });
   assert.ok(ctx.startsWith('Guidebook standing rules (light mode: no plan found in this project)'));
   assert.deepEqual([...ctx.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1])), [2, 8, 9, 10, 11, 12]);
-  assert.match(ctx, /run project setup/i);
+  assert.match(ctx, /No plan found in this project\. Offer the owner to set one up; do not invent a setup command\./);
+  assert.doesNotMatch(ctx, /run project setup/i);
   assert.ok(!ctx.includes('POS-BLOCK'));
 });
 
@@ -136,11 +137,38 @@ test('spawn subagent prints SubagentStart JSON', () => {
   assert.ok(out.hookSpecificOutput.additionalContext.length < 3000);
 });
 
-test('invalid stdin exits 0 with empty stdout and a stderr note', () => {
+test('invalid stdin still injects the rules and notes it on stderr', () => {
   const r = run('session', 'this is not json', tmp());
   assert.equal(r.status, 0);
-  assert.equal(r.stdout, '');
+  assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /light mode/);
   assert.ok(r.stderr.length > 0);
+});
+
+test('stdin that is JSON but not an object still injects, using the process cwd', () => {
+  for (const input of ['[]', 'null', '42', '"x"']) {
+    const r = run('session', input, tmp());
+    assert.equal(r.status, 0, input);
+    assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /Guidebook standing rules/, input);
+  }
+});
+
+test('a model that is not a string is ignored', () => {
+  for (const model of [5, { a: 1 }, ['sonnet'], null]) {
+    const ctx = buildContext({ kind: 'session', mode: 'full', rulesText, position: 'x', model });
+    assert.doesNotMatch(ctx, /expect Opus/);
+  }
+  const root = tmp();
+  fs.mkdirSync(path.join(root, '.guidebook'));
+  const r = run('session', JSON.stringify({ cwd: root, model: 5 }));
+  assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /full mode/);
+});
+
+test('safePosition: a failure inside the position block yields Position: unavailable', () => {
+  const out = safePosition('/x', {}, () => { throw new Error('boom'); });
+  assert.equal(out, 'Position: unavailable');
+  const ctx = buildContext({ kind: 'session', mode: 'full', rulesText, position: out, model: 'claude-opus-4' });
+  assert.match(ctx, /Position: unavailable/);
+  assert.equal([...ctx.matchAll(/^\d+\. /gm)].length, 14);
 });
 
 test('unknown kind: exit 0, empty stdout, note on stderr', () => {
@@ -154,4 +182,13 @@ test('empty stdin is tolerated: exits 0 and still emits JSON', () => {
   const r = run('subagent', '');
   assert.equal(r.status, 0);
   assert.equal(JSON.parse(r.stdout).hookSpecificOutput.hookEventName, 'SubagentStart');
+});
+
+test('rule wording: subagents report questions, scoped rules, default-branch exception', () => {
+  const byN = (n) => rules.find((r) => r.n === n).line;
+  assert.match(byN(2), /subagent does not ask the owner: it stops and reports the question to its caller/);
+  assert.match(byN(6), /When you change behaviour/);
+  assert.match(byN(7), /When you change behaviour/);
+  assert.match(byN(9), /first push of a default branch the remote does not have yet is asked, not blocked/);
+  assert.match(byN(9), /autonomy setting itself changes only with the owner's approval/);
 });

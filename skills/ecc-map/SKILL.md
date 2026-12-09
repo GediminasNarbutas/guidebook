@@ -42,6 +42,8 @@ Guidebook's own agents plan, code, run chores, review gates and analyse bugs. Th
 | Fix build errors in a known stack | `ecc:build-error-resolver`, `ecc:go-build-resolver`, `ecc:rust-build-resolver` | agent |
 
 ## Use
+- `ecc:architect` is a second opinion the main session may request on a plan written by `guidebook:planner` before the owner approves it. It never replaces the planner.
+- The `*-build-resolver` agents are used only when the build is broken and `guidebook:implementer` has failed on it twice. Then `guidebook:gate-reviewer` reviews the result as usual.
 - Pick one reviewer per language touched, once per milestone, on the milestone diff.
 - A specialist's findings go to the gate. The gate reviewer decides what blocks.
 - No ECC planner and no generic code reviewer stands in for `guidebook:planner` or `guidebook:gate-reviewer`.

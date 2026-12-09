@@ -5,7 +5,7 @@ description: How far the agent may act unasked on git and GitHub (push, pull req
 
 # Autonomy
 
-A PreToolUse hook (`guard.mjs`) checks every Bash and PowerShell command. The owner sets the level in `.guidebook/config.json`, key `autonomy`. A missing file, bad JSON or an unknown value means `ask`.
+A PreToolUse hook (`guard.mjs`) checks every Bash and PowerShell command,, and every edit tool call on `.guidebook/config.json`. The owner sets the level in `.guidebook/config.json`, key `autonomy`. A missing file, bad JSON or an unknown value means `ask`.
 
 | Action | `ask` (default) | `push` | `merge` |
 |---|---|---|---|
@@ -14,13 +14,13 @@ A PreToolUse hook (`guard.mjs`) checks every Bash and PowerShell command. The ow
 | Create, delete or push a tag or release; run a workflow; create, delete or edit a repo; write calls through `gh api` | owner is asked | owner is asked | owner is asked |
 | Always blocked (below) | blocked | blocked | blocked |
 
-Local commits, fetch, pull, branch, checkout and read-only `git` and `gh` commands are never touched.
+Local commits, fetch, pull, branch, checkout and read-only `git` and `gh` commands are left alone.
 
 ## Always blocked, at every level
 
 - Force-push in any form (`-f`, `--force`, `--force-with-lease`, `--force-if-includes`, a `+` refspec, `--mirror`).
 - Pushing to the default branch (`main`, `master`, and whatever `origin/HEAD` names), `git push --all`, deleting the default branch.
-- Skipping checks: `--no-verify` or `-n` on `git commit`, `push` or `merge`; `gh pr merge --admin`; `git -c core.hooksPath=...`; `git config core.hooksPath`.
+- Skipping checks: `--no-verify` on any git command, or `-n` on `git commit` (on `push` it is a dry run and on `merge` it means no stat, so those are not blocked); `gh pr merge --admin`; `git -c core.hooksPath=...`; `git config core.hooksPath`.
 
 Exception: the first push of a default branch the remote does not have yet (no `refs/remotes/<remote>/<branch>` locally) is asked at every level, not blocked. A force flag still blocks.
 
@@ -32,17 +32,18 @@ Exception: the first push of a default branch the remote does not have yet (no `
 
 ## Changing the level
 
-Only the owner changes it, by editing `.guidebook/config.json`:
+The autonomy setting itself can only change with the owner's approval. Only the owner changes it, by editing `.guidebook/config.json`:
 
 ```json
 { "autonomy": "push" }
 ```
 
-Never edit that file yourself to raise the level.
+Never edit that file yourself to raise the level. Any edit or shell write to it makes the guard ask "Changing the autonomy setting needs your approval." at every level.
 
 ## Known limits
 
 - Shell aliases, functions and scripts that push internally (`./release.sh`, `npm run deploy`) cannot be seen. Deploy commands are covered by the standing rule on outward actions, not by the hook.
 - Commands built at run time (`& $tool push`), piped into a shell, or hidden in a script file are not resolved.
 - Text that only mentions a command (`echo "git push"`, a commit message, `grep`) is ignored. A command inside a quoted string passed to an unknown program is asked, never blocked.
-- The hook watches Bash and PowerShell only. Editing the config file with another tool is not seen, so the rule above matters.
+- Pushes that go through a program the guard cannot see into (`git subtree push`, `git send-pack`, `-c remote.<name>.push=...`, `@args` splats, run-time `gh api graphql` queries) are asked, not judged.
+- The hook watches the shells and the four edit tools. A tool that writes files some other way is not seen, so the rule above matters.

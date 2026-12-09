@@ -151,7 +151,7 @@ One table, action to ECC skill or specialist agent: plan review in the browser (
 
 ### Autonomy guard (`skills/autonomy`)
 
-PreToolUse hook on Bash and PowerShell, `guard.mjs`. It matches outward commands and decides from `autonomy`:
+PreToolUse hook, `guard.mjs`, on Bash, PowerShell and the file-editing tools. Any change to `.guidebook/config.json`, by an edit tool or a shell command, is "ask" at every level, so an agent cannot raise its own level. For shell commands it matches outward commands and decides from `autonomy`:
 
 | Action | `ask` (default) | `push` | `merge` |
 |---|---|---|---|

@@ -8,8 +8,8 @@ description: Load when starting or resuming work, closing a milestone, briefing 
 The plan file is the record of progress. Position comes from disk, never from memory.
 
 ## Resume (start of every session)
-1. `git status`, `git log --oneline -15`, `git tag -l`.
-2. Read the plan. Find the first milestone without a gate tag, then its first unchecked task.
+1. `git status`, `git log --oneline -15`.
+2. Read the plan. Find the first unchecked task; the heading above it is the current milestone.
 3. Dirty tree: read the diff, then finish or revert the half-done task. Never discard blindly.
 4. Run the project's checks. Confirm the last gate is still green before new work.
 5. Read the open questions file. Do not start work that waits on an unanswered question.
@@ -25,7 +25,7 @@ A milestone closes only when:
 4. `guidebook:gate-reviewer` reports no HIGH or CRITICAL finding.
 5. Docs are updated and the changelog has an entry.
 
-Then commit `mN: <summary>`. A gate tag and any push follow `guidebook:autonomy`.
+Then commit `mN: <summary>`. Tagging a milestone is a step the owner approves, and any push follows `guidebook:autonomy`. Resume never depends on a tag.
 
 ## Three failures
 The same issue fails three times in a row:
@@ -42,6 +42,7 @@ When a procedure or behaviour changes, every document that describes it changes 
 Every subagent starts with no context. Its prompt contains:
 - Task: the plan line, quoted verbatim.
 - Files: exact paths to read and to change.
+- Base commit (gate review only): the commit the milestone started from. The main session supplies it; the reviewer reads the diff from it to HEAD.
 - Acceptance: the checks that must pass, and the commands.
 - Rules: the project's hard rules that apply.
 - Time budget: expected minutes and a limit. A job silent past its limit is killed, restarted once, then reported.

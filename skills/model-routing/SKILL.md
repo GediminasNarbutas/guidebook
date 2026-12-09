@@ -14,7 +14,7 @@ description: Load before delegating work or spawning any agent. Holds the model 
 
 ## Rules
 - The main session orchestrates. It picks the task, delegates, verifies and commits.
-- An agent never verifies its own output. Code written by Sonnet is reviewed by Opus before its task counts as done.
+- An agent never verifies its own output. Before ticking a task, the main session checks the result itself: it reads the diff and runs the checks. `guidebook:gate-reviewer` and the ECC specialist reviewers run once per milestone at the gate, and earlier for a security-relevant task.
 - Never use Haiku for security-relevant work: authentication, secrets, permissions, network, containers, deploy, input validation, dependencies. Use Sonnet to write it and Opus to review it.
 - Agents spawn nothing. Only the main session spawns agents.
 - Bugs: Opus analyses (`guidebook:bug-analyst`), then Sonnet fixes (`guidebook:implementer`), then Opus reviews.

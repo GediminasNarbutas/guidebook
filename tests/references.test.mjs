@@ -4,10 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, listMarkdown, findEccDir } from './helpers.mjs';
 
-// Skills owned by other pieces of work that may not exist yet.
-// MUST BE EMPTY at the gate: every guidebook: name then resolves in the repo.
-const EXPECTED_LATER = ['standing-rules', 'autonomy', 'context-keeper', 'ponytail'];
-
 const REF = /\b(guidebook|ecc):([a-z][a-z0-9-]*[a-z0-9])/g;
 
 function collect(prefix) {
@@ -29,7 +25,7 @@ test('every guidebook: name resolves to an agent or skill in the repo', () => {
     const ok =
       fs.existsSync(path.join(ROOT, 'agents', `${name}.md`)) ||
       fs.existsSync(path.join(ROOT, 'skills', name, 'SKILL.md'));
-    if (!ok && !EXPECTED_LATER.includes(name)) missing.push(`guidebook:${name} (in ${files[0]})`);
+    if (!ok) missing.push(`guidebook:${name} (in ${files[0]})`);
   }
   assert.deepEqual(missing, []);
 });
