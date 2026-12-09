@@ -161,7 +161,7 @@ PreToolUse hook on Bash and PowerShell, `guard.mjs`. It matches outward commands
 | Create a tag or release, deploy | ask | ask | ask |
 | Force-push, push to the default branch, bypass a check (`--no-verify`, `--admin`) | deny | deny | deny |
 
-"ask" uses the hook's ask decision, so the owner gets the normal permission prompt. Unrecognised commands pass through untouched.
+"ask" uses the hook's ask decision, so the owner gets the normal permission prompt. Allowed and unrecognised commands get no hook output, so the normal permission flow applies. The first push of a default branch that the remote does not have yet is "ask" at every level, not "deny". Deploy commands differ per project and are covered by rule 9, not by the hook.
 
 ### Context keeper (`skills/context-keeper`)
 
@@ -179,7 +179,7 @@ PreToolUse hook on Bash and PowerShell, `guard.mjs`. It matches outward commands
 | `autonomy` | `ask` | See autonomy guard |
 | `planPath` | `docs/PLAN.md` | One file. Milestones are `### M<n>` headings; tasks are `- [ ]` / `- [x]` lines. Current milestone is the heading above the first `- [ ]` |
 | `decisionsPath` | `planPath`, section `## Decisions` | Dated, numbered decisions |
-| `questionsPath` | `docs/OPEN-QUESTIONS.md` | Numbered open questions; numbers are never reused |
+| `questionsPath` | `docs/OPEN-QUESTIONS.md` | Open questions only, one heading `### Q<n>: title` each; numbers are never reused; an answered question moves to the decisions |
 
 With no plan file, core creates nothing: answers are given in the reply and the agent offers to run setup.
 
