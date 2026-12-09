@@ -1,0 +1,5 @@
+# Changelog
+
+## Unreleased
+
+- Core skeleton

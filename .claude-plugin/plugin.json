@@ -1,0 +1,15 @@
+{
+  "name": "guidebook",
+  "version": "0.1.0",
+  "description": "Shared agent rules, model routing, workflow gates and an autonomy guard for every project.",
+  "author": {
+    "name": "GediminasNarbutas"
+  },
+  "dependencies": [
+    {
+      "name": "ecc",
+      "marketplace": "ecc",
+      "version": "^2.2.0"
+    }
+  ]
+}

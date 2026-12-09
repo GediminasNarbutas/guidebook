@@ -1,0 +1,16 @@
+{
+  "name": "guidebook",
+  "owner": {
+    "name": "GediminasNarbutas"
+  },
+  "allowCrossMarketplaceDependenciesOn": [
+    "ecc"
+  ],
+  "plugins": [
+    {
+      "name": "guidebook",
+      "source": "./",
+      "description": "Shared agent rules, model routing, workflow gates and an autonomy guard for every project."
+    }
+  ]
+}
