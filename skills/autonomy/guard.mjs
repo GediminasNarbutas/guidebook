@@ -1,0 +1,626 @@
+#!/usr/bin/env node
+// Autonomy guard: PreToolUse hook for Bash and PowerShell.
+// Reads the hook JSON on stdin. Prints nothing for commands it does not object to,
+// or one JSON decision (ask | deny). It never prints allow. Always exits 0.
+// Level comes from <project>/.guidebook/config.json, key "autonomy" (ask | push | merge).
+import { readFileSync, existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const LEVELS = ['ask', 'push', 'merge'];
+const RANK = { pass: 0, ask: 1, deny: 2 };
+const MAX_LEN = 50000;
+const MAX_DEPTH = 5;
+const MAX_NODES = 3000;
+const CFG = ".guidebook/config.json";
+
+// ---------------------------------------------------------------- tokenizer
+// Splits a command string into segments of words. Run in two modes because Bash and
+// PowerShell quote differently (backslash vs backtick escapes); findings are merged.
+function matchParen(src, open) {
+  let depth = 1;
+  for (let i = open + 1; i < src.length; i++) {
+    const c = src[i];
+    if (c === "'" || c === '"') {
+      const j = src.indexOf(c, i + 1);
+      if (j < 0) return src.length;
+      i = j;
+    } else if (c === '(') depth++;
+    else if (c === ')' && --depth === 0) return i;
+  }
+  return src.length;
+}
+
+function tokenize(src, mode) {
+  const segments = [];
+  const subs = [];
+  let words = [];
+  let buf = '', has = false, quoted = false, dyn = false, redirect = false, braces = 0;
+  const flush = () => {
+    if (has) {
+      if (redirect) redirect = false; // target of > or <: not an argument
+      else words.push({ v: buf, q: quoted, dyn });
+    }
+    buf = ''; has = false; quoted = false; dyn = false; braces = 0;
+  };
+  const endSeg = () => {
+    flush();
+    redirect = false;
+    if (words.length) segments.push(words);
+    words = [];
+  };
+  const n = src.length;
+  let i = 0;
+  while (i < n) {
+    const c = src[i];
+    if (c === "'") {
+      has = true; quoted = true; i++;
+      while (i < n && src[i] !== "'") buf += src[i++];
+      i++;
+      continue;
+    }
+    if (c === '"') {
+      has = true; quoted = true; i++;
+      while (i < n) {
+        const d = src[i];
+        if (d === '"') {
+          if (mode === 'ps' && src[i + 1] === '"') { buf += '"'; i += 2; continue; }
+          break;
+        }
+        if (mode === 'bash' && d === '\\' && i + 1 < n) {
+          const e = src[i + 1];
+          if ('"\\$`'.includes(e)) { buf += e; i += 2; continue; }
+          if (e === '\n') { i += 2; continue; }
+          buf += d; i++; continue;
+        }
+        if (mode === 'ps' && d === '`' && i + 1 < n) { buf += src[i + 1]; i += 2; continue; }
+        if (d === '$' && src[i + 1] === '(') {
+          const end = matchParen(src, i + 1);
+          subs.push(src.slice(i + 2, end));
+          buf += src.slice(i, end + 1); dyn = true; i = end + 1; continue;
+        }
+        if (d === '`' && mode === 'bash') {
+          const end = src.indexOf('`', i + 1);
+          if (end > 0) { subs.push(src.slice(i + 1, end)); buf += src.slice(i, end + 1); dyn = true; i = end + 1; continue; }
+        }
+        if (d === '$') dyn = true;
+        buf += d; i++;
+      }
+      i++;
+      continue;
+    }
+    if (c === '\\' && mode === 'bash') {
+      const e = src[i + 1];
+      if (e === '\n') { i += 2; continue; }
+      if (e === '\r' && src[i + 2] === '\n') { i += 3; continue; }
+      if (e !== undefined) { buf += e; has = true; i += 2; continue; }
+      i++; continue;
+    }
+    if (c === '`') {
+      if (mode === 'ps') {
+        const e = src[i + 1];
+        if (e === '\n') { i += 2; continue; }
+        if (e === '\r') { i += src[i + 2] === '\n' ? 3 : 2; continue; }
+        if (e !== undefined) { buf += e; has = true; i += 2; continue; }
+        i++; continue;
+      }
+      const end = src.indexOf('`', i + 1);
+      if (end > 0) { subs.push(src.slice(i + 1, end)); buf += src.slice(i, end + 1); has = true; dyn = true; i = end + 1; continue; }
+      buf += c; has = true; i++; continue;
+    }
+    if (c === '$') {
+      has = true; dyn = true;
+      if (src[i + 1] === '(') {
+        const end = matchParen(src, i + 1);
+        subs.push(src.slice(i + 2, end));
+        buf += src.slice(i, end + 1); i = end + 1; continue;
+      }
+      if (src[i + 1] === '{') {
+        const end = src.indexOf('}', i + 2);
+        const stop = end < 0 ? n : end + 1;
+        buf += src.slice(i, stop); i = stop; continue;
+      }
+      buf += c; i++; continue;
+    }
+    if (c === ' ' || c === '\t') { flush(); i++; continue; }
+    if (c === '\n' || c === '\r' || c === ';' || c === '|' || c === '&' || c === '(' || c === ')') {
+      endSeg(); i++; continue;
+    }
+    if (c === '>' || c === '<') {
+      if (has && !quoted && /^\d+$/.test(buf)) { buf = ''; has = false; } else flush();
+      while (src[i + 1] === '>' || src[i + 1] === '&' || src[i + 1] === '|') i++;
+      redirect = true; i++; continue;
+    }
+    if (c === '#' && !has) {
+      while (i < n && src[i] !== '\n') i++;
+      continue;
+    }
+    if (c === '{') {
+      if (has) { buf += c; braces++; i++; continue; }
+      const close = src.indexOf('}', i + 1);
+      const inner = close < 0 ? '' : src.slice(i + 1, close);
+      if (close > 0 && !/[\s'"]/.test(inner) && (inner.includes(',') || inner.includes('..'))) {
+        buf += c; has = true; braces++; i++; continue; // brace expansion {a,b}
+      }
+      endSeg(); i++; continue;
+    }
+    if (c === '}') {
+      if (braces > 0) { buf += c; braces--; i++; continue; }
+      endSeg(); i++; continue;
+    }
+    buf += c; has = true; i++;
+  }
+  endSeg();
+  return { segments, subs };
+}
+
+// ---------------------------------------------------------------- findings
+// kind: deny | push | merge | tag (ask at every level) | unsure | firstpush
+const F = (kind, action, label, extra = {}) => ({ kind, action, label, ...extra });
+
+const TEXT = new Set([
+  'echo', 'printf', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'cat', 'bat', 'less', 'more', 'head', 'tail',
+  'wc', 'sort', 'uniq', 'cut', 'tr', 'diff', 'cmp', 'ls', 'dir', 'type', 'which', 'where', 'whereis', 'man',
+  'cd', 'pwd', 'mkdir', 'rmdir', 'rm', 'cp', 'mv', 'touch', 'test', '[', 'true', 'false', 'sleep',
+  'write-host', 'write-output', 'write-error', 'write-warning', 'write-verbose', 'out-null', 'out-host',
+  'out-file', 'select-string', 'sls', 'findstr', 'get-content', 'gc', 'get-childitem', 'gci', 'get-command',
+  'gcm', 'set-location', 'sl', 'pushd', 'popd', 'chdir', 'set-content', 'add-content', 'new-item',
+  'remove-item', 'copy-item', 'move-item', 'get-help',
+]);
+const WRAPPERS = new Set([
+  'sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'csh', 'tcsh', 'ash', 'busybox', 'cmd', 'powershell', 'pwsh',
+  'wsl', 'ssh', 'sudo', 'doas', 'su', 'env', 'time', 'nohup', 'nice', 'ionice', 'timeout', 'xargs', 'eval',
+  'exec', 'command', 'builtin', 'iex', 'invoke-expression', 'invoke-command', 'icm', 'start', 'start-process',
+  'saps', 'call', 'runas', 'setsid', 'stdbuf', 'watch', 'parallel', 'find', 'flock', 'chroot', 'script',
+]);
+const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', 'fi', 'done']);
+
+function exeName(v) {
+  const s = String(v).trim();
+  const base = s.slice(Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\')) + 1).toLowerCase();
+  return base.replace(/\.(exe|cmd|bat|com)$/, '');
+}
+const pref = (name, full, min) => name.length >= min && full.startsWith(name);
+
+// flags and positionals of an argument list; vs = short flags taking a value, vl = long ones
+function scan(args, vs, vl) {
+  const flags = [];
+  const pos = [];
+  let end = false;
+  for (let i = 0; i < args.length; i++) {
+    const w = args[i];
+    const t = w.v;
+    if (end || t === '-' || !t.startsWith('-')) { pos.push(w); continue; }
+    if (t === '--') { end = true; continue; }
+    if (t.startsWith('--')) {
+      const eq = t.indexOf('=');
+      const name = (eq < 0 ? t.slice(2) : t.slice(2, eq)).toLowerCase();
+      let value = eq < 0 ? null : t.slice(eq + 1);
+      if (eq < 0 && vl.has(name)) { value = args[i + 1] ? args[i + 1].v : null; i++; }
+      flags.push({ long: true, name, value });
+      continue;
+    }
+    const chars = t.slice(1);
+    for (let k = 0; k < chars.length; k++) {
+      const ch = chars[k];
+      if (vs.has(ch)) {
+        let value = chars.slice(k + 1);
+        if (!value) { value = args[i + 1] ? args[i + 1].v : ''; i++; }
+        flags.push({ long: false, name: ch, value });
+        break;
+      }
+      flags.push({ long: false, name: ch, value: null });
+    }
+  }
+  return { flags, pos };
+}
+const S = (s) => new Set(s.split(''));
+const L = (s) => new Set(s.split(' '));
+const VAL = {
+  push: [S('o'), L('push-option repo receive-pack exec')],
+  commit: [S('mFCct'), L('message file author date reuse-message reedit-message fixup squash template cleanup trailer pathspec-from-file')],
+  merge: [S('mFsX'), L('message file strategy strategy-option into-name')],
+  tag: [S('umF'), L('contains no-contains points-at merged no-merged sort format message file local-user cleanup')],
+  config: [S(''), L('file blob type default')],
+  other: [S(''), L('')],
+};
+
+// ---------------------------------------------------------------- git
+function parseGit(args, c, out) {
+  let i = 0;
+  let foreign = c.foreign;
+  while (i < args.length) {
+    const t = args[i].v;
+    if (t === '-c') {
+      if (args[i + 1] && /^core\.hookspath(=|$)/i.test(args[i + 1].v)) {
+        out.push(F('deny', 'skip-checks', 'Overriding git hooks (core.hooksPath)'));
+      }
+      i += 2; continue;
+    }
+    if (t === '-C') { foreign = true; i += 2; continue; }
+    if (/^--(git-dir|work-tree)/i.test(t)) { foreign = true; i += t.includes('=') ? 1 : 2; continue; }
+    if (/^--config-env/i.test(t)) {
+      if (/hookspath/i.test(t + (args[i + 1] ? args[i + 1].v : ''))) {
+        out.push(F('deny', 'skip-checks', 'Overriding git hooks (core.hooksPath)'));
+      }
+      i += t.includes('=') ? 1 : 2; continue;
+    }
+    if (t === '--namespace' || t === '--super-prefix' || t === '--attr-source') { i += 2; continue; }
+    if (t.startsWith('-')) { i++; continue; }
+    break;
+  }
+  if (!args[i]) return;
+  const sub = args[i].v.toLowerCase();
+  const rest = args.slice(i + 1);
+  const [vs, vl] = VAL[sub] || VAL.other;
+  const { flags, pos } = scan(rest, vs, vl);
+
+  // skipping checks, on any subcommand
+  const noVerify = flags.some((f) => f.long && pref(f.name, 'no-verify', 4));
+  const dashN = ['commit', 'push', 'merge'].includes(sub) && flags.some((f) => !f.long && f.name === 'n');
+  if (noVerify || dashN) out.push(F('deny', 'skip-checks', `Skipping checks (--no-verify) on git ${sub}`));
+
+  if (sub === 'push') parsePush(flags, pos, { ...c, foreign }, out);
+  else if (sub === 'tag') parseTag(flags, pos, out);
+  else if (sub === 'config') {
+    const key = pos.find((w) => /^core\.hookspath$/i.test(w.v));
+    const readOnly = flags.some((f) => f.long && /^(get|get-all|get-regexp|list|unset|unset-all)$/.test(f.name))
+      || flags.some((f) => !f.long && (f.name === 'l'));
+    if (key && !readOnly) out.push(F('deny', 'skip-checks', 'Changing git hooks (core.hooksPath)'));
+  }
+}
+
+function parsePush(flags, pos, c, out) {
+  let force = false, tags = false, follow = false, mirror = false, all = false, del = false, repo = null;
+  for (const f of flags) {
+    if (f.long) {
+      const n = f.name;
+      if (['force', 'force-with-lease', 'force-if-includes'].some((x) => pref(n, x, 2))) force = true;
+      else if (pref(n, 'follow-tags', 3)) follow = true;
+      else if (pref(n, 'tags', 2)) tags = true;
+      else if (pref(n, 'mirror', 2)) mirror = true;
+      else if (pref(n, 'all', 2) || pref(n, 'branches', 2)) all = true;
+      else if (pref(n, 'delete', 2)) del = true;
+      else if (pref(n, 'repo', 3)) repo = f.value;
+    } else if (f.name === 'f') force = true;
+    else if (f.name === 'd') del = true;
+  }
+  const push = () => out.push(F('push', 'push', 'Pushing a branch'));
+  if (force) out.push(F('deny', 'force-push', 'Force-pushing'));
+  if (mirror) out.push(F('deny', 'force-push', '`git push --mirror`'));
+  if (all) out.push(F('deny', 'default-branch-push', '`git push --all` (it includes the default branch)'));
+
+  const remote = repo || (pos[0] ? pos[0].v : null);
+  const refs = repo ? pos : pos.slice(1);
+  const defaults = c.defaults();
+  const current = c.foreign ? null : c.current();
+  const usable = current && current !== 'HEAD' ? current : null;
+  push();
+  if (tags || follow) out.push(F('tag', 'tag', 'Pushing tags'));
+
+  const defaultPush = (branch, deleting) => {
+    if (deleting) { out.push(F('deny', 'default-branch-delete', 'Deleting the default branch')); return; }
+    const r = remote || 'origin';
+    if (!c.foreign && c.remoteHas(r, branch) === false) {
+      out.push(F('firstpush', 'first-push',
+        `This looks like the first push of the default branch '${branch}' to '${r}'`));
+    } else out.push(F('deny', 'default-branch-push', 'Pushing to the default branch'));
+  };
+  const unsure = () => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve'));
+
+  if (refs.length === 0) {
+    if ((tags && !follow) || all || mirror) return;
+    if (!usable) unsure();
+    else if (defaults.has(usable.toLowerCase())) defaultPush(usable, false);
+    return;
+  }
+  for (let k = 0; k < refs.length; k++) {
+    const r = refs[k];
+    if (r.v === 'tag' && refs[k + 1]) { out.push(F('tag', 'tag', 'Pushing a tag')); k++; continue; }
+    let s = r.v;
+    if (s.startsWith('+')) { out.push(F('deny', 'force-push', 'Force-pushing (+ refspec)')); s = s.slice(1); }
+    if (r.dyn) { unsure(); continue; }
+    let src = s, dst = s, deleting = del;
+    const ci = s.indexOf(':');
+    if (ci >= 0) { src = s.slice(0, ci); dst = s.slice(ci + 1); if (src === '') deleting = true; }
+    if (dst === '') { unsure(); continue; }
+    if (dst.startsWith('refs/tags/') || src.startsWith('refs/tags/') || (ci < 0 && /^v?\d+\.\d+/.test(s))) {
+      out.push(F('tag', 'tag', 'Creating, deleting or pushing a tag')); continue;
+    }
+    if (dst.includes('*')) { out.push(F('deny', 'default-branch-push', 'Pushing a wildcard refspec (it includes the default branch)')); continue; }
+    let branch = dst;
+    if (dst === 'HEAD') { if (!usable) { unsure(); continue; } branch = usable; }
+    else if (dst.startsWith('refs/heads/')) branch = dst.slice('refs/heads/'.length);
+    else if (dst.startsWith('refs/')) continue; // other namespaces, e.g. refs/for/main
+    if (defaults.has(branch.toLowerCase())) defaultPush(branch, deleting);
+  }
+}
+
+function parseTag(flags, pos, out) {
+  const LISTL = ['list', 'contains', 'no-contains', 'points-at', 'merged', 'no-merged', 'sort', 'format', 'column', 'no-column', 'ignore-case', 'verify'];
+  const MAKEL = ['annotate', 'sign', 'local-user', 'message', 'file', 'delete', 'force', 'edit'];
+  let list = false, make = false;
+  for (const f of flags) {
+    if (f.long) {
+      if (MAKEL.some((x) => pref(f.name, x, 3))) make = true;
+      else if (LISTL.some((x) => pref(f.name, x, 3))) list = true;
+    } else if ('asumFdfe'.includes(f.name)) make = true;
+    else if ('lniv'.includes(f.name)) list = true;
+  }
+  if (make || (!list && pos.length > 0)) out.push(F('tag', 'tag', 'Creating or deleting a tag'));
+}
+
+// ---------------------------------------------------------------- gh
+function parseGh(args, out) {
+  const t = args.map((w) => w.v);
+  const p = [];
+  for (let i = 0; i < t.length && p.length < 2; i++) {
+    const a = t[i];
+    if (a === '-R' || a === '--repo' || a === '--hostname') { i++; continue; }
+    if (a.startsWith('-')) continue;
+    p.push(a.toLowerCase());
+  }
+  const [g, v] = p;
+  const has = (...names) => t.some((a) => names.includes(a.toLowerCase()));
+  if (g === 'pr') {
+    if (['create', 'edit', 'ready', 'comment', 'reopen'].includes(v)) {
+      out.push(F('push', 'pr-update', 'Opening or updating a pull request'));
+    } else if (v === 'merge') {
+      out.push(F('merge', 'pr-merge', 'Merging a pull request'));
+      if (t.some((a) => /^--admin(=|$)/i.test(a))) out.push(F('deny', 'skip-checks', 'Merging with --admin (skips required checks)'));
+    } else if (v === 'review' && (has('--approve', '-a') || t.some((a) => /^--approve=/i.test(a)))) {
+      out.push(F('merge', 'pr-approve', 'Approving a pull request'));
+    }
+  } else if (g === 'release' && ['create', 'edit', 'delete', 'upload', 'delete-asset'].includes(v)) {
+    out.push(F('tag', 'release', 'Creating or changing a release'));
+  } else if (g === 'workflow' && v === 'run') {
+    out.push(F('tag', 'workflow-run', 'Running a workflow'));
+  } else if (g === 'repo' && ['create', 'delete', 'edit'].includes(v)) {
+    out.push(F('tag', 'repo-change', `Changing a repository (gh repo ${v})`));
+  } else if (g === 'api') {
+    let method = null, field = false;
+    for (let i = 0; i < t.length; i++) {
+      const a = t[i];
+      if ((a === '-X' || a.toLowerCase() === '--method') && t[i + 1]) method = t[i + 1].toUpperCase();
+      else if (/^-X./.test(a)) method = a.slice(2).toUpperCase();
+      else if (/^--method=/i.test(a)) method = a.slice(9).toUpperCase();
+      else if (/^(--field|--raw-field|--input)(=|$)/.test(a) || /^-[fF]/.test(a)) field = true;
+    }
+    const write = method ? method !== 'GET' : field;
+    if (!write) return;
+    const graphql = t.slice(1).find((a) => !a.startsWith('-')) === 'graphql';
+    if (graphql && !t.some((a) => /mutation/i.test(a) || /=@/.test(a)) && !method) return;
+    out.push(F('tag', 'api-write', 'Calling a write endpoint with gh api'));
+  }
+}
+
+// ---------------------------------------------------------------- walking the command
+function evalString(str, c, depth, weak, out) {
+  if (++c.nodes > MAX_NODES) throw new Error('command too complex');
+  if (depth > MAX_DEPTH) {
+    if (/\b(git|gh)\b/i.test(str)) out.push(F('unsure', 'nested', 'This command is nested too deeply to inspect', { weak: true }));
+    return;
+  }
+  for (const mode of ['bash', 'ps']) {
+    const { segments, subs } = tokenize(str, mode);
+    for (const seg of segments) evalSegment(seg, c, depth, weak, out);
+    for (const s of subs) evalString(s, c, depth + 1, weak, out);
+  }
+}
+
+function withWeak(out, from, weak) {
+  if (!weak) return;
+  for (let k = from; k < out.length; k++) out[k] = { ...out[k], weak: true };
+}
+
+function evalSegment(words, c, depth, weak, out) {
+  const ws = words.slice();
+  while (ws.length) {
+    const w = ws[0];
+    if (!w.q && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w.v)) {
+      if (/^GIT_CONFIG_(PARAMETERS|KEY_\d+)=/i.test(w.v) && /hookspath/i.test(w.v)) {
+        out.push(F('deny', 'skip-checks', 'Overriding git hooks (core.hooksPath)'));
+      }
+      ws.shift(); continue;
+    }
+    if (!w.q && KEYWORDS.has(w.v.toLowerCase())) { ws.shift(); continue; }
+    break;
+  }
+  if (!ws.length) return;
+  const c0 = exeName(ws[0].v);
+  const from = out.length;
+  if (c0 === 'git') parseGit(ws.slice(1), c, out);
+  else if (c0 === 'gh') parseGh(ws.slice(1), out);
+  else if (TEXT.has(c0)) return;
+  else {
+    const wrapper = WRAPPERS.has(c0);
+    const w2 = weak || !wrapper;
+    for (let j = 0; j < ws.length; j++) {
+      const w = ws[j];
+      const nm = exeName(w.v);
+      if (j > 0 && (nm === 'git' || nm === 'gh')) {
+        const rest = ws.slice(j + 1);
+        const f0 = out.length;
+        if (nm === 'git') parseGit(rest, c, out); else parseGh(rest, out);
+        withWeak(out, f0, w2);
+        if (['xargs', 'find', 'parallel'].includes(c0) && out.length > f0) {
+          out.push(F('unsure', 'piped-args', 'This push gets its arguments from another command', { weak: true }));
+        }
+        if (c0 === 'start-process' || c0 === 'saps') {
+          const q = rest.find((x) => /\s/.test(x.v));
+          if (q) evalString(`${nm} ${q.v}`, c, depth + 1, w2, out);
+        }
+        break;
+      }
+      if (/\s/.test(w.v) || /[;|&`]|\$\(/.test(w.v)) evalString(w.v, c, depth + 1, w2, out);
+      if (j > 0 && (c0 === 'powershell' || c0 === 'pwsh') && /^-e(nc(odedcommand)?)?$/i.test(w.v) && ws[j + 1]) {
+        let text = null;
+        try { text = Buffer.from(ws[j + 1].v, 'base64').toString('utf16le'); } catch { /* handled below */ }
+        if (text && /^[\x09\x0a\x0d\x20-\x7e]+$/.test(text)) evalString(text, c, depth + 1, w2, out);
+        else out.push(F('unsure', 'encoded', 'This encoded PowerShell command cannot be inspected', { weak: true }));
+      }
+    }
+    if (ws[0].dyn && !ws[0].v.includes('=') && /\b(push|merge|tag|release)\b/i.test(ws.map((x) => x.v).join(' '))) {
+      out.push(F('unsure', 'dynamic-command', 'This command runs a program the guard cannot resolve', { weak: true }));
+    }
+    return;
+  }
+  withWeak(out, from, weak);
+}
+
+// ---------------------------------------------------------------- decisions
+function decide(f, level) {
+  let decision;
+  if (f.kind === 'deny') decision = 'deny';
+  else if (f.kind === 'merge') decision = level === 'merge' ? 'pass' : 'ask';
+  else if (f.kind === 'push') decision = level === 'ask' ? 'ask' : 'pass';
+  else decision = 'ask';
+  const where = `autonomy level '${level}', set in ${CFG}, key autonomy`;
+  let reason = null;
+  if (decision === 'deny') {
+    reason = `${f.label} is always blocked by guidebook at every autonomy level; if you intend it, run it yourself.`;
+  } else if (decision === 'ask') {
+    if (f.kind === 'deny') {
+      reason = `${f.label} was found inside a quoted or wrapped string and is normally always blocked, so it needs your approval instead (${where}).`;
+      decision = 'ask';
+    } else if (f.kind === 'tag') reason = `${f.label} always needs your approval, at any autonomy level (${where}).`;
+    else if (f.kind === 'firstpush') reason = `${f.label}, so it needs your approval at every autonomy level (${where}).`;
+    else if (f.kind === 'unsure') reason = `${f.label}, so it needs your approval (${where}).`;
+    else reason = `${f.label} needs your approval at ${where}.`;
+  }
+  if (f.weak && decision === 'deny') {
+    decision = 'ask';
+    reason = `${f.label} was found inside a quoted or wrapped string and is normally always blocked, so it needs your approval instead (${where}).`;
+  }
+  return { decision, action: decision === 'pass' ? null : f.action, reason };
+}
+
+export function classify(command, opts = {}) {
+  const level = LEVELS.includes(opts.level) ? opts.level : 'ask';
+  const memo = {};
+  const lazy = (k, fn) => () => (k in memo ? memo[k] : (memo[k] = fn()));
+  const dbRaw = opts.defaultBranches;
+  const curRaw = opts.currentBranch;
+  const rhRaw = opts.remoteHasBranch;
+  const c = {
+    nodes: 0,
+    foreign: /(^|[;&|(`"'\n]|\$\()\s*(cd|pushd|popd|chdir|set-location|sl|push-location)\b/i.test(command)
+      || /\bGIT_(DIR|WORK_TREE)\b/i.test(command),
+    defaults: lazy('d', () => {
+      const raw = typeof dbRaw === 'function' ? dbRaw() : dbRaw;
+      const s = new Set(['main', 'master']);
+      for (const b of Array.isArray(raw) ? raw : []) if (typeof b === 'string' && b) s.add(b.toLowerCase());
+      return s;
+    }),
+    current: lazy('c', () => {
+      const v = typeof curRaw === 'function' ? curRaw() : curRaw;
+      return typeof v === 'string' && v ? v : null;
+    }),
+    remoteHas: (r, b) => {
+      const k = `r:${r}\0${b}`;
+      if (!(k in memo)) memo[k] = typeof rhRaw === 'function' ? rhRaw(r, b) : rhRaw === undefined ? true : rhRaw;
+      return memo[k];
+    },
+  };
+  const out = [];
+  evalString(String(command), c, 0, false, out);
+  let best = { decision: 'pass', action: null, reason: null };
+  for (const f of out) {
+    const d = decide(f, level);
+    if (RANK[d.decision] > RANK[best.decision]) best = d;
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------- project and config
+export function findRoot(cwd) {
+  let dir = resolve(cwd);
+  for (;;) {
+    if (existsSync(join(dir, '.git'))) return dir;
+    const up = dirname(dir);
+    if (up === dir) return resolve(cwd);
+    dir = up;
+  }
+}
+
+export function readLevel(root) {
+  try {
+    const raw = readFileSync(join(root, '.guidebook', 'config.json'), 'utf8').replace(/^﻿/, '');
+    const j = JSON.parse(raw);
+    const v = j && typeof j === 'object' && !Array.isArray(j) ? j.autonomy : undefined;
+    return LEVELS.includes(v) ? v : 'ask';
+  } catch {
+    return 'ask';
+  }
+}
+
+// at most three git calls in total, 2 s each, no network
+function gitContext(root) {
+  let calls = 0;
+  const run = (args) => {
+    if (calls >= 3) return { ok: false, status: null, text: '' };
+    calls++;
+    try {
+      const text = execFileSync('git', args, {
+        cwd: root, timeout: 2000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
+      });
+      return { ok: true, status: 0, text: text.trim() };
+    } catch (e) {
+      return { ok: false, status: typeof e.status === 'number' ? e.status : null, text: '' };
+    }
+  };
+  return {
+    defaultBranches: () => {
+      const r = run(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']);
+      return r.ok && r.text ? [r.text.replace(/^origin\//, '')] : [];
+    },
+    currentBranch: () => {
+      const r = run(['rev-parse', '--abbrev-ref', 'HEAD']);
+      return r.ok && r.text ? r.text : null;
+    },
+    // false only when git says the remote-tracking ref does not exist; anything else is "exists"
+    remoteHasBranch: (remote, branch) => {
+      if (!/^[\w.-]+$/.test(remote) || remote.startsWith('-') || remote.includes('..')) return true;
+      if (/[\s~^:?*[\\]|\.\.|^-/.test(branch)) return true;
+      const r = run(['rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${branch}`]);
+      return r.ok || r.status !== 1;
+    },
+  };
+}
+
+const format = (decision, reason) => JSON.stringify({
+  hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: decision, permissionDecisionReason: reason },
+}) + '\n';
+
+// returns the text to print ('' for nothing); never throws
+export function run(raw, deps = {}) {
+  let command = '';
+  try {
+    if (typeof raw !== 'string' || !raw.trim()) return '';
+    const input = JSON.parse(raw);
+    if (!input || typeof input !== 'object') return '';
+    if (input.tool_name !== undefined && input.tool_name !== 'Bash' && input.tool_name !== 'PowerShell') return '';
+    const cmd = input.tool_input && input.tool_input.command;
+    if (typeof cmd !== 'string' || !cmd.trim()) return '';
+    command = cmd;
+    if (command.length > MAX_LEN) throw new Error('command too long to inspect');
+    const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
+    const root = (deps.findRoot || findRoot)(cwd);
+    const level = (deps.readLevel || readLevel)(root);
+    const res = (deps.classify || classify)(command, { level, ...gitContext(root) });
+    return res.decision === 'pass' ? '' : format(res.decision, res.reason);
+  } catch {
+    return /\b(push|merge|tag|release)\b/i.test(command) ? format('ask', 'guard error, asking to be safe') : '';
+  }
+}
+
+const isMain = process.argv[1] && resolve(fileURLToPath(import.meta.url)) === resolve(process.argv[1]);
+if (isMain) {
+  let raw = '';
+  try { raw = readFileSync(0, 'utf8'); } catch { /* no stdin */ }
+  let text = '';
+  try { text = run(raw); } catch { /* never block on our own failure */ }
+  if (text) process.stdout.write(text);
+  process.exitCode = 0;
+}
