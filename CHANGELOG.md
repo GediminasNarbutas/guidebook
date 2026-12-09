@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 - 2026-12-09
 
 - Standing rules and injection: fourteen rules injected at SessionStart and SubagentStart, in full or light mode.
 - Position block: branch, tree state, current milestone, next task and open questions, computed from disk.

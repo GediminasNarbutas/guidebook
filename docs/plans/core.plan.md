@@ -87,9 +87,9 @@ Roles: Sonnet for agents and skills; Haiku for the ponytail copy.
 
 ### M4 Gate
 
-- [ ] `ecc:code-reviewer` on the whole diff, on Opus. Fix HIGH and CRITICAL; list the rest.
-- [ ] Runtime check in a scratch project with the plugin loaded: rules present; five agents listed; a subagent receives the `all` rules; `git push` raises the permission prompt at level `ask`; force-push is blocked; position block correct after `/compact`. Record expected against actual in `docs/specs/core-runtime-check.md`.
-- [ ] `claude plugin validate .`; `npm test`; CHANGELOG entry; tag `guidebook--v0.1.0`.
+- [x] `ecc:code-reviewer` on the whole diff, on Opus. Fix HIGH and CRITICAL; list the rest.
+- [x] Runtime check in a scratch project with the plugin loaded: rules present; five agents listed; a subagent receives the `all` rules; `git push` raises the permission prompt at level `ask`; force-push is blocked; position block correct after `/compact`. Record expected against actual in `docs/specs/core-runtime-check.md`.
+- [x] `claude plugin validate .`; `npm test`; CHANGELOG entry; tag `guidebook--v0.1.0`.
 
 Acceptance: all five design gate conditions met.
 Roles: Opus.
