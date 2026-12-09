@@ -1,0 +1,157 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { parseRules, buildContext, stripTags } from '../inject.mjs';
+import { positionBlock } from '../../context-keeper/position.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const injectPath = path.join(here, '..', 'inject.mjs');
+const rulesText = fs.readFileSync(path.join(here, '..', 'core.md'), 'utf8');
+const SKILLS = ['workflow', 'ask-first', 'model-routing', 'autonomy', 'context-keeper', 'ecc-map', 'ponytail'];
+const rules = parseRules(rulesText);
+const bigPosition = 'P'.repeat(1500);
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gb-inj-'));
+
+test('size cap: core.md at or under 7000 characters', () => {
+  assert.ok(rulesText.length <= 7000, `length ${rulesText.length}`);
+});
+
+test('exactly 14 rules numbered 1 to 14', () => {
+  assert.equal(rules.length, 14);
+  assert.deepEqual(rules.map((r) => r.n), Array.from({ length: 14 }, (_, i) => i + 1));
+});
+
+test('every rule has a valid tag set', () => {
+  for (const r of rules) {
+    assert.ok(['all', 'main'].includes(r.scope), `rule ${r.n} scope ${r.scope}`);
+    assert.equal(typeof r.light, 'boolean');
+  }
+});
+
+test('light rules are exactly 2, 8, 9, 10, 11, 12', () => {
+  assert.deepEqual(rules.filter((r) => r.light).map((r) => r.n), [2, 8, 9, 10, 11, 12]);
+});
+
+test('every guidebook pointer names a known skill', () => {
+  const found = [...rulesText.matchAll(/guidebook:([a-z-]+)/g)].map((m) => m[1]);
+  assert.ok(found.length > 0);
+  for (const f of found) assert.ok(SKILLS.includes(f), `unknown skill ${f}`);
+});
+
+test('no em dashes in core.md', () => {
+  assert.ok(!rulesText.includes('\u2014'));
+});
+
+test('full mode session: header, 14 rules without tags, position', () => {
+  const ctx = buildContext({ kind: 'session', mode: 'full', rulesText, position: 'POS-BLOCK', model: 'claude-opus-4' });
+  assert.ok(ctx.startsWith('Guidebook standing rules (full mode)'));
+  assert.ok(ctx.includes('POS-BLOCK'));
+  assert.equal([...ctx.matchAll(/^\d+\. /gm)].length, 14);
+  assert.doesNotMatch(ctx, /\[(all|main)(,light)?\]/);
+  assert.doesNotMatch(ctx, /expect Opus/);
+});
+
+test('full mode adds a model line for a non-opus, non-fable model', () => {
+  const ctx = buildContext({ kind: 'session', mode: 'full', rulesText, position: 'x', model: 'claude-sonnet-5-5' });
+  assert.match(ctx, /expect Opus for orchestration and Fable for planning/);
+  assert.match(ctx, /claude-sonnet-5-5/);
+});
+
+test('full mode: fable and opus (any case) get no model line', () => {
+  for (const model of ['Claude-FABLE-1', 'claude-OPUS-4', undefined]) {
+    const ctx = buildContext({ kind: 'session', mode: 'full', rulesText, position: 'x', model });
+    assert.doesNotMatch(ctx, /expect Opus/);
+  }
+});
+
+test('light mode session: only light rules, setup line, no position', () => {
+  const ctx = buildContext({ kind: 'session', mode: 'light', rulesText, position: 'POS-BLOCK', model: 'claude-opus-4' });
+  assert.ok(ctx.startsWith('Guidebook standing rules (light mode: no plan found in this project)'));
+  assert.deepEqual([...ctx.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1])), [2, 8, 9, 10, 11, 12]);
+  assert.match(ctx, /run project setup/i);
+  assert.ok(!ctx.includes('POS-BLOCK'));
+});
+
+test('subagent full: only rules tagged all, no position', () => {
+  const ctx = buildContext({ kind: 'subagent', mode: 'full', rulesText, position: 'POS-BLOCK' });
+  assert.ok(ctx.startsWith('Guidebook rules for this agent'));
+  const nums = [...ctx.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]));
+  assert.deepEqual(nums, rules.filter((r) => r.scope === 'all').map((r) => r.n));
+  assert.ok(!ctx.includes('POS-BLOCK'));
+  assert.ok(ctx.length < 3000, `length ${ctx.length}`);
+});
+
+test('subagent light: rules tagged both all and light', () => {
+  const ctx = buildContext({ kind: 'subagent', mode: 'light', rulesText, position: '' });
+  const nums = [...ctx.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]));
+  assert.deepEqual(nums, rules.filter((r) => r.scope === 'all' && r.light).map((r) => r.n));
+});
+
+test('size: every context stays under 9500 with the largest position block', () => {
+  for (const kind of ['session', 'subagent']) {
+    for (const mode of ['full', 'light']) {
+      const ctx = buildContext({ kind, mode, rulesText, position: bigPosition, model: 'claude-sonnet-5-5-some-long-model-name' });
+      assert.ok(ctx.length < 9500, `${kind}/${mode} ${ctx.length}`);
+    }
+  }
+});
+
+test('stripTags removes the bracket group only', () => {
+  assert.equal(stripTags('3. [main] **X.** y [z]'), '3. **X.** y [z]');
+});
+
+function run(kind, input, cwd) {
+  return spawnSync(process.execPath, [injectPath, kind], { input, encoding: 'utf8', cwd });
+}
+
+for (const source of ['startup', 'resume', 'clear', 'compact']) {
+  test(`spawn session source=${source} prints SessionStart JSON`, () => {
+    const root = tmp();
+    fs.mkdirSync(path.join(root, '.guidebook'));
+    const r = run('session', JSON.stringify({ source, cwd: root, model: 'claude-opus-4' }));
+    assert.equal(r.status, 0);
+    const out = JSON.parse(r.stdout);
+    assert.equal(out.hookSpecificOutput.hookEventName, 'SessionStart');
+    assert.match(out.hookSpecificOutput.additionalContext, /full mode/);
+    assert.ok(out.hookSpecificOutput.additionalContext.length < 9500);
+  });
+}
+
+test('spawn session in a folder without a plan is light', () => {
+  const root = tmp();
+  const r = run('session', JSON.stringify({ source: 'startup', cwd: root }));
+  assert.equal(r.status, 0);
+  assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /light mode/);
+});
+
+test('spawn subagent prints SubagentStart JSON', () => {
+  const r = run('subagent', JSON.stringify({ agent_id: 'a1', agent_type: 'guidebook:implementer', cwd: tmp() }));
+  assert.equal(r.status, 0);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.hookSpecificOutput.hookEventName, 'SubagentStart');
+  assert.ok(out.hookSpecificOutput.additionalContext.length < 3000);
+});
+
+test('invalid stdin exits 0 with empty stdout and a stderr note', () => {
+  const r = run('session', 'this is not json', tmp());
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+  assert.ok(r.stderr.length > 0);
+});
+
+test('unknown kind: exit 0, empty stdout, note on stderr', () => {
+  const r = run('bogus', '{}');
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+  assert.ok(r.stderr.length > 0);
+});
+
+test('empty stdin is tolerated: exits 0 and still emits JSON', () => {
+  const r = run('subagent', '');
+  assert.equal(r.status, 0);
+  assert.equal(JSON.parse(r.stdout).hookSpecificOutput.hookEventName, 'SubagentStart');
+});

@@ -1,0 +1,155 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { findProjectRoot, readConfig, mode, positionBlock } from '../position.mjs';
+
+let hasGit = true;
+try { execFileSync('git', ['--version'], { stdio: 'ignore' }); } catch { hasGit = false; }
+const gitSkip = hasGit ? false : 'git is not installed';
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gb-pos-'));
+const write = (root, rel, text) => {
+  const p = path.join(root, rel);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, text);
+};
+const git = (root, ...args) => execFileSync('git', args, { cwd: root, stdio: 'ignore' });
+const initRepo = (root) => {
+  git(root, 'init', '-b', 'main');
+  git(root, 'config', 'user.email', 't@example.com');
+  git(root, 'config', 'user.name', 't');
+  git(root, 'config', 'commit.gpgsign', 'false');
+};
+const commitAll = (root) => { git(root, 'add', '-A'); git(root, 'commit', '-m', 'init'); };
+const cfg = (over = {}) => ({ autonomy: 'ask', planPath: 'docs/PLAN.md', questionsPath: 'docs/OPEN-QUESTIONS.md', ...over });
+
+const PLAN_MID = `# Plan\n\n### M1 Done thing\n- [x] one\n- [x] two\n\n### M2 Current thing\n- [x] three\n- [ ] write the parser\n- [ ] later\n`;
+const PLAN_DONE = `# Plan\n\n### M1 Done thing\n- [x] one\n- [x] two\n`;
+
+test('findProjectRoot walks up to the folder with .git', () => {
+  const root = tmp();
+  fs.mkdirSync(path.join(root, '.git'));
+  const deep = path.join(root, 'a', 'b');
+  fs.mkdirSync(deep, { recursive: true });
+  assert.equal(findProjectRoot(deep), root);
+});
+
+test('findProjectRoot falls back to cwd when no .git above', () => {
+  const root = tmp();
+  const deep = path.join(root, 'x');
+  fs.mkdirSync(deep);
+  const found = findProjectRoot(deep);
+  // A .git above the temp dir (unlikely) would be legitimate; accept only cwd or an ancestor with .git.
+  assert.ok(found === deep || fs.existsSync(path.join(found, '.git')));
+});
+
+test('readConfig defaults when missing', () => {
+  const root = tmp();
+  assert.deepEqual(readConfig(root), cfg());
+});
+
+test('readConfig falls back to defaults when malformed', () => {
+  const root = tmp();
+  write(root, '.guidebook/config.json', '{not json');
+  assert.deepEqual(readConfig(root), cfg());
+});
+
+test('readConfig merges valid keys over defaults', () => {
+  const root = tmp();
+  write(root, '.guidebook/config.json', JSON.stringify({ autonomy: 'push', planPath: 'p.md' }));
+  assert.deepEqual(readConfig(root), cfg({ autonomy: 'push', planPath: 'p.md' }));
+});
+
+test('mode: light without .guidebook or plan', () => {
+  const root = tmp();
+  assert.equal(mode(root, readConfig(root)), 'light');
+});
+
+test('mode: full with .guidebook folder', () => {
+  const root = tmp();
+  fs.mkdirSync(path.join(root, '.guidebook'));
+  assert.equal(mode(root, readConfig(root)), 'full');
+});
+
+test('mode: full with plan file', () => {
+  const root = tmp();
+  write(root, 'docs/PLAN.md', PLAN_DONE);
+  assert.equal(mode(root, readConfig(root)), 'full');
+});
+
+test('position: no plan file', () => {
+  const root = tmp();
+  const out = positionBlock(root, readConfig(root));
+  assert.match(out, /no plan/i);
+  assert.ok(out.length <= 1500);
+});
+
+test('position: all tasks ticked', () => {
+  const root = tmp();
+  write(root, 'docs/PLAN.md', PLAN_DONE);
+  const out = positionBlock(root, readConfig(root));
+  assert.match(out, /all tasks ticked/i);
+});
+
+test('position: mid-milestone names milestone and first unchecked task', () => {
+  const root = tmp();
+  write(root, 'docs/PLAN.md', PLAN_MID);
+  const out = positionBlock(root, readConfig(root));
+  assert.match(out, /M2 Current thing/);
+  assert.match(out, /write the parser/);
+  assert.doesNotMatch(out, /later/);
+  assert.doesNotMatch(out, /all tasks ticked/i);
+});
+
+test('position: counts open questions', () => {
+  const root = tmp();
+  write(root, 'docs/PLAN.md', PLAN_MID);
+  write(root, 'docs/OPEN-QUESTIONS.md', '# Open\n\n### Q1: a\ntext\n\n### Q7: b\n\n## not a question\n### Qx: nope\n');
+  const out = positionBlock(root, readConfig(root));
+  assert.match(out, /open questions: 2/i);
+});
+
+test('position: custom planPath is honoured', () => {
+  const root = tmp();
+  write(root, 'plans/x.md', PLAN_MID);
+  const out = positionBlock(root, cfg({ planPath: 'plans/x.md' }));
+  assert.match(out, /write the parser/);
+});
+
+test('position: block is capped at 1500 characters', () => {
+  const root = tmp();
+  write(root, 'docs/PLAN.md', `### ${'H'.repeat(3000)}\n- [ ] ${'t'.repeat(3000)}\n`);
+  const out = positionBlock(root, readConfig(root));
+  assert.ok(out.length <= 1500, `length ${out.length}`);
+});
+
+test('position: git failure gives unknown, never throws', () => {
+  const root = tmp(); // not a repo; also covers a missing git binary shape
+  write(root, 'docs/PLAN.md', PLAN_MID);
+  const out = positionBlock(root, readConfig(root));
+  assert.match(out, /branch: unknown/i);
+});
+
+test('position: clean repo', { skip: gitSkip }, () => {
+  const root = tmp();
+  initRepo(root);
+  write(root, 'docs/PLAN.md', PLAN_MID);
+  commitAll(root);
+  const out = positionBlock(root, readConfig(root));
+  assert.match(out, /branch: main/i);
+  assert.match(out, /clean/i);
+});
+
+test('position: dirty tree counts changed files', { skip: gitSkip }, () => {
+  const root = tmp();
+  initRepo(root);
+  write(root, 'docs/PLAN.md', PLAN_MID);
+  commitAll(root);
+  write(root, 'a.txt', 'a');
+  write(root, 'b.txt', 'b');
+  const out = positionBlock(root, readConfig(root));
+  assert.match(out, /dirty \(2 changed files\)/i);
+});
