@@ -1,0 +1,47 @@
+---
+name: ecc-map
+description: Load when an action may have an ECC skill or specialist agent, such as plan review in the browser, architecture, language review, security review, browser checks, verification, session save, or build-error fixing. One table from action to ECC name.
+---
+
+# ECC map
+
+Find the action, use the named ECC part. Skills load with the Skill tool. Agents are spawned by the main session, with the model overridden to opus for any review (`guidebook:model-routing`).
+
+Guidebook's own agents plan, code, run chores, review gates and analyse bugs. This table lists only what they do not cover.
+
+| Action | Use | Kind |
+|---|---|---|
+| Plan review in the browser | `ecc:plan-canvas` | skill |
+| Architecture options and trade-offs | `ecc:architect` | agent |
+| Architecture for one feature against existing code | `ecc:code-architect` | agent |
+| Record an architecture decision | `ecc:architecture-decision-records` | skill |
+| TDD guidance | `ecc:tdd-workflow` | skill |
+| Test coverage by an extra pair of eyes | `ecc:tdd-guide` | agent |
+| Review TypeScript or JavaScript | `ecc:typescript-reviewer` | agent |
+| Review Python | `ecc:python-reviewer` | agent |
+| Review Go | `ecc:go-reviewer` | agent |
+| Review Rust | `ecc:rust-reviewer` | agent |
+| Review Java or Kotlin | `ecc:java-reviewer`, `ecc:kotlin-reviewer` | agent |
+| Review C++ or C# | `ecc:cpp-reviewer`, `ecc:csharp-reviewer` | agent |
+| Review PHP, Ruby or Swift | `ecc:php-reviewer`, `ecc:ruby-reviewer`, `ecc:swift-reviewer` | agent |
+| Review a UI framework | `ecc:react-reviewer`, `ecc:vue-reviewer`, `ecc:flutter-reviewer` | agent |
+| Review a Python web framework | `ecc:django-reviewer`, `ecc:fastapi-reviewer` | agent |
+| Review SQL, schema or migrations | `ecc:database-reviewer` | agent |
+| Security review of a diff | `ecc:security-reviewer` | agent |
+| Security checklist while writing code | `ecc:security-review` | skill |
+| End-to-end tests and browser journeys | `ecc:e2e-runner` | agent |
+| Drive the running app and check the UI | `ecc:browser-qa` | skill |
+| End-to-end test patterns | `ecc:e2e-testing` | skill |
+| Verification loop before a gate | `ecc:verification-loop` | skill |
+| Repository harness audit | `ecc:harness-audit` | command |
+| Strategic compact at a phase boundary | `ecc:strategic-compact` | skill |
+| Checkpoint after green checks | `ecc:checkpoint` | command |
+| Save session state | `ecc:save-session` | command |
+| Resume from a saved session | `ecc:resume-session` | command |
+| Fix build or type errors, any stack | `ecc:build-fix` | command |
+| Fix build errors in a known stack | `ecc:build-error-resolver`, `ecc:go-build-resolver`, `ecc:rust-build-resolver` | agent |
+
+## Use
+- Pick one reviewer per language touched, once per milestone, on the milestone diff.
+- A specialist's findings go to the gate. The gate reviewer decides what blocks.
+- No ECC planner and no generic code reviewer stands in for `guidebook:planner` or `guidebook:gate-reviewer`.

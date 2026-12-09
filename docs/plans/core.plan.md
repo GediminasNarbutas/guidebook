@@ -47,40 +47,40 @@ Guidebook has no code yet. Patterns come from the sources named in the design.
 
 ### M0 Skeleton and hook contracts
 
-- [ ] `git init -b main`; `.gitignore`; commit the design and this plan.
-- [ ] `.claude-plugin/plugin.json` (name, version `0.1.0`, dependency on `ecc` `^2.2.0`) and `marketplace.json` (plugin source `./`, cross-marketplace allowlist for `ecc`).
-- [ ] `hooks/hooks.json` wiring SessionStart and SubagentStart to `skills/standing-rules/inject.mjs`, PreToolUse (Bash, PowerShell) to `skills/autonomy/guard.mjs`.
-- [ ] `package.json` with `"test": "node --test"` and no dependencies; `README.md`; `CHANGELOG.md`.
-- [ ] `.github/workflows/ci.yml`: ubuntu and windows, Node tests, actions pinned by SHA, read-only token.
-- [ ] `docs/specs/hook-contracts.md`: exact input and output for SessionStart context, SubagentStart context, PreToolUse allow, ask and deny, the dependency syntax, and how to load a local plugin for testing. Taken from the current Claude Code docs, each with its URL.
+- [x] `git init -b main`; `.gitignore`; commit the design and this plan.
+- [x] `.claude-plugin/plugin.json` (name, version `0.1.0`, dependency on `ecc` `^2.2.0`) and `marketplace.json` (plugin source `./`, cross-marketplace allowlist for `ecc`).
+- [x] `hooks/hooks.json` wiring SessionStart and SubagentStart to `skills/standing-rules/inject.mjs`, PreToolUse (Bash, PowerShell) to `skills/autonomy/guard.mjs`.
+- [x] `package.json` with `"test": "node --test"` and no dependencies; `README.md`; `CHANGELOG.md`.
+- [x] `.github/workflows/ci.yml`: ubuntu and windows, Node tests, actions pinned by SHA, read-only token.
+- [x] `docs/specs/hook-contracts.md`: exact input and output for SessionStart context, SubagentStart context, PreToolUse allow, ask and deny, the dependency syntax, and how to load a local plugin for testing. Taken from the current Claude Code docs, each with its URL.
 
 Acceptance: `claude plugin validate .` passes; `npm test` runs with zero tests; every contract has a source URL or is marked unsupported with the fallback from the design.
 Roles: Haiku for files; claude-code-guide agent for contracts.
 
 ### M1 Rules and position
 
-- [ ] Tests first: size caps, tag validity, full and light mode, each SessionStart source, SubagentStart subset, position from fixture plans (no plan, all ticked, mid-milestone, dirty tree).
-- [ ] `skills/standing-rules/core.md`: the 14 rules, tagged, each pointing to its skill.
-- [ ] `skills/standing-rules/inject.mjs` and `skills/context-keeper/position.mjs`.
-- [ ] `skills/context-keeper/SKILL.md`.
+- [x] Tests first: size caps, tag validity, full and light mode, each SessionStart source, SubagentStart subset, position from fixture plans (no plan, all ticked, mid-milestone, dirty tree).
+- [x] `skills/standing-rules/core.md`: the 14 rules, tagged, each pointing to its skill.
+- [x] `skills/standing-rules/inject.mjs` and `skills/context-keeper/position.mjs`.
+- [x] `skills/context-keeper/SKILL.md`.
 
 Acceptance: tests green on Windows; rules at or under 7,000 characters; rules plus largest position block under 9,500.
 Roles: Sonnet.
 
 ### M2 Autonomy guard
 
-- [ ] Tests first: a command table per level (`ask`, `push`, `merge`), covering git and gh forms, PowerShell and Bash quoting, chained commands, default-branch detection, missing or malformed config.
-- [ ] `skills/autonomy/guard.mjs`; `skills/autonomy/SKILL.md`.
+- [x] Tests first: a command table per level (`ask`, `push`, `merge`), covering git and gh forms, PowerShell and Bash quoting, chained commands, default-branch detection, missing or malformed config.
+- [x] `skills/autonomy/guard.mjs`; `skills/autonomy/SKILL.md`.
 
 Acceptance: tests green; malformed config falls back to `ask`; an internal error never blocks an unrelated command and never allows an outward one.
 Roles: Sonnet; `ecc:security-reviewer` on Opus.
 
 ### M3 Agents and skills
 
-- [ ] Tests first (`tests/`): agent and skill frontmatter valid; every `guidebook:` and `ecc:` name resolves; no rule sentence appears in two files.
-- [ ] `agents/`: planner, implementer, chore-runner, gate-reviewer, bug-analyst.
-- [ ] `skills/workflow`, `skills/model-routing`, `skills/ask-first`, `skills/ecc-map`.
-- [ ] `skills/ponytail`: project-a copy without its project section, compared with upstream v5.3.3, with the MIT licence text.
+- [x] Tests first (`tests/`): agent and skill frontmatter valid; every `guidebook:` and `ecc:` name resolves; no rule sentence appears in two files.
+- [x] `agents/`: planner, implementer, chore-runner, gate-reviewer, bug-analyst.
+- [x] `skills/workflow`, `skills/model-routing`, `skills/ask-first`, `skills/ecc-map`.
+- [x] `skills/ponytail`: project-a copy without its project section, compared with upstream v5.3.3, with the MIT licence text.
 
 Acceptance: tests green; ECC names checked against the installed ECC 2.2.3.
 Roles: Sonnet for agents and skills; Haiku for the ponytail copy.
