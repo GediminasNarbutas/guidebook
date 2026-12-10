@@ -72,6 +72,7 @@ Roles: Opus main session; the owner approves push, pull request, merge and tag.
 2. 2026-12-10, owner, state: "Per machine, per project (Recommended)". In the project's git common dir, not committed, shared by its worktrees.
 3. 2026-12-10, owner, switch: "Config key, default on, 10 (Recommended)". `approvalSuggest` in `.guidebook/config.json`: a number, default 10, 0 switches it off; the guard asks before that file changes.
 4. 2026-12-10, owner, when: "Own branch, 0.3.1 first (Recommended)".
+5. 2026-12-10, owner, first ask: "Keep both". Rule 16 keeps the first-time ask for "always allow" and adds the offer at every multiple of `approvalSuggest`.
 
 Planner decisions (2026-12-10, not the owner's):
 
