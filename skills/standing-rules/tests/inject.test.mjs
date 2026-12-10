@@ -191,4 +191,7 @@ test('rule wording: subagents report questions, scoped rules, default-branch exc
   assert.match(byN(7), /When you change behaviour/);
   assert.match(byN(9), /first push of a default branch the remote does not have yet is asked, not blocked/);
   assert.match(byN(9), /autonomy setting itself changes only with the owner's approval/);
+  assert.match(byN(15), /Stop only when/);
+  assert.match(byN(15), /A subagent that cannot continue reports to its caller/);
+  assert.doesNotMatch(byN(5), /three failures/i);
 });
