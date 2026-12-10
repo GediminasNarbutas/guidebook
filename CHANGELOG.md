@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 - 2026-12-10
+
+- CI runs on Node 26 with `actions/setup-node` v7.2.0.
+- The guard's worst-case timing test allows for slow CI runners. No change to plugin behaviour.
+
 ## 0.1.0 - 2026-12-09
 
 - Standing rules and injection: fourteen rules injected at SessionStart and SubagentStart, in full or light mode.
