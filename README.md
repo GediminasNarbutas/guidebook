@@ -37,7 +37,7 @@ Details: [setup design](docs/specs/2026-12-10-setup-design.md) and [setup plan](
 
 ## Fewer permission prompts
 
-Rule 16: for commands that stay inside the project folder, the agent asks you once to choose "always allow". You can also save the rules yourself in the project's `.claude/settings.local.json` (local to your machine, not committed). The agent never writes this file.
+Rule 16: for commands that stay inside the project folder, the agent asks you once to choose "always allow". You can also save the rules yourself in the project's `.claude/settings.local.json` (local to your machine, not committed). The agent never writes this file. Every approval prompt states what the command will do, in a short line above it.
 
 Example, the rules used for this repository:
 

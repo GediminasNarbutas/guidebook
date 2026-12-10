@@ -51,6 +51,7 @@ Every subagent starts with no context. Its prompt contains:
 - Rules: the project's hard rules that apply.
 - Time budget: expected minutes and a limit. A job silent past its limit is killed, restarted once, then reported.
 - "Report, do not guess": on a missing fact, a new dependency or a judgement call, stop and report.
+- Commands: every command carries a description of what it does (rule 16).
 - Safety hook: when it asks for facts, answer from the quoted task and retry.
 Check the report against the task before accepting it.
 

@@ -18,7 +18,8 @@ test('the five agents exist', () => {
 for (const file of listAgents()) {
   const name = path.basename(file, '.md');
   test(`agent ${name}: frontmatter and size`, () => {
-    const text = fs.readFileSync(file, 'utf8');
+    // measure as LF: a CRLF checkout (Windows CI) adds one char per line
+    const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
     const fm = parseFrontmatter(text);
     assert.ok(fm, 'frontmatter missing or malformed');
     assert.equal(fm.data.name, name, 'name must equal the file name');
@@ -39,7 +40,8 @@ for (const file of listAgents()) {
 for (const file of listSkills()) {
   const name = path.basename(path.dirname(file));
   test(`skill ${name}: frontmatter and size`, () => {
-    const text = fs.readFileSync(file, 'utf8');
+    // measure as LF: a CRLF checkout (Windows CI) adds one char per line
+    const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
     const fm = parseFrontmatter(text);
     assert.ok(fm, 'frontmatter missing or malformed');
     assert.equal(fm.data.name, name, 'name must equal the folder name');

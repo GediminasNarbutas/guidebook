@@ -7,7 +7,7 @@
 - In an existing project setup keeps every file that is there, creates only what is missing, and asks which workflow is CI and which one releases.
 - Config keys `check`, `targets` and `access`.
 - The light-mode line and `guidebook:ask-first` now point to `guidebook:setup`.
-- Rule 16, Permission prompts: for a command that stays inside the project folder, the agent asks the owner to choose "always allow" once. It never approves a prompt or edits permission settings itself.
+- Rule 16, Permission prompts: for a command that stays inside the project folder, the agent asks the owner to choose "always allow" once. It never approves a prompt or edits permission settings itself, and every command sent for approval carries a short description of what it does.
 
 ## 0.2.0 - 2026-12-10
 

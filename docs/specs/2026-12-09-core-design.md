@@ -131,7 +131,7 @@ Rules:
 13. `main` Context: delegate wide reading to subagents; tick tasks and record decisions as they happen; compact at phase boundaries.
 14. `main` Use the ECC skill or agent that fits the action (see `guidebook:ecc-map`).
 15. `all` Finish the goal: a task is not stopped until its goal is met and proven, locally and in CI/CD. A failure goes to analysis, fix, review and another run. Stop only for the owner's input, no alternative left, or a change to the approved design, a recorded decision or the plan's goals.
-16. `all` Permission prompts: for a command that stays inside the project folder and contacts no remote, ask the owner once to choose "always allow" in Claude Code's prompt, or to save the allow rule themselves. The agent never approves a prompt, edits permission settings, changes the permission mode or disables a hook. Commands outside the folder, on the network or outward are never part of "always" and follow `guidebook:autonomy`. The main session tells the owner which subagent waits and for what command.
+16. `all` Permission prompts: for a command that stays inside the project folder and contacts no remote, ask the owner once to choose "always allow" in Claude Code's prompt, or to save the allow rule themselves. The agent never approves a prompt, edits permission settings, changes the permission mode or disables a hook. Commands outside the folder, on the network or outward are never part of "always" and follow `guidebook:autonomy`. The main session tells the owner which subagent waits and for what command. Every command sent for approval carries a description of what it does and to what; a bare command is never sent.
 
 ### Agents
 

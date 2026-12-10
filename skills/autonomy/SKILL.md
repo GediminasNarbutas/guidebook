@@ -49,6 +49,7 @@ Claude Code's own permission prompt is separate from the guard hook. For a comma
 3. Never approve a prompt yourself. Never edit `.claude/settings.json`, `.claude/settings.local.json` or user settings, change the permission mode, or disable a hook. The saved answer is the owner's own action.
 4. A command that reaches outside the folder, contacts the network or a remote, or is an outward step (push, PR, merge, tag, release, deploy) is never part of an "always" answer. It follows the levels above.
 5. When a subagent is stopped by a prompt, the main session tells the owner which agent waits and for what command.
+6. Every command that can raise a prompt (Bash, PowerShell, a script file, a guard `ask`) carries a `description` that says what it does and to what: one plain line, effect first, no jargon. A script with several steps names each effect. A bare command is never sent. Subagents follow the same rule. Good: description "Run the unit tests for the setup skill" with command `node --test skills/setup/tests`. Bad: the same command with no description, or a description that repeats the command.
 
 ## Known limits
 

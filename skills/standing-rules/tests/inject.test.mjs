@@ -10,7 +10,8 @@ import { positionBlock } from '../../context-keeper/position.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const injectPath = path.join(here, '..', 'inject.mjs');
-const rulesText = fs.readFileSync(path.join(here, '..', 'core.md'), 'utf8');
+// CRLF checkouts (Windows CI) add one char per line; measure sizes as LF
+const rulesText = fs.readFileSync(path.join(here, '..', 'core.md'), 'utf8').replace(/\r\n/g, '\n');
 const SKILLS = ['workflow', 'ask-first', 'model-routing', 'autonomy', 'context-keeper', 'ecc-map', 'ponytail'];
 const rules = parseRules(rulesText);
 const bigPosition = 'P'.repeat(1500);
@@ -23,6 +24,12 @@ test('size cap: core.md at or under 7000 characters', () => {
 test('exactly 16 rules numbered 1 to 16', () => {
   assert.equal(rules.length, 16);
   assert.deepEqual(rules.map((r) => r.n), Array.from({ length: 16 }, (_, i) => i + 1));
+});
+
+test('rule 16 asks for a description of what each command does', () => {
+  const r16 = rules.find((r) => r.n === 16).line;
+  assert.match(r16, /description/);
+  assert.match(r16, /what it does/);
 });
 
 test('every rule has a valid tag set', () => {
