@@ -5,12 +5,12 @@ description: Load when the owner asks to set up a project for guidebook, or when
 
 # Setup
 
-Run in the main session. A subagent cannot ask the owner. `P` is the project folder. `S` is this skill's base directory, shown when the skill loads. Never ask for a token, password or secret value.
+Main session only: a subagent cannot ask the owner. `P` is the project folder. `S` is this skill's base directory, shown at load. The session must run in `P`: the autonomy guard blocks a default-branch push in another repository. If not, before step 5 ask the owner to add `P` or restart there. Never route around the guard. Never ask for a token, password or secret value.
 
 ## 1 Pre-flight
 1. Run `node "S/preflight.mjs" P`. Add `--image` once the owner wants an image.
 2. Show `checks` as a table: id, status, detail.
-3. `stop` is true: show each `fix`, end the run. Other `fail` or `warn` checks: show the `fix` and go on. A `location` or `git` fail is asked about: offer `git init` for a folder that has files.
+3. `stop` is true: show each `fix`, end the run. Other `fail` or `warn` checks: show the `fix` and go on. A `location` or `git` fail is asked about; offer `git init` for a folder with files.
 4. The owner runs every login or install command. Never log in.
 
 ## 2 Detect
@@ -34,7 +34,7 @@ Read `S/questions.json`. Keep the answers in a JSON file outside the project (sc
 2. Show one table: path and action. `create` is a new file, `exists` is kept (its path is the one detect found, for example a CI file with another name), `propose` is a change to a file that exists.
 3. Show the proposed `.guidebook/config.json`: `autonomy`, `planPath` when it is not `docs/PLAN.md`, `check`, `targets`, `access`. Keep the other keys of an existing file.
 4. Show the plan tasks and decisions, and the `CLAUDE.md` block.
-5. Nothing is written before the owner approves. A change request goes back to step 3.
+5. Nothing is written before the owner approves; a change request goes back to step 3.
 
 ## 5 Write
 1. Run the Preview command again with `--write`. It creates files that do not exist and nothing else.
@@ -47,10 +47,10 @@ Read `S/questions.json`. Keep the answers in a JSON file outside the project (sc
 
 ## 6 Verify
 1. Do the lockfile tasks the plan lists (`npm install --package-lock-only`, `uv lock`, `go mod init <path>`; when the path reads `<module path>`, ask the owner for it). Run the `check` command locally. A `check` command that came from the project's own files is shown to the owner and approved before its first run. Red: the failure loop of `guidebook:workflow`.
-2. New repository, after asking the owner: `gh repo create` with the answered name and visibility. The first commit holds the README only, no licence file. Push it to the default branch; the guard asks.
+2. New repository, after asking the owner: `gh repo create <name> --private|--public` with the answered name and visibility, no `--source` or `--remote`. Ask once: HTTPS or SSH; recommend the one other repositories here use (pre-flight or detect shows it), else HTTPS. Then `git remote add origin <url>`, `https://github.com/<owner>/<name>.git` or the SSH form. The first commit holds the README only, no licence file. Push it to the default branch; the guard asks.
 3. Commit the setup files on `chore/guidebook-setup`. Stage a new hook with `git add --chmod=+x .githooks/pre-push`.
 4. Push and open a ready pull request, as the level in `guidebook:autonomy` allows. When it asks, the owner decides. Watch CI on every target OS to its result.
-5. A red run goes through the failure loop of `guidebook:workflow`: fix, check, push, watch.
+5. A red run, an "Image scan" on the first run included, goes through the failure loop of `guidebook:workflow`: fix, check, push, watch. Never remove the scan.
 6. Report: created, left alone, waiting in the plan.
 
-Done only when CI is green, or the owner chose not to push. Ask with `guidebook:ask-first`.
+Done only when CI is green or the owner chose not to push. Ask with `guidebook:ask-first`.

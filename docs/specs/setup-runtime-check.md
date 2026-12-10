@@ -271,3 +271,40 @@ No original repository: the fixture is not a git repository. Not applicable.
 ### Fixture cleanup
 
 - 538 folders named `gb-setup-adopt-node-*` remain in the OS temp folder, from this and earlier runs. `makeProject` removes its folders at process exit, which did not happen here. Not deleted: the task names only the scratch folder.
+
+## Runtime check
+
+Date 2026-12-10, Windows 11, guidebook at `ddccb95` plus the fixes of this section. The main session followed `skills/setup/SKILL.md` on two empty scratch folders. Answers came from the preset defaults, chosen by the session, not asked of the owner. Both: service, access public, repository private, targets linux and windows, image yes, hook yes.
+
+| Step | Expected | Node | Python |
+|---|---|---|---|
+| Pre-flight | all pass, no stop | pass; docker reported present while the daemon was down | same |
+| Detect | everything missing, mode new | as expected | as expected |
+| Preview | every row `create` | 16 rows, all create | 16 rows, all create |
+| Write | files created, nothing overwritten | as expected | as expected |
+| Lockfile task | lockfile created | `npm install --package-lock-only` | `uv lock` |
+| Local check | passes, one test runs | passed | passed (ruff and one test) |
+| Config write | guard asks | written with the write tool; no guard prompt was seen | same |
+| `gh repo create` | private repository | created | created |
+| First push of `main` | guard asks | blocked from the guidebook folder, passed once the project was added to the session | same |
+| Setup branch, pull request | ready pull request | pull request 1 | pull request 1 |
+| CI: check on ubuntu and windows | pass | pass | pass |
+| CI: dependency audit, secret scan | pass | pass | pass |
+| CI: image scan | pass | failed, then pass after the fix | failed, then pass after the fix |
+| Real session with the plugin from this folder | full mode, 16 rules, setup skill loads | confirmed with `claude -p --plugin-dir` | not repeated |
+
+Repositories, private, left for the owner to delete: `guidebook-setup-check-node`, `guidebook-setup-check-python`.
+
+Findings and what was done:
+
+| Finding | Result |
+|---|---|
+| No `.gitignore`: `.venv` would have been committed | fixed: `.gitignore` per preset |
+| Image scan red on a new project: base image older than Debian security updates; npm's bundled packages flagged in the Node image | fixed: security updates in the final stage, npm removed from the Node runtime image; both scans green |
+| `gh repo create --source` set an SSH remote that does not work on this machine | fixed in the skill: the remote is added explicitly in the owner's protocol |
+| The guard blocks a default-branch push outside the session's repository | by design; the skill now says the session must run in the project |
+| Pre-flight said docker present with the daemon down | fixed: `docker info` probe, warn |
+
+Not checked: the release workflow (no tag was pushed), a local `docker build` (the daemon was not running; CI built both images), the pre-push hook switched on by the owner, an adopt run pushed to GitHub, the Go, docker and other presets on GitHub, macOS, the dev VM.
+
+Open, MEDIUM or lower, from the gate reviews: none recorded as open at `fe4ddc0`; later commits were not reviewed again.

@@ -121,3 +121,33 @@ test('an existing Dockerfile is kept', () => {
   const list = plan(answers('node', { ...IMAGE, runtime: '26' }), dir, undefined, D);
   assert.equal(find(list, 'Dockerfile').action, 'exists');
 });
+
+test('the final stage applies security updates before USER, in both images', () => {
+  for (const preset of ['node', 'python']) {
+    const text = find(render(preset, { runtime: RUNTIME[preset] }), 'Dockerfile').content;
+    const last = text.slice(text.lastIndexOf('\nFROM '));
+    const upgrade = 'RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*';
+    assert.ok(last.includes(`\n${upgrade}\n`), preset);
+    assert.ok(last.indexOf(upgrade) < last.indexOf('\nUSER '), `${preset}: upgrade before USER`);
+    assert.ok(!text.slice(0, text.lastIndexOf('\nFROM ')).includes('apt-get upgrade'), `${preset}: final stage only`);
+  }
+});
+
+test('the node runtime stage removes npm, npx and corepack before USER; python does not', () => {
+  const rm = 'RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack';
+  const node = find(render('node', { runtime: '26' }), 'Dockerfile').content;
+  const last = node.slice(node.lastIndexOf('\nFROM '));
+  assert.ok(last.includes(`\n${rm}\n`));
+  assert.ok(last.indexOf(rm) < last.indexOf('\nUSER '));
+  assert.ok(!node.slice(0, node.lastIndexOf('\nFROM ')).includes('node_modules/npm'), 'build stage keeps npm');
+  assert.doesNotMatch(find(render('python', { runtime: '3.12' }), 'Dockerfile').content, /node_modules/);
+});
+
+test('a node image start command that needs a package manager is refused, naming startCommand', () => {
+  for (const cmd of ['npm start', 'npx serve', 'yarn start', 'pnpm start', '  npm run serve']) {
+    assert.throws(() => render('node', { runtime: '26', startCommand: cmd }), /startCommand.*node server\.mjs/, cmd);
+  }
+  for (const cmd of ['node server.mjs', 'node npm-helper.js']) assert.doesNotThrow(() => render('node', { runtime: '26', startCommand: cmd }), cmd);
+  assert.doesNotThrow(() => render('python', { runtime: '3.12', startCommand: 'npm start' }));
+  assert.doesNotThrow(() => render('node', { runtime: '26', image: 'no', startCommand: 'npm start' }));
+});

@@ -183,6 +183,7 @@ function table(over = {}) {
     'gh auth status': { code: 0, stdout: fixture('gh-auth-scopes.txt') },
     'claude plugin list': { code: 0, stdout: fixture('claude-plugins.txt') },
     'docker --version': { code: 0, stdout: 'Docker version 27\n' },
+    'docker info': { code: 0, stdout: 'Server: ok\n' },
     ...over,
   };
 }
@@ -275,6 +276,24 @@ test('gather: docker is spawned only when image is wanted', () => {
   assert.equal(byId(r3, 'docker').status, 'fail');
 });
 
+test('gather: docker installed but the daemon not running warns', () => {
+  const opts = { ...linuxEnv, image: true };
+  for (const info of [{ code: 1, stdout: 'Cannot connect to the Docker daemon' }, { code: null, stdout: '' }]) {
+    const r = evaluate(gather(makeProject('empty'), fakeRun(table({ 'docker info': info })), opts));
+    const d = byId(r, 'docker');
+    assert.equal(d.status, 'warn');
+    assert.equal(d.detail, 'docker is installed but the daemon is not running');
+    assert.equal(d.fix, 'start Docker, or let CI build the image');
+    assert.equal(r.stop, false);
+  }
+  const calls = [];
+  evaluate(gather(makeProject('empty'), fakeRun(table(), calls), opts));
+  assert.ok(calls.some((c) => c.cmd === 'docker' && c.args.join(' ') === 'info'));
+  const none = [];
+  evaluate(gather(makeProject('empty'), fakeRun(table({ 'docker --version': { code: null, stdout: '' } }), none), opts));
+  assert.ok(!none.some((c) => c.args[0] === 'info'), 'no daemon probe when docker is missing');
+});
+
 test('gather: ECC_GATEGUARD=off stops; plugin list failure stops', () => {
   const off = evaluate(gather(makeProject('empty'), fakeRun(table()), { env: { ECC_GATEGUARD: 'off' }, platform: 'linux' }));
   assert.equal(byId(off, 'gateguard').status, 'fail');
@@ -292,7 +311,7 @@ test('gather: spawns are read-only commands', () => {
   const used = calls.map((c) => [c.cmd, ...c.args].join(' '));
   for (const c of calls.filter((x) => x.cmd === 'git')) assert.deepEqual(c.args.slice(0, SAFE_GIT_ARGS.length), SAFE_GIT_ARGS);
   assert.deepEqual(used.sort(), [
-    'claude plugin list', 'docker --version', 'gh auth status', g('--version'),
+    'claude plugin list', 'docker --version', 'docker info', 'gh auth status', g('--version'),
     g('remote get-url origin'), g('rev-parse --is-inside-work-tree'), 'sh -c command -v node',
   ].sort());
 });

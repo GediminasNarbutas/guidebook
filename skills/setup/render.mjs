@@ -408,6 +408,7 @@ function check(a) {
     if (PINNED_RUNTIME[a.preset]) {
       if (!port) throw new Error('port is required for an image');
       if (!str(a.startCommand).trim()) throw new Error('startCommand is required for an image');
+      if (a.preset === 'node' && /^(npm|npx|yarn|pnpm)(\s|$)/.test(str(a.startCommand).trim())) throw new Error('startCommand must be the direct command, for example node server.mjs: the image has no npm, npx, yarn or pnpm');
       if (!/^\/[\w.~/-]*$/.test(str(a.healthEndpoint).trim())) throw new Error('healthEndpoint must be a path such as /health');
     }
   }

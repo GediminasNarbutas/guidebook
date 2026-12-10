@@ -110,8 +110,11 @@ export function gather(projectDir, runner = run, opts = {}) {
     }
   }
 
-  const docker = { wanted: Boolean(opts.image), present: null };
-  if (docker.wanted) docker.present = sh('docker', ['--version']).code === 0;
+  const docker = { wanted: Boolean(opts.image), present: null, daemon: null };
+  if (docker.wanted) {
+    docker.present = sh('docker', ['--version']).code === 0;
+    if (docker.present) docker.daemon = sh('docker', ['info']).code === 0;
+  }
 
   const list = sh('claude', ['plugin', 'list']);
   const plugins = list.code === 0 ? parsePlugins(list.stdout) : { listed: false, guidebook: false, ecc: false };
@@ -177,6 +180,7 @@ export function evaluate(f) {
   }
 
   if (!f.docker.wanted) checks.push(check('docker', 'skip', 'no image wanted'));
+  else if (f.docker.present && f.docker.daemon === false) checks.push(check('docker', 'warn', 'docker is installed but the daemon is not running', 'start Docker, or let CI build the image'));
   else if (f.docker.present) checks.push(check('docker', 'pass', 'docker is present'));
   else checks.push(check('docker', 'fail', 'docker is not installed', 'The image step becomes a plan task.'));
 
