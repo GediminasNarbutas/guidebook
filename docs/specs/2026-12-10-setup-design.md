@@ -86,9 +86,10 @@ flowchart LR
 | Check | Pass | Fail |
 |---|---|---|
 | `git` present, inside a repo or an empty folder | continue | offer `git init` |
-| Where the work runs: Windows, WSL, Linux, SSH session | detected, owner confirms | ask |
+| Where the work runs: SSH session, WSL, Windows, macOS, Linux | detected, owner confirms | ask |
 | `node` on PATH, also in a non-interactive shell (`sh -c 'command -v node'`; on Windows also `cmd /c where node`) | continue | stop: hooks would not run; show the fix |
-| `gh auth status`: logged in; token scopes `repo` and, for an HTTPS remote, `workflow` | continue | show the login command; owner runs it |
+| `gh auth status`: logged in; token scope `repo` | continue | show the login command; owner runs it |
+| Token scope `workflow`, for an HTTPS remote | continue | warn only: git may push with another credential than `gh` |
 | `gh auth status` shows no scopes (fine-grained token or `GH_TOKEN`) | warn: cannot be checked; the first push will tell | - |
 | Remote reachable over its own protocol (`git ls-remote`) | continue | report; switching protocol is proposed in Preview |
 | `docker` present, when an image is wanted | continue | image step becomes a plan task |
@@ -100,7 +101,7 @@ Setup runs in the main session only: a subagent cannot ask the owner. Questions 
 
 ### 2 Detect (`detect.mjs`, read-only)
 
-Finds: stack and runtime pin, package manager, check commands, existing CI and release workflows, Dockerfile, plan file, agent rule files (`CLAUDE.md`, `.claude/rules`, `.claude/agents`), default branch, remote, tags, licence. Output is JSON; each item is `found`, `missing` or `conflict`. An existing plan without `### M<n>` headings and `- [ ]` tasks is a `conflict`: Preview proposes a conversion.
+Finds: stack and runtime pin, package manager, check commands, existing CI and release workflows, Dockerfile, plan file, agent rule files (`CLAUDE.md`, `.claude/rules`, `.claude/agents`), default branch, remote, tags, licence. Output is JSON; each item is `found`, `missing` or `conflict`. An existing plan with no `### M<n>` heading or no task line (`- [ ]` or `- [x]`) is a `conflict`: Preview proposes a conversion.
 
 ### 3 Ask (`questions.json`)
 
@@ -125,7 +126,7 @@ Preset defaults, shown as the recommended answers when detection finds nothing:
 | Preset | Runtime | Install | Lint | Typecheck | Test | Build | Audit | Test stub |
 |---|---|---|---|---|---|---|---|---|
 | Node | 26 | `npm ci` | detected from `package.json` scripts | detected | detected | detected | `npm audit --audit-level=high` | `node:test` |
-| Python with uv | 3.12 | `uv sync` | `uv run ruff check .` | none | `uv run python -m unittest` | none | `uvx pip-audit` | stdlib `unittest` |
+| Python with uv | 3.12 | `uv sync` | `uv run ruff check .` | none | `uv run python -m unittest discover -s tests` | none | `uvx pip-audit` | stdlib `unittest` |
 | Go | asked | `go mod download` | `go vet ./...` | none | `go test ./...` | `go build ./...` | `govulncheck` | `_test.go` |
 | Docker-only, other | asked | asked | asked | asked | asked | asked | none; a plan task | none |
 

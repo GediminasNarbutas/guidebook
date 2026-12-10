@@ -1,0 +1,6 @@
+# Built from gh-auth-scopes.txt with the Token scopes line removed: no fine-grained token was available to record.
+github.com
+  ✓ Logged in to github.com account example-user (keyring)
+  - Active account: true
+  - Git operations protocol: ssh
+  - Token: gho_************************************

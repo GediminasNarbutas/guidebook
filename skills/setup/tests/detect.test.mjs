@@ -1,0 +1,311 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { makeProject, write } from './fixtures.mjs';
+import { detect } from '../detect.mjs';
+
+const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'detect.mjs');
+const KINDS = ['empty', 'node', 'python', 'go', 'docker', 'other', 'adopt-node', 'plan-conflict'];
+const ITEMS = [
+  'stack', 'runtime', 'packageManager', 'commands', 'check', 'ci', 'release', 'dependabot', 'dockerfile', 'plan',
+  'ruleFiles', 'defaultBranch', 'remote', 'tags', 'licence', 'changelog', 'readme', 'hook', 'tests', 'config', 'setupAnswers',
+];
+const noGit = () => null;
+const fakeGit = (table) => (root, args) => {
+  const key = args.join(' ');
+  return Object.hasOwn(table, key) ? table[key] : null;
+};
+const json = (o) => JSON.stringify(o);
+const rm = (root, rel) => fs.rmSync(path.join(root, rel), { force: true, recursive: true });
+
+test('every kind: all items present, each found, missing or conflict with value and source', () => {
+  for (const kind of KINDS) {
+    const { items } = detect(makeProject(kind), noGit);
+    assert.deepEqual(Object.keys(items).sort(), [...ITEMS].sort(), kind);
+    for (const [name, it] of Object.entries(items)) {
+      assert.ok(['found', 'missing', 'conflict'].includes(it.status), `${kind}.${name} status`);
+      assert.ok('value' in it && 'source' in it, `${kind}.${name} has value and source`);
+      if (it.status === 'found') assert.notEqual(it.value, null, `${kind}.${name} found has a value`);
+    }
+  }
+});
+
+test('stack', () => {
+  const stack = (kind, fn) => {
+    const root = makeProject(kind);
+    if (fn) fn(root);
+    return detect(root, noGit).items.stack;
+  };
+  assert.deepEqual(stack('node'), { status: 'found', value: 'node', source: 'package.json' });
+  assert.equal(stack('python').value, 'python');
+  assert.equal(stack('python').source, 'pyproject.toml');
+  assert.equal(stack('go').value, 'go');
+  assert.equal(stack('docker').value, 'docker');
+  assert.equal(stack('docker').status, 'found');
+  assert.equal(stack('other').status, 'missing');
+  assert.equal(stack('other').value, 'other');
+  assert.equal(stack('empty').status, 'missing');
+  // pyproject without uv.lock is not the python preset
+  assert.equal(stack('python', (r) => rm(r, 'uv.lock')).status, 'missing');
+  // a Dockerfile next to a real stack does not add a stack
+  assert.equal(stack('node', (r) => write(r, 'Dockerfile', 'FROM scratch\n')).value, 'node');
+  const two = stack('node', (r) => write(r, 'go.mod', 'module x\n\ngo 1.23\n'));
+  assert.equal(two.status, 'conflict');
+  assert.deepEqual(two.value, ['node', 'go']);
+});
+
+test('runtime', () => {
+  const rt = (kind, fn) => {
+    const root = makeProject(kind);
+    if (fn) fn(root);
+    return detect(root, noGit).items.runtime;
+  };
+  assert.equal(rt('node').status, 'missing');
+  assert.deepEqual(rt('adopt-node'), { status: 'found', value: '26', source: '.nvmrc' });
+  assert.deepEqual(rt('adopt-node', (r) => rm(r, '.nvmrc')), { status: 'found', value: '>=26', source: 'package.json engines.node' });
+  assert.deepEqual(rt('adopt-node', (r) => write(r, '.node-version', '24.1.0\n')).value, '26', '.nvmrc wins over .node-version');
+  assert.deepEqual(rt('adopt-node', (r) => { rm(r, '.nvmrc'); write(r, '.node-version', '24.1.0\n'); }), { status: 'found', value: '24.1.0', source: '.node-version' });
+  assert.deepEqual(rt('python'), { status: 'found', value: '3.12', source: '.python-version' });
+  assert.deepEqual(rt('python', (r) => rm(r, '.python-version')), { status: 'found', value: '>=3.12', source: 'pyproject.toml requires-python' });
+  assert.deepEqual(rt('go'), { status: 'found', value: '1.23', source: 'go.mod' });
+  assert.equal(rt('docker').status, 'missing');
+});
+
+test('packageManager', () => {
+  const pm = (kind, fn) => {
+    const root = makeProject(kind);
+    if (fn) fn(root);
+    return detect(root, noGit).items.packageManager;
+  };
+  assert.deepEqual(pm('node'), { status: 'found', value: 'npm', source: 'package-lock.json' });
+  assert.equal(pm('python').value, 'uv');
+  assert.equal(pm('go').value, 'go');
+  assert.equal(pm('docker').status, 'missing');
+  assert.equal(pm('node', (r) => { rm(r, 'package-lock.json'); write(r, 'pnpm-lock.yaml', 'lockfileVersion: 9\n'); }).value, 'pnpm');
+  assert.equal(pm('node', (r) => write(r, 'yarn.lock', '')).status, 'conflict');
+});
+
+test('commands', () => {
+  const cmds = (kind, fn) => {
+    const root = makeProject(kind);
+    if (fn) fn(root);
+    return detect(root, noGit).items.commands;
+  };
+  const node = cmds('node');
+  assert.equal(node.status, 'found');
+  assert.deepEqual(node.value, { lint: 'npm run lint', typecheck: 'npm run typecheck', test: 'npm test', build: 'npm run build' });
+  assert.equal(node.source, 'package.json scripts');
+  const e2e = cmds('node', (r) => write(r, 'package.json', json({ scripts: { 'test:e2e': 'playwright test', test: 'x' } })));
+  assert.equal(e2e.value.e2e, 'npm run test:e2e');
+  const e2eWins = cmds('node', (r) => write(r, 'package.json', json({ scripts: { e2e: 'a', 'test:e2e': 'b' } })));
+  assert.equal(e2eWins.value.e2e, 'npm run e2e');
+  const pnpm = cmds('node', (r) => { rm(r, 'package-lock.json'); write(r, 'pnpm-lock.yaml', ''); });
+  assert.equal(pnpm.value.lint, 'pnpm run lint');
+  assert.equal(pnpm.value.test, 'pnpm test');
+  assert.equal(cmds('python').status, 'missing');
+  assert.equal(cmds('node', (r) => write(r, 'package.json', json({ name: 'x' }))).status, 'missing');
+});
+
+test('check', () => {
+  const check = (kind, fn) => {
+    const root = makeProject(kind);
+    if (fn) fn(root);
+    return detect(root, noGit).items.check;
+  };
+  assert.equal(check('node').status, 'missing');
+  assert.deepEqual(check('adopt-node'), { status: 'found', value: 'npm run verify', source: 'package.json scripts.verify' });
+  const pkg = (scripts) => (r) => write(r, 'package.json', json({ scripts }));
+  assert.deepEqual(check('node', pkg({ check: 'x', verify: 'y' })).value, 'npm run check');
+  assert.deepEqual(check('python', (r) => write(r, 'scripts/check.sh', '#!/bin/sh\n')), { status: 'found', value: 'scripts/check.sh', source: 'scripts/check.sh' });
+  assert.deepEqual(check('node', (r) => write(r, 'scripts/check.mjs', '')), { status: 'found', value: 'node scripts/check.mjs', source: 'scripts/check.mjs' });
+  const cfg = check('adopt-node', (r) => write(r, '.guidebook/config.json', json({ check: 'make check' })));
+  assert.deepEqual(cfg, { status: 'found', value: 'make check', source: '.guidebook/config.json' });
+  assert.equal(check('adopt-node', (r) => write(r, '.guidebook/config.json', json({ check: 5 }))).value, 'npm run verify', 'a bad config key is ignored here');
+});
+
+test('ci, release, dependabot, dockerfile', () => {
+  const adopt = makeProject('adopt-node');
+  const a = detect(adopt, noGit).items;
+  assert.deepEqual(a.ci, { status: 'found', value: ['.github/workflows/ci.yml'], source: '.github/workflows' });
+  assert.equal(a.release.status, 'missing');
+  assert.equal(a.dependabot.status, 'missing');
+  assert.equal(a.dockerfile.status, 'missing');
+  write(adopt, '.github/workflows/release.yml', 'name: release\non:\n  push:\n    tags: ["v*"]\n');
+  write(adopt, '.github/dependabot.yml', 'version: 2\n');
+  const b = detect(adopt, noGit).items;
+  assert.deepEqual(b.ci.value, ['.github/workflows/ci.yml']);
+  assert.deepEqual(b.release, { status: 'found', value: ['.github/workflows/release.yml'], source: '.github/workflows' });
+  assert.deepEqual(b.dependabot, { status: 'found', value: '.github/dependabot.yml', source: '.github/dependabot.yml' });
+  const docker = detect(makeProject('docker'), noGit).items;
+  assert.deepEqual(docker.dockerfile, { status: 'found', value: 'Dockerfile', source: 'Dockerfile' });
+  assert.equal(docker.ci.status, 'missing');
+  // a release-only workflow is not CI
+  const only = makeProject('empty');
+  write(only, '.github/workflows/publish.yaml', 'on:\n  push:\n    tags: [v*]\n');
+  const o = detect(only, noGit).items;
+  assert.equal(o.ci.status, 'missing');
+  assert.equal(o.release.status, 'found');
+});
+
+test('plan', () => {
+  const plan = (text, extra) => {
+    const root = makeProject('empty');
+    if (text !== null) write(root, 'docs/PLAN.md', text);
+    if (extra) extra(root);
+    return detect(root, noGit).items.plan;
+  };
+  assert.equal(plan(null).status, 'missing');
+  assert.deepEqual(plan('# Plan\n\n### M1 Start\n\n- [ ] one\n'), { status: 'found', value: 'docs/PLAN.md', source: 'docs/PLAN.md' });
+  assert.equal(plan('# Plan\n\nNotes only.\n').status, 'conflict');
+  assert.equal(plan('# Plan\n\n- [ ] one\n').status, 'conflict', 'no milestone heading');
+  assert.equal(plan('# Plan\n\n### M1 Start\n\n- [x] one\n').status, 'found', 'all ticked is still a plan');
+  assert.equal(plan('# Plan\n\n### M1 Start\n\nProse only.\n').status, 'conflict', 'no task line at all');
+  const conflict = detect(makeProject('plan-conflict'), noGit).items.plan;
+  assert.equal(conflict.status, 'conflict');
+  assert.ok(Array.isArray(conflict.problems) && conflict.problems.length >= 1);
+  const custom = plan(null, (r) => {
+    write(r, '.guidebook/config.json', json({ planPath: 'plans/p.md' }));
+    write(r, 'plans/p.md', '### M2 x\n\n- [ ] t\n');
+  });
+  assert.deepEqual(custom, { status: 'found', value: 'plans/p.md', source: 'plans/p.md' });
+});
+
+test('ruleFiles', () => {
+  assert.deepEqual(detect(makeProject('adopt-node'), noGit).items.ruleFiles, {
+    status: 'found',
+    value: ['CLAUDE.md', '.claude/rules/workflow.md'],
+    source: 'CLAUDE.md, .claude/rules, .claude/agents',
+  });
+  const root = makeProject('adopt-node');
+  write(root, '.claude/agents/a.md', '# a\n');
+  assert.deepEqual(detect(root, noGit).items.ruleFiles.value, ['CLAUDE.md', '.claude/rules/workflow.md', '.claude/agents/a.md']);
+  assert.equal(detect(makeProject('node'), noGit).items.ruleFiles.status, 'missing');
+});
+
+test('git facts through the injected git function', () => {
+  const root = makeProject('node');
+  const git = fakeGit({
+    'symbolic-ref --short refs/remotes/origin/HEAD': 'origin/main\n',
+    'remote get-url origin': 'https://user:secret@github.com/me/demo.git\n',
+    'tag --list --sort=-v:refname': 'v1.2.0\nv1.1.0\nv1.0.0\n',
+    'config --get core.hooksPath': '.githooks\n',
+  });
+  const items = detect(root, git).items;
+  assert.deepEqual(items.defaultBranch, { status: 'found', value: 'main', source: 'git origin/HEAD' });
+  assert.equal(items.remote.status, 'found');
+  assert.deepEqual(items.remote.value, { protocol: 'https', url: 'https://github.com/me/demo.git' });
+  assert.ok(!JSON.stringify(items).includes('secret'), 'credentials never appear');
+  assert.ok(!JSON.stringify(items).includes('user:'), 'user name never appears');
+  assert.deepEqual(items.tags.value, { count: 3, latest: 'v1.2.0' });
+  assert.equal(items.tags.source, 'git tag');
+
+  const ssh = detect(root, fakeGit({ 'remote get-url origin': 'git@github.com:me/demo.git\n' })).items.remote;
+  assert.deepEqual(ssh.value, { protocol: 'ssh', url: 'git@github.com:me/demo.git' });
+  const ssh2 = detect(root, fakeGit({ 'remote get-url origin': 'ssh://git@host:2222/me/demo.git\n' })).items.remote;
+  assert.deepEqual(ssh2.value, { protocol: 'ssh', url: 'ssh://host:2222/me/demo.git' });
+  const tokenOnly = detect(root, fakeGit({ 'remote get-url origin': 'https://ghp_abc123@github.com/me/demo.git\n' })).items.remote;
+  assert.ok(!JSON.stringify(tokenOnly).includes('ghp_'));
+
+  const branch = detect(root, fakeGit({ 'rev-parse --verify --quiet refs/heads/master': 'abc\n' })).items.defaultBranch;
+  assert.equal(branch.value, 'master');
+  assert.equal(branch.status, 'found');
+
+  const none = detect(root, noGit).items;
+  for (const k of ['defaultBranch', 'remote', 'tags']) {
+    assert.equal(none[k].status, 'missing', k);
+    assert.equal(none[k].value, null, k);
+  }
+});
+
+test('licence, changelog, readme, tests', () => {
+  const root = makeProject('other');
+  let items = detect(root, noGit).items;
+  assert.deepEqual(items.readme, { status: 'found', value: 'README.md', source: 'README.md' });
+  assert.equal(items.licence.status, 'missing');
+  assert.equal(items.changelog.status, 'missing');
+  assert.equal(items.tests.status, 'missing');
+  write(root, 'LICENSE', 'MIT\n');
+  write(root, 'CHANGELOG.md', '# Changelog\n');
+  write(root, 'tests/a.test.mjs', '');
+  items = detect(root, noGit).items;
+  assert.equal(items.licence.value, 'LICENSE');
+  assert.equal(items.changelog.value, 'CHANGELOG.md');
+  assert.equal(items.tests.status, 'found');
+  assert.equal(items.tests.value, 'tests');
+  const empty = makeProject('node');
+  fs.mkdirSync(path.join(empty, 'tests'));
+  assert.equal(detect(empty, noGit).items.tests.status, 'missing', 'an empty tests folder is not tests');
+  const go = makeProject('go');
+  write(go, 'main_test.go', 'package main\n');
+  assert.equal(detect(go, noGit).items.tests.status, 'found');
+});
+
+test('hook', () => {
+  const adopt = makeProject('adopt-node');
+  const noPath = detect(adopt, noGit).items.hook;
+  assert.deepEqual(noPath, { status: 'found', value: { file: '.githooks/pre-push', hooksPath: null }, source: '.githooks/pre-push' });
+  const set = detect(adopt, fakeGit({ 'config --get core.hooksPath': '.githooks\n' })).items.hook;
+  assert.equal(set.value.hooksPath, '.githooks');
+  assert.equal(detect(makeProject('node'), noGit).items.hook.status, 'missing');
+});
+
+test('config', () => {
+  const cfg = (obj, raw) => {
+    const root = makeProject('empty');
+    write(root, '.guidebook/config.json', raw ?? json(obj));
+    return detect(root, noGit).items.config;
+  };
+  assert.equal(detect(makeProject('empty'), noGit).items.config.status, 'missing');
+  const ok = cfg({ check: 'npm run verify', targets: ['linux', 'windows', 'macos'], access: 'public', other: 'ignored' });
+  assert.equal(ok.status, 'found');
+  assert.deepEqual(ok.value, { check: 'npm run verify', targets: ['linux', 'windows', 'macos'], access: 'public' });
+  assert.equal(ok.source, '.guidebook/config.json');
+  for (const bad of [{ check: 5 }, { targets: 'linux' }, { targets: ['linux', 'beos'] }, { access: 'internal' }]) {
+    const c = cfg(bad);
+    assert.equal(c.status, 'conflict', json(bad));
+    assert.ok(c.problems.length >= 1);
+  }
+  assert.equal(cfg(null, '{not json').status, 'conflict');
+});
+
+test('setupAnswers', () => {
+  const root = makeProject('empty');
+  assert.equal(detect(root, noGit).items.setupAnswers.status, 'missing');
+  write(root, '.guidebook/setup.json', json({ preset: 'node' }));
+  assert.deepEqual(detect(root, noGit).items.setupAnswers, { status: 'found', value: { preset: 'node' }, source: '.guidebook/setup.json' });
+  write(root, '.guidebook/setup.json', '{bad');
+  assert.equal(detect(root, noGit).items.setupAnswers.status, 'conflict');
+});
+
+const listing = (dir) => fs.readdirSync(dir, { recursive: true }).sort().map((f) => `${f}:${fs.statSync(path.join(dir, f)).mtimeMs}`);
+
+test('detect writes nothing', () => {
+  const root = makeProject('adopt-node');
+  const before = listing(root);
+  detect(root, noGit);
+  assert.deepEqual(listing(root), before);
+});
+
+test('CLI prints {"items":{...}} and strips credentials of the real remote', () => {
+  const root = makeProject('node');
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  execFileSync('git', ['remote', 'add', 'origin', 'https://user:secret@example.com/me/demo.git'], { cwd: root });
+  const out = execFileSync(process.execPath, [SCRIPT, root], { encoding: 'utf8' });
+  assert.ok(!out.includes('secret'));
+  const parsed = JSON.parse(out);
+  assert.deepEqual(Object.keys(parsed), ['items']);
+  assert.equal(parsed.items.stack.value, 'node');
+  assert.deepEqual(parsed.items.remote.value, { protocol: 'https', url: 'https://example.com/me/demo.git' });
+});
+
+test('CLI error contract: {"error"} and exit 1', () => {
+  for (const args of [[], [path.join(makeProject('empty'), 'nope')]]) {
+    const r = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+    assert.equal(r.status, 1);
+    const parsed = JSON.parse(r.stdout);
+    assert.equal(typeof parsed.error, 'string');
+  }
+});
