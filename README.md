@@ -35,6 +35,35 @@ What it never does:
 
 Details: [setup design](docs/specs/2026-12-10-setup-design.md) and [setup plan](docs/plans/setup.plan.md).
 
+## Fewer permission prompts
+
+Rule 16: for commands that stay inside the project folder, the agent asks you once to choose "always allow". You can also save the rules yourself in the project's `.claude/settings.local.json` (local to your machine, not committed). The agent never writes this file.
+
+Example, the rules used for this repository:
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm test)",
+      "Bash(node --test:*)",
+      "Bash(node skills/:*)",
+      "Bash(claude plugin validate:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git rev-parse:*)"
+    ]
+  }
+}
+```
+
+- Replace `npm test` and `node skills/` with your project's own test command and script folder.
+- A rule for a script runner (`npm test`, `npm run`, `make`) covers whatever that script later becomes. Save one only for scripts you review.
+- Leave out push, pull request, merge, tag, `gh`, `docker` and `ssh`: they reach outside the folder and stay asked.
+
 ## Docs
 
 - Design: [docs/specs/2026-12-09-core-design.md](docs/specs/2026-12-09-core-design.md)
