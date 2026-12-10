@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guidebook Visibility Design</title>
+<meta name="claude:search" content="Design awaiting approval for piece 3 of Guidebook, visibility. It covers a generated harness map, one shareable page per plan published as a private artifact with catch-up, and a local read-only control panel for branches, worktrees, pull requests, CI and rule sync. Revised after an independent review. Lists seven recorded answers, twelve proposals to approve including the publish point choice, risks and build order.">
+<style>
+/* Layout idea: one reading column, each section = one picture plus a few short facts. Colour groups the kind of thing. */
+:root{
+  --bg:#f4f5f8; --surface:#ffffff; --ink:#161b2e; --muted:#5a6079; --line:#d5d8e3;
+  --accent:#2740c9;
+  --fable:#7a3fd1; --opus:#c2600a; --sonnet:#0b7f86; --haiku:#3c8a2e;
+  --fable-bg:#efe6fb; --opus-bg:#fdeeda; --sonnet-bg:#dcf3f3; --haiku-bg:#e4f3de;
+  --warn:#b3261e; --warn-bg:#fbe6e4;
+  --display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#11141f; --surface:#1a1f30; --ink:#e9ebf5; --muted:#a2a8c0; --line:#323951;
+    --accent:#8fa2ff;
+    --fable:#c09bf5; --opus:#f2a55a; --sonnet:#5fd0d6; --haiku:#8fd47e;
+    --fable-bg:#2c2147; --opus-bg:#3d2a12; --sonnet-bg:#103437; --haiku-bg:#1c3516;
+    --warn:#ff8a80; --warn-bg:#43201d;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#11141f; --surface:#1a1f30; --ink:#e9ebf5; --muted:#a2a8c0; --line:#323951;
+  --accent:#8fa2ff;
+  --fable:#c09bf5; --opus:#f2a55a; --sonnet:#5fd0d6; --haiku:#8fd47e;
+  --fable-bg:#2c2147; --opus-bg:#3d2a12; --sonnet-bg:#103437; --haiku-bg:#1c3516;
+  --warn:#ff8a80; --warn-bg:#43201d;
+}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5;overflow-wrap:break-word}
+main{max-width:920px;margin:0 auto;padding:40px 20px 72px;display:flex;flex-direction:column;gap:44px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:2.3rem;font-weight:700}
+h2{font-size:1.45rem;font-weight:700}
+h3{font-size:1rem;font-weight:500}
+p{margin:0;max-width:65ch}
+.muted{color:var(--muted)}
+header{display:flex;flex-direction:column;gap:12px}
+.status{display:flex;flex-wrap:wrap;gap:8px}
+.pill{font-family:var(--mono);font-size:.78rem;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface)}
+.pill.wait{border-color:var(--opus);color:var(--opus);background:var(--opus-bg)}
+section{display:flex;flex-direction:column;gap:16px;min-width:0}
+.strike{background:var(--warn-bg);border:1px solid var(--warn);color:var(--ink);border-radius:8px;padding:12px 14px;font-size:.95rem}
+.note{background:var(--sonnet-bg);border:1px solid var(--sonnet);color:var(--ink);border-radius:8px;padding:12px 14px;font-size:.95rem}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:.92rem;min-width:420px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:.75rem;font-weight:500;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+tr:last-child td{border-bottom:0}
+.d{display:inline-block;font-family:var(--mono);font-size:.78rem;padding:2px 9px;border-radius:999px;border:1.5px solid;white-space:nowrap}
+.d.allow{color:var(--haiku);background:var(--haiku-bg)}
+.d.ask{color:var(--opus);background:var(--opus-bg)}
+.d.deny{color:var(--warn);background:var(--warn-bg)}
+.d.info{color:var(--fable);background:var(--fable-bg)}
+code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card p{font-size:.9rem;color:var(--muted)}
+.card ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:.93rem}
+.ask-box{border:2px solid var(--accent);border-radius:10px;padding:18px;background:var(--surface);display:flex;flex-direction:column;gap:10px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ans{border:1.5px solid;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.ans b{font-family:var(--mono);font-size:.75rem;font-weight:500}
+.ans span{font-family:var(--display);font-size:1.15rem;font-weight:700}
+.ans small{font-size:.85rem;color:var(--ink)}
+.t-fable{border-color:var(--fable);background:var(--fable-bg)} .t-fable b{color:var(--fable)}
+.t-sonnet{border-color:var(--sonnet);background:var(--sonnet-bg)} .t-sonnet b{color:var(--sonnet)}
+.t-opus{border-color:var(--opus);background:var(--opus-bg)} .t-opus b{color:var(--opus)}
+.t-haiku{border-color:var(--haiku);background:var(--haiku-bg)} .t-haiku b{color:var(--haiku)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.grp{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;font-size:.88rem;min-width:0}
+.grp h3{font-weight:600}
+.grp p{color:var(--muted);font-size:.85rem}
+.props{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.prop{background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--accent);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.prop b{font-family:var(--mono);font-size:.8rem;color:var(--accent)}
+.prop p{font-size:.9rem}
+.prop .why{color:var(--muted)}
+.prop.first{border-left-color:var(--warn);grid-column:1/-1}
+.prop.first b{color:var(--warn)}
+.mil{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px}
+.mil div{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:8px;padding:10px;font-size:.85rem}
+.mil b{display:block;font-family:var(--mono);font-size:.75rem;color:var(--muted);font-weight:500}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+/* diagrams */
+figure{margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.fig{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:10px}
+.fig svg{display:block;width:100%;min-width:600px;height:auto;color:var(--ink);font-family:var(--body)}
+figcaption{font-size:.88rem;color:var(--muted)}
+svg text{fill:currentColor;font-size:13px}
+svg .t{font-weight:600}
+svg .s{font-size:11.5px;opacity:.8}
+svg .l{font-size:11px;font-family:var(--mono)}
+svg .ar{stroke:currentColor;stroke-width:1.6;fill:none}
+svg .dash{stroke-dasharray:5 4}
+svg .b{stroke-width:1.6;rx:8}
+svg .f{fill:var(--fable-bg);stroke:var(--fable)}
+svg .o{fill:var(--opus-bg);stroke:var(--opus)}
+svg .n{fill:var(--sonnet-bg);stroke:var(--sonnet)}
+svg .h{fill:var(--haiku-bg);stroke:var(--haiku)}
+svg .w{fill:var(--warn-bg);stroke:var(--warn)}
+svg .p{fill:var(--surface);stroke:var(--line)}
+svg .zone{fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:6 5}
+@media (max-width:700px){
+  .three,.props,.two{grid-template-columns:1fr}
+  h1{font-size:1.8rem}
+}
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <div class="status"><span class="pill wait">awaiting approval</span><span class="pill">piece 3 of 5</span><span class="pill">2026-12-10</span><span class="pill">revised after review</span></div>
+  <h1>Guidebook visibility</h1>
+  <p>One skill, <code>guidebook:visibility</code>, shows the harness, the plans and the state of every branch and worktree as pictures: a generated harness map, one shareable page per plan, and a local read-only control panel.</p>
+</header>
+
+<section>
+  <h2>Goals</h2>
+  <div class="grid">
+    <div class="grp" style="border-top-color:var(--fable)"><h3>V1 · Harness map</h3><p>A script writes it from guidebook's rules, hooks and agents and the project's config. Never edited by hand.</p></div>
+    <div class="grp" style="border-top-color:var(--sonnet)"><h3>V2 · One page per plan</h3><p>Generated from the Markdown. The Markdown holds no filler; only the page is enhanced.</p></div>
+    <div class="grp" style="border-top-color:var(--opus)"><h3>V3 · Private artifact</h3><p>Viewable from a local or remote session, shareable by the owner.</p></div>
+    <div class="grp" style="border-top-color:var(--haiku)"><h3>V4 · Catch-up</h3><p>A session without artifact tools still commits the page; the next session that can publish does.</p></div>
+    <div class="grp" style="border-top-color:var(--warn)"><h3>V5 · Control panel</h3><p>Branches, worktrees, plan position, pull requests, CI and rule sync. It shows, it runs nothing.</p></div>
+    <div class="grp" style="border-top-color:var(--fable)"><h3>V6 · Carried with the project</h3><p>Pages and each artifact's slug and address are committed and travel with every branch and worktree.</p></div>
+    <div class="grp" style="border-top-color:var(--sonnet)"><h3>V7 · No dependencies</h3><p>Node ES modules, no npm dependencies, Windows and Linux.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Your seven answers</h2>
+  <p class="muted">Recorded 2026-12-10, in your words.</p>
+  <div class="three">
+    <div class="ans t-fable"><b>HARNESS MAP</b><span>"Generated by a script"</span><small>A script reads guidebook's rules, hooks, agents and the project's config and writes a .plan.md with Mermaid diagrams and tables; regenerated whenever they change.</small></div>
+    <div class="ans t-sonnet"><b>PLAN ARTIFACTS</b><span>"After every plan commit"</span><small>Regenerate HTML from the Markdown and republish the private artifact; one artifact per plan file.</small></div>
+    <div class="ans t-opus"><b>PER BRANCH</b><span>"One per plan, default branch wins"</span><small>The artifact shows the plan as on the default branch; the control panel shows where other branches differ.</small></div>
+    <div class="ans t-haiku"><b>CONTROL PANEL</b><span>"Local read-only page"</span><small>Small local server on 127.0.0.1, no dependencies, live: branches and worktrees, plan position per branch, open PRs and CI status, plugin version and rule sync per worktree; shows, runs nothing.</small></div>
+    <div class="ans t-fable"><b>PANEL LAUNCH</b><span>"A skill starts it on request"</span><small>Agent starts it and gives the address; on the dev VM VS Code forwards the port.</small></div>
+    <div class="ans t-sonnet"><b>APPROVAL</b><span>"No, keep questions in chat"</span><small>ECC plan canvas is not used for approvals; the artifact is for viewing and sharing.</small></div>
+    <div class="ans t-opus" style="grid-column:1/-1"><b>SESSIONS WITHOUT ARTIFACT TOOLS</b><span>"Yes, use it"</span><small>Publish with whichever artifact tool the session has (desktop app's claude-artifacts MCP tools, or Claude Code's built-in Artifact tool); if neither, the HTML is still generated and committed and the next session that can publish catches up; the control panel shows a plan whose artifact is behind.</small></div>
+  </div>
+</section>
+
+<section>
+  <h2>The three parts</h2>
+  <figure>
+    <div class="fig">
+    <svg viewBox="0 0 820 306" role="img" aria-label="Three rows. Row one: rules, hooks, agents and config are read by map.mjs, which writes harness.plan.md. Row two: plan files are read by page.mjs, which writes an HTML page in the same commit; after the merge the agent publishes it as a private artifact; the artifact's slug and address go into artifacts.json once. Row three: git, gh and artifacts.json are read by panel.mjs, which serves the panel page.">
+      <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <rect class="b p" x="10" y="16" width="170" height="54"/><text x="95" y="39" text-anchor="middle" class="t">Rules, hooks, agents</text><text x="95" y="57" text-anchor="middle" class="s">project config</text>
+      <rect class="b f" x="240" y="16" width="130" height="54"/><text x="305" y="39" text-anchor="middle" class="t">map.mjs</text><text x="305" y="57" text-anchor="middle" class="s">part 1</text>
+      <rect class="b f" x="430" y="16" width="170" height="54"/><text x="515" y="39" text-anchor="middle" class="t">harness.plan.md</text><text x="515" y="57" text-anchor="middle" class="s">diagrams and tables</text>
+      <path class="ar" d="M180 43H238" marker-end="url(#a1)"/><text x="209" y="35" text-anchor="middle" class="l">reads</text>
+      <path class="ar" d="M370 43H428" marker-end="url(#a1)"/><text x="399" y="35" text-anchor="middle" class="l">writes</text>
+
+      <rect class="b p" x="10" y="126" width="170" height="54"/><text x="95" y="149" text-anchor="middle" class="t">Plan files</text><text x="95" y="167" text-anchor="middle" class="s">*.plan.md, the map too</text>
+      <rect class="b n" x="240" y="126" width="130" height="54"/><text x="305" y="149" text-anchor="middle" class="t">page.mjs</text><text x="305" y="167" text-anchor="middle" class="s">part 2</text>
+      <rect class="b n" x="430" y="126" width="170" height="54"/><text x="515" y="149" text-anchor="middle" class="t">HTML page</text><text x="515" y="167" text-anchor="middle" class="s">next to the plan</text>
+      <rect class="b o" x="660" y="126" width="150" height="54"/><text x="735" y="149" text-anchor="middle" class="t">Private artifact</text><text x="735" y="167" text-anchor="middle" class="s">one per plan</text>
+      <path class="ar" d="M180 153H238" marker-end="url(#a1)"/><text x="209" y="145" text-anchor="middle" class="l">reads</text>
+      <path class="ar" d="M370 153H428" marker-end="url(#a1)"/><text x="399" y="145" text-anchor="middle" class="l">writes</text>
+      <path class="ar" d="M600 153H658" marker-end="url(#a1)"/><text x="629" y="145" text-anchor="middle" class="l">publish</text>
+
+      <rect class="b p" x="10" y="236" width="170" height="54"/><text x="95" y="259" text-anchor="middle" class="t">git, gh</text><text x="95" y="277" text-anchor="middle" class="s">and artifacts.json</text>
+      <rect class="b h" x="240" y="236" width="130" height="54"/><text x="305" y="259" text-anchor="middle" class="t">panel.mjs</text><text x="305" y="277" text-anchor="middle" class="s">part 3</text>
+      <rect class="b h" x="430" y="236" width="170" height="54"/><text x="515" y="259" text-anchor="middle" class="t">Panel page</text><text x="515" y="277" text-anchor="middle" class="s">shows, runs nothing</text>
+      <rect class="b o" x="660" y="236" width="150" height="54"/><text x="735" y="259" text-anchor="middle" class="t">artifacts.json</text><text x="735" y="277" text-anchor="middle" class="s">committed once</text>
+      <path class="ar" d="M180 263H238" marker-end="url(#a1)"/><text x="209" y="255" text-anchor="middle" class="l">reads</text>
+      <path class="ar" d="M370 263H428" marker-end="url(#a1)"/><text x="399" y="255" text-anchor="middle" class="l">serves</text>
+      <path class="ar" d="M735 180V234" marker-end="url(#a1)"/><text x="727" y="212" text-anchor="end" class="l">slug, url</text>
+    </svg>
+    </div>
+    <figcaption>Three scripts, one folder. The map is a plan file without tasks, so it gets a page and an artifact like any other.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>1 · Harness map</h2>
+  <p class="muted"><code>map.mjs</code> reads the plugin and the project and writes <code>docs/plans/harness.plan.md</code>. Same inputs give the same file; it holds no date.</p>
+  <div class="grid">
+    <div class="grp" style="border-top-color:var(--fable)"><h3>Title and one line</h3><p>Project, mode, autonomy level, plugin version, input hash.</p></div>
+    <div class="grp" style="border-top-color:var(--sonnet)"><h3>Work loop</h3><p>Flowchart: plan, test first, implement, review, gate, release.</p></div>
+    <div class="grp" style="border-top-color:var(--opus)"><h3>Concept table</h3><p>Rules, skills, agents, hooks, config keys: count and what each is for.</p></div>
+    <div class="grp" style="border-top-color:var(--haiku)"><h3>Structure</h3><p>Flowchart with groups: session start injection, agents by model, the guard.</p></div>
+    <div class="grp" style="border-top-color:var(--warn)"><h3>Outward action</h3><p>Sequence: agent, guard, owner prompt, remote.</p></div>
+    <div class="grp" style="border-top-color:var(--fable)"><h3>Rules table</h3><p>Number, tag, title, skill holding the detail.</p></div>
+    <div class="grp" style="border-top-color:var(--sonnet)"><h3>Autonomy table</h3><p>The row for this project's level.</p></div>
+    <div class="grp" style="border-top-color:var(--opus)"><h3>Gaps table</h3><p>Missing config keys, missing check command, light mode.</p></div>
+  </div>
+  <p class="muted">Inputs: <code>core.md</code> rules and tags, <code>hooks/hooks.json</code>, agent and skill frontmatter, <code>plugin.json</code>, <code>.guidebook/config.json</code>, the <code>CLAUDE.md</code> guidebook block. The shape follows the ECC plan canvas demo. The project inputs pass the credential check (P8) first.</p>
+</section>
+
+<section>
+  <h2>2 · Plan pages</h2>
+  <p class="muted"><code>page.mjs</code>: plan Markdown in, one self-contained HTML file out, next to the plan. All plan text is escaped.</p>
+  <div class="two">
+    <div class="card">
+      <h3>Enhanced in the page only</h3>
+      <ul>
+        <li>Progress bar per milestone and for the plan, from the checkboxes.</li>
+        <li>Milestone cards coloured by state: done, current, waiting.</li>
+        <li>Decisions as dated cards; tables scroll inside their frame.</li>
+        <li>Light and dark themes; fits a 360px screen.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Built in</h3>
+      <ul>
+        <li>A converter for the subset plans use: headings, blockquotes, lists, task lines, tables, code fences, inline code, bold, links.</li>
+        <li><code>mermaid</code> fences rendered by a pinned build from <code>cdn.jsdelivr.net/npm/</code>; without it the source shows.</li>
+        <li>A title, a search description built from the title and counts, and the plan's text hash in a meta tag.</li>
+        <li>Generated files are always written with LF line endings. A page over the size cap (P12) is not written.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>3 · Publishing and catch-up</h2>
+  <figure>
+    <div class="fig">
+    <svg viewBox="0 0 820 232" role="img" aria-label="A plan commit on any branch holds the plan and its regenerated page together. A hook only checks that commit and reminds when the page is stale. The commit is merged to the default branch. A main session on the default branch checks whether it has an artifact tool. Yes: it publishes from the default branch's text. No: nothing is published and the panel shows the plan as behind, until a later session that can publish catches up.">
+      <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <rect class="b p" x="10" y="20" width="170" height="54"/><text x="95" y="43" text-anchor="middle" class="t">Plan commit</text><text x="95" y="61" text-anchor="middle" class="s">plan and page together</text>
+      <rect class="b n" x="240" y="20" width="130" height="54"/><text x="305" y="43" text-anchor="middle" class="t">Merge</text><text x="305" y="61" text-anchor="middle" class="s">to the default branch</text>
+      <rect class="b n" x="430" y="20" width="170" height="54"/><text x="515" y="43" text-anchor="middle" class="t">Main session</text><text x="515" y="61" text-anchor="middle" class="s">on the default branch</text>
+      <rect class="b o" x="660" y="20" width="150" height="54"/><text x="735" y="43" text-anchor="middle" class="t">Artifact tool</text><text x="735" y="61" text-anchor="middle" class="s">in this session?</text>
+      <path class="ar" d="M180 47H238" marker-end="url(#a2)"/><text x="209" y="39" text-anchor="middle" class="l">gate</text>
+      <path class="ar" d="M370 47H428" marker-end="url(#a2)"/><text x="399" y="39" text-anchor="middle" class="l">then</text>
+      <path class="ar" d="M600 47H658" marker-end="url(#a2)"/><text x="629" y="39" text-anchor="middle" class="l">checks</text>
+
+      <rect class="b f" x="10" y="160" width="170" height="54"/><text x="95" y="183" text-anchor="middle" class="t">Hook</text><text x="95" y="201" text-anchor="middle" class="s">checks, reminds if stale</text>
+      <path class="ar dash" d="M95 74V158" marker-end="url(#a2)"/><text x="105" y="120" class="l">after the commit</text>
+      <rect class="b h" x="660" y="160" width="150" height="54"/><text x="735" y="183" text-anchor="middle" class="t">Publish</text><text x="735" y="201" text-anchor="middle" class="s">default branch text</text>
+      <rect class="b w" x="400" y="160" width="200" height="54"/><text x="500" y="183" text-anchor="middle" class="t">Not published yet</text><text x="500" y="201" text-anchor="middle" class="s">panel shows: behind</text>
+      <path class="ar" d="M750 74V158" marker-end="url(#a2)"/><text x="760" y="120" class="l">yes</text>
+      <path class="ar" d="M690 74L580 158" marker-end="url(#a2)"/><text x="622" y="112" text-anchor="end" class="l">no</text>
+      <path class="ar dash" d="M600 187H658" marker-end="url(#a2)"/><text x="629" y="179" text-anchor="middle" class="l">catch-up</text>
+    </svg>
+    </div>
+    <figcaption>The recommended option of proposal P1. The committing agent regenerates the page before the commit, so there is no second commit; the hook only checks and reminds. Hooks cannot call the artifact tools, so the agent publishes.</figcaption>
+  </figure>
+  <div class="two">
+    <div class="tablewrap">
+    <table style="min-width:300px">
+      <thead><tr><th>State</th><th>Test</th></tr></thead>
+      <tbody>
+        <tr><td><span class="d ask">page stale</span></td><td>The page's hash differs from the plan's text</td></tr>
+        <tr><td><span class="d info">unpublished</span></td><td>No slug</td></tr>
+        <tr><td><span class="d deny">behind</span></td><td>The published hash differs from the plan on the default branch</td></tr>
+        <tr><td><span class="d ask">unverified</span></td><td>A slug exists but the published hash is not known on this machine</td></tr>
+        <tr><td><span class="d allow">current</span></td><td>None of the above</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <div class="tablewrap">
+    <table style="min-width:300px">
+      <thead><tr><th>Where</th><th>Holds</th><th>Written</th></tr></thead>
+      <tbody>
+        <tr><td><code>.guidebook/artifacts.json</code>, committed</td><td><code>slug</code>, <code>url</code> per plan</td><td>Once, after the first publish, through a pull request</td></tr>
+        <tr><td>The page's meta tag</td><td>Hash of the plan text the page was made from</td><td>By <code>page.mjs</code></td></tr>
+        <tr><td>The artifact, read back; else <code>&lt;git common dir&gt;/guidebook/artifacts.json</code>, untracked</td><td>Published version and published hash</td><td>At each publish, on that machine</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>When</th><th>Hook</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td>Before a plan commit</td><td>none; the skill and the briefing say it</td><td>The committing agent runs <code>page.mjs</code> and commits plan and page together. No second commit</td></tr>
+      <tr><td>After a Bash or PowerShell call</td><td>PostToolUse, <code>status.mjs notice</code>. Returns at once unless the command contains <code>git commit</code>; then one <code>git diff-tree --no-commit-id --name-only -r HEAD</code></td><td>Only checks. If the commit touched a plan file and its page is stale: context reminding the agent to regenerate</td></tr>
+      <tr><td>Session start</td><td>SessionStart, <code>status.mjs notice</code>, at most 300 characters</td><td>Context: pages stale, artifacts behind or unverified, map out of date</td></tr>
+      <tr><td>After the merge (P1, P9)</td><td>none; a line in the gate</td><td>The session that merged, or the next main session on the default branch, publishes</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="note"><strong>How a publish goes.</strong> Main session only, on the default branch, from the committed page: P8 check, <code>guide</code> where the tool requires it, then publish by file path where the tool takes one. The first publish returns slug and address; they are committed once and reach the default branch through a pull request. A republish sends the slug and the base version read back from the artifact, or from the per-machine file. With no known base version the agent reports and does not publish. No artifact tool: the page is still committed and the plan shows <code>behind</code> or <code>unverified</code> until a session that can publish does.</div>
+  <div class="note"><strong>Never overwritten.</strong> A rejected base version is reported to you. Artifacts start private; you share them; the agent cannot change who sees one.</div>
+</section>
+
+<section>
+  <h2>4 · Control panel</h2>
+  <figure>
+    <div class="fig">
+    <svg viewBox="0 0 820 250" role="img" aria-label="Four read-only sources feed panel.mjs: git worktrees and branches, git show for plans, rules block and config, gh pull request and run lists, and plugin.json with artifacts.json. panel.mjs answers GET requests only and checks the hostname in Host and Origin, on any port. It sends JSON state to the panel page in the browser, which asks every 5 seconds while its tab is visible. Server and page sit inside a boundary marked 127.0.0.1 only.">
+      <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <rect class="b p" x="10" y="14" width="220" height="42"/><text x="120" y="40" text-anchor="middle">git worktree list, branches</text>
+      <rect class="b p" x="10" y="70" width="220" height="42"/><text x="120" y="96" text-anchor="middle">git show: plan, rules, config</text>
+      <rect class="b p" x="10" y="126" width="220" height="42"/><text x="120" y="152" text-anchor="middle">gh pr list, gh run list</text>
+      <rect class="b p" x="10" y="182" width="220" height="42"/><text x="120" y="208" text-anchor="middle">plugin.json, artifacts.json</text>
+
+      <rect class="zone" x="318" y="34" width="492" height="186" rx="12"/><text x="564" y="54" text-anchor="middle" class="l">127.0.0.1 only</text>
+      <rect class="b h" x="336" y="74" width="180" height="96"/><text x="426" y="104" text-anchor="middle" class="t">panel.mjs</text><text x="426" y="126" text-anchor="middle" class="s">GET only</text><text x="426" y="146" text-anchor="middle" class="s">hostname check, any port</text>
+      <rect class="b n" x="612" y="74" width="180" height="96"/><text x="702" y="104" text-anchor="middle" class="t">Panel page</text><text x="702" y="126" text-anchor="middle" class="s">asks every 5 s while visible</text><text x="702" y="146" text-anchor="middle" class="s">no other host</text>
+
+      <path class="ar" d="M230 35L334 96" marker-end="url(#a3)"/><text x="296" y="54" text-anchor="middle" class="l">git</text>
+      <path class="ar" d="M230 91L334 114" marker-end="url(#a3)"/><text x="278" y="92" text-anchor="middle" class="l">git</text>
+      <path class="ar" d="M230 147L334 130" marker-end="url(#a3)"/><text x="278" y="156" text-anchor="middle" class="l">gh</text>
+      <path class="ar" d="M230 203L334 148" marker-end="url(#a3)"/><text x="296" y="196" text-anchor="middle" class="l">files</text>
+      <path class="ar" d="M516 122H610" marker-end="url(#a3)"/><text x="563" y="114" text-anchor="middle" class="l">JSON state</text>
+    </svg>
+    </div>
+    <figcaption>Every source is read-only. The skill starts the panel on request and the agent gives the address; on the dev VM VS Code forwards the port. The page stops asking while its tab is hidden (<code>visibilitychange</code>), so the 30-minute idle exit can fire; <code>gh</code> answers are cached for 60 seconds.</figcaption>
+  </figure>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Shown</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>Worktrees: path, branch, clean or dirty, ahead and behind the default branch</td><td><code>git worktree list --porcelain</code>, <code>git status</code>, <code>git rev-list --count</code></td></tr>
+      <tr><td>Plan position per branch: milestone, first open task, progress</td><td><code>git show &lt;branch&gt;:&lt;plan&gt;</code>, parsed as <code>position.mjs</code> does</td></tr>
+      <tr><td>Plans that differ from the default branch</td><td>Text hash per branch against the default branch</td></tr>
+      <tr><td>Artifact state per plan, with its address</td><td><code>status.mjs</code></td></tr>
+      <tr><td>Open pull requests and the last CI result per branch</td><td><code>gh pr list --json</code>, <code>gh run list --json</code>, only when <code>gh</code> is logged in</td></tr>
+      <tr><td>Rule sync per worktree (P5): rules block and config, same or differs</td><td><code>git show</code>, compared with the default branch</td></tr>
+      <tr><td>The map's recorded plugin version; installed guidebook and ECC versions, once</td><td>The map; the plugin's own <code>plugin.json</code>. Shown, not compared</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <h3>Security</h3>
+  <div class="grid">
+    <div class="grp" style="border-top-color:var(--warn)"><h3>Loopback only</h3><p>Binds 127.0.0.1. The hostname in <code>Host</code> must be <code>127.0.0.1</code>, <code>localhost</code> or <code>[::1]</code>; the port is not compared, because VS Code may forward the VM's port to a different local one. A present <code>Origin</code> passes the same hostname test. Anything else gets 403.</p></div>
+    <div class="grp" style="border-top-color:var(--warn)"><h3>No actions</h3><p>GET only; every other method gets 405. No route changes anything.</p></div>
+    <div class="grp" style="border-top-color:var(--warn)"><h3>No secrets</h3><p>Commands run without a shell, from fixed argument lists. <code>gh</code> calls are read-only. No token, environment value or remote address with credentials is read or shown.</p></div>
+    <div class="grp" style="border-top-color:var(--warn)"><h3>No outside network</h3><p>Every value from git or GitHub is escaped. A content security policy allows only the panel's own script, style and state route.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Rule sync across worktrees</h2>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Rules live in</th><th>Reaches a worktree by</th><th>Panel shows</th></tr></thead>
+    <tbody>
+      <tr><td>The plugin: standing rules, agents, hooks</td><td>Injected at session start; the same in every worktree of a machine</td><td>Installed version, once per machine</td></tr>
+      <tr><td><code>CLAUDE.md</code> guidebook block: domain rules</td><td>git</td><td><span class="d allow">same</span> or <span class="d deny">differs</span> from the default branch</td></tr>
+      <tr><td><code>.guidebook/config.json</code></td><td>git</td><td><span class="d allow">same</span> or <span class="d deny">differs</span></td></tr>
+      <tr><td>Harness map</td><td>git; records the plugin version it was made with</td><td><span class="d info">shown</span> the recorded version, not compared</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">Proposal P5. Only the rules block and the config are compared with the default branch. The fix for a branch that differs is the agent merging the default branch into it, on your request. The panel does nothing.</p>
+</section>
+
+<section>
+  <h2>Facts found</h2>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Fact</th><th>Design takes</th></tr></thead>
+    <tbody>
+      <tr><td>Desktop app sessions have <code>mcp__claude-artifacts__*</code> tools; terminal Claude Code 2.1.340 on the Windows PC has the built-in Artifact tool; terminal 2.1.341 on the dev VM has neither although signed in with claude.ai (cause unknown)</td><td>Publish with whichever tool exists; otherwise catch-up (V4)</td></tr>
+      <tr><td>The claude-artifacts server has <code>publish_files</code>, which takes a file path, and requires a <code>guide</code> call before the first publish in a session</td><td>No HTML passes through the context; the procedure calls <code>guide</code> first</td></tr>
+      <tr><td>Built-in Artifact tool: whether it takes a path is unknown</td><td>Checked in M0</td></tr>
+      <tr><td>An artifact is one HTML document; scripts only inline or from allowed CDNs (<code>cdn.jsdelivr.net/npm/</code>, <code>cdnjs.cloudflare.com</code>, <code>unpkg.com</code>); fetch to other hosts is blocked</td><td>Pages are self-contained; no data calls</td></tr>
+      <tr><td>Mermaid source is not rendered unless the page loads a renderer</td><td>Pinned Mermaid UMD build from <code>cdn.jsdelivr.net/npm/</code>; the source is shown as a fallback</td></tr>
+      <tr><td>Publishing returns slug and version; republishing needs slug and base version</td><td>Slug and address committed once; version read back or kept per machine (P3)</td></tr>
+      <tr><td>Hooks cannot call the artifact tools</td><td>A hook only adds context; the agent publishes</td></tr>
+      <tr><td>ECC plan canvas (ECC 2.2.3): plain Markdown, only special block is <code>mermaid</code>; local server 127.0.0.1:4517; no sharing</td><td>Its demo's shape is the map's shape; the canvas itself is not used</td></tr>
+      <tr><td>ECC control pane needs ECC's SQLite db and Rust crate; binds 127.0.0.1:8765 with a Host and Origin allowlist, no token</td><td>Guidebook builds its own lighter panel with the same guard</td></tr>
+      <tr><td>Dev VM: <code>node</code> is found only in interactive shells (fnm in <code>~/.bashrc</code>)</td><td>The skill starts scripts through the agent's shell; checked in the runtime check</td></tr>
+      <tr><td>Guidebook has no <code>.guidebook/</code> and no <code>docs/PLAN.md</code>; <code>mode()</code> in <code>skills/context-keeper/position.mjs</code> returns light</td><td>P10 and P11</td></tr>
+      <tr><td><code>docs/plans/core.plan.html</code> is hand-made; rule 11 says the visual version is generated</td><td>The generator replaces it (P2)</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2>Layout</h2>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Path in <code>skills/visibility/</code></th><th>Holds</th></tr></thead>
+    <tbody>
+      <tr><td><code>SKILL.md</code></td><td>procedures: map, pages, publish, panel, sync (under 6,000 characters)</td></tr>
+      <tr><td><code>map.mjs</code></td><td>plugin and project facts to <code>docs/plans/harness.plan.md</code></td></tr>
+      <tr><td><code>page.mjs</code></td><td>plan Markdown to HTML next to it</td></tr>
+      <tr><td><code>status.mjs</code></td><td>state per plan and per worktree, JSON out; <code>notice</code> mode for the hooks</td></tr>
+      <tr><td><code>panel.mjs</code></td><td>127.0.0.1 server: the page and its state route</td></tr>
+      <tr><td><code>templates/</code></td><td>page, panel and map templates (<code>.tmpl</code>), <code>pins.json</code></td></tr>
+      <tr><td><code>tests/</code></td><td>tests</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">Changed outside the folder: <code>hooks/hooks.json</code> (two entries: PostToolUse, SessionStart), <code>docs/specs/hook-contracts.md</code> (a PostToolUse row, a build task), <code>skills/ecc-map/SKILL.md</code> and <code>skills/workflow/SKILL.md</code> (P9), guidebook's own <code>.guidebook/config.json</code> (P11). No new standing rule, no new config key.</p>
+</section>
+
+<section>
+  <h2>Testing</h2>
+  <div class="grid">
+    <div class="grp" style="border-top-color:var(--sonnet)"><h3>Unit: map and page</h3><p>Projects built in a temporary folder. CI already runs the Node tests on Windows and Linux (<code>.github/workflows/ci.yml</code>). <code>map</code>: same inputs, same file. <code>page</code>: each Markdown construct, escaping, Mermaid fallback, search description under 600 characters, no address outside the pinned CDN, LF output, size cap.</p></div>
+    <div class="grp" style="border-top-color:var(--warn)"><h3>Unit: hashing and credentials</h3><p>The same text with CRLF, with LF and with a BOM gives one hash. P8: hits and misses, on plan text, on map inputs and before publishing; a hit is not echoed.</p></div>
+    <div class="grp" style="border-top-color:var(--fable)"><h3>Unit: status and hook</h3><p>Each state; notice text and cap. The hook path returns without running git for a command without <code>git commit</code>, stays silent for a commit that touches no plan file, and reminds only when a touched plan's page is stale.</p></div>
+    <div class="grp" style="border-top-color:var(--haiku)"><h3>Unit: panel</h3><p>State from a repository with two worktrees; hostname accepted on any port; other hosts, foreign <code>Origin</code> and other methods refused; escaping; <code>gh</code> absent.</p></div>
+    <div class="grp" style="border-top-color:var(--opus)"><h3>Pin</h3><p>The Mermaid pin is under six months old.</p></div>
+    <div class="grp" style="border-top-color:var(--haiku)"><h3>Runtime, at the gate</h3><p>Rule 15, after P11. Generate the map and the plan pages for guidebook itself; publish one artifact; open the panel in the browser pane with a second worktree that differs; screenshots in light, dark and at 360px.</p></div>
+    <div class="grp" style="border-top-color:var(--fable)"><h3>Catch-up</h3><p>Merge a plan change from the dev VM, which has no artifact tool; the panel shows the plan not current; a session on the Windows PC publishes it.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Risks</h2>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+    <tbody>
+      <tr><td>A plan holds something that must not leave the machine</td><td>P8 check at generation and before publishing; artifacts start private</td></tr>
+      <tr><td>Two machines publish the same plan</td><td>Base version is required; a rejected publish is reported, not retried</td></tr>
+      <tr><td>Two machines first-publish a plan before its slug is merged</td><td>The slug pull request follows the first publish at once; a duplicate is reported to you</td></tr>
+      <tr><td>A machine cannot read the artifact back and has no per-machine file</td><td>State <code>unverified</code>, shown as such; no blind publish</td></tr>
+      <tr><td>The Mermaid build or the CDN is unavailable</td><td>Source shown as a fallback; pin with integrity hash and date</td></tr>
+      <tr><td>The panel has no token: on a shared machine any local process can read branch names and plan text</td><td>Loopback bind, hostname and Origin check, nothing secret in the state; accepted for a single-user machine</td></tr>
+      <tr><td>A branch name or pull request title carries markup</td><td>Escaped everywhere; content security policy</td></tr>
+      <tr><td>An agent commits a plan change without its page</td><td>PostToolUse reminder; the gate line; session start notice</td></tr>
+      <tr><td>The notice hook cannot run where <code>node</code> is missing from non-interactive shells</td><td>Covered by setup's pre-flight; verified on the dev VM in the runtime check</td></tr>
+      <tr><td>The artifact tools change their calls</td><td>The skill names both tools in one place; publishing is a procedure, not code</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2>Proposals to approve</h2>
+  <p>Decided by the planner, not by you. Nothing here is built before you answer.</p>
+  <div class="props">
+    <div class="prop first"><b>P1 · Publish point · your choice</b><p>The recommended option narrows your answer "After every plan commit": it holds for the page, not for the artifact.</p><p><strong>Recommended.</strong> The page is regenerated in the same commit as every plan change, on any branch. The artifact is published only from the default branch's text, after the merge, by the session that merged or the next main session on the default branch.</p><p class="why">Why: "default branch wins" holds, and two branches never fight over state.</p><p><strong>Alternative.</strong> Publish on every plan commit from any branch.</p><p class="why">Why not: the artifact shows the latest branch, which breaks "default branch wins".</p></div>
+    <div class="prop"><b>P2 · Which files are plans</b><p>The <code>planPath</code> file plus every <code>docs/plans/*.plan.md</code>. The map is <code>docs/plans/harness.plan.md</code>. A page is the plan's name with <code>.html</code>; the hand-made <code>docs/plans/core.plan.html</code> is replaced by the generated one.</p><p class="why">Why: no new config key.</p></div>
+    <div class="prop"><b>P3 · State</b><p>Committed <code>.guidebook/artifacts.json</code> holds only <code>slug</code> and <code>url</code> per plan, written once. The published text hash is a meta tag in the page; the published version and hash are read back from the artifact where the tool allows, else kept in an untracked per-machine file in the git common directory. Hashes are taken after stripping a BOM and turning CRLF into LF.</p><p class="why">Why: nothing committed changes per publish; the common directory is untracked and shared by a machine's worktrees; a text hash survives a squash merge and a Windows checkout.</p></div>
+    <div class="prop"><b>P4 · Map freshness</b><p>The map records a hash of its inputs and the plugin version. At session start a notice asks for regeneration when the hash differs and the installed plugin is not older than the recorded one.</p><p class="why">Why: the plugin updates per machine; two machines must not rewrite the map back and forth.</p></div>
+    <div class="prop"><b>P5 · What rule sync means</b><p>Per worktree, only the <code>CLAUDE.md</code> guidebook block and <code>.guidebook/config.json</code> are compared with the default branch. The map's recorded plugin version is shown, not compared. The fix is the agent merging the default branch into the branch on request.</p><p class="why">Why: only project files can drift between worktrees.</p></div>
+    <div class="prop"><b>P6 · Panel defaults</b><p>Port 4519, the next free port if taken; no access token; one project per panel; exits after 30 minutes without a request; the page stops asking while its tab is hidden.</p><p class="why">Why: loopback only and read-only, as the ECC pane; a hidden tab must not keep the server alive.</p></div>
+    <div class="prop"><b>P7 · Mermaid pin</b><p>In <code>skills/visibility/templates/pins.json</code> with version, integrity hash and date, under the same six-month test as setup's pins.</p><p class="why">Why: one pin rule for the whole plugin.</p></div>
+    <div class="prop"><b>P8 · Credential check</b><p>Text is checked for values that look like a credential before a page is generated, on the harness map's inputs (config, the <code>CLAUDE.md</code> block), and again right before publishing; a hit stops the run without echoing it.</p><p class="why">Why: the page leaves the machine when published.</p></div>
+    <div class="prop"><b>P9 · Two edits outside the folder</b><p><code>guidebook:ecc-map</code> drops its plan canvas row; the gate in <code>guidebook:workflow</code> gains one line: pages current before the merge, artifact published after it or shown behind.</p><p class="why">Why: follows "No, keep questions in chat" and P1.</p></div>
+    <div class="prop"><b>P10 · Full mode, or when you ask</b><p>Generators write in full mode, or when you ask. In light mode the notices are silent and the panel works.</p><p class="why">Why: core writes no files into a project that has not run setup, unless asked.</p></div>
+    <div class="prop"><b>P11 · Guidebook's own config</b><p>Guidebook gets its own <code>.guidebook/config.json</code> with <code>planPath</code> set, added by your approval (the guard asks on that write). Which plan it names is your choice.</p><p class="why">Why: guidebook has no <code>.guidebook/</code> and no <code>docs/PLAN.md</code>, so it is in light mode and the runtime check could not run on it.</p></div>
+    <div class="prop"><b>P12 · Page size cap</b><p>A generated page is at most 500 KB; above that <code>page.mjs</code> stops. The number is replaced by the artifact tools' own limit if M0 finds a lower one.</p><p class="why">Why: a page must stay publishable.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Not in this piece</h2>
+  <div class="card">
+    <ul>
+      <li>Approvals in a browser. Questions stay in chat.</li>
+      <li>Actions from the panel (merge, sync, publish, stop a session).</li>
+      <li>Generated pages for <code>docs/specs/</code> designs: those stay hand-made.</li>
+      <li>Changes to <code>guidebook:setup</code>; a panel over several projects; live session or token-cost data.</li>
+      <li>Lessons loop (piece 4). Add-ons (piece 5).</li>
+    </ul>
+  </div>
+  <h3>Build order</h3>
+  <div class="mil">
+    <div><b>M0</b>Fixtures, pins file, state shapes. Check the two artifact tools: path input, reading version and page back, size limit, refusals. Ask you to add guidebook's <code>.guidebook/config.json</code> with <code>planPath</code> (P11; the guard asks on that write)</div>
+    <div><b>M1</b>Harness map generator, credential check</div>
+    <div><b>M2</b>Plan page generator: text normalisation, LF output, size cap</div>
+    <div><b>M3</b>Status, PostToolUse and SessionStart notices, publishing procedure with catch-up</div>
+    <div><b>M4</b>Control panel</div>
+    <div><b>M5</b>Skill procedure, gate line, ECC map row, PostToolUse row in <code>docs/specs/hook-contracts.md</code></div>
+    <div><b>M6</b>Gate: runtime check on guidebook and the dev VM, review</div>
+  </div>
+</section>
+
+<section>
+  <div class="ask-box">
+    <h2>Approve?</h2>
+    <p>Answer in chat: the three parts, the state file, the triggers, the panel's contents and security, and proposals P1 to P12. P1 needs a choice between its two options; the recommended one narrows your answer "After every plan commit". P11 needs the plan file that <code>planPath</code> names.</p>
+  </div>
+</section>
+
+</main>
+</body>
+</html>
