@@ -38,6 +38,21 @@ Approved proposals:
 - P3. An image is offered only for service and website projects. Dockerfile skeletons ship for Node and Python; other stacks keep their own Dockerfile or get a plan task.
 - P4. The secret scan runs on private repositories too.
 
+Owner answers to the build plan's questions:
+
+- 2026-12-10, owner, runtime check repositories: "Yes, two repos". `guidebook-setup-check-node` and `guidebook-setup-check-python`, private, left in place; the owner deletes them.
+- 2026-12-10, owner, pre-push hook: "You run one command". Setup prints `git config core.hooksPath .githooks`, the owner runs it, setup confirms with `git config --get core.hooksPath`. The guard is not changed.
+- 2026-12-10, owner, `SECURITY.md`: "No email address". Created when missing, existing kept. Public: use GitHub private vulnerability reporting. Private: report to the repository owner directly, not in an issue.
+- 2026-12-10, owner, licence: "No licence file". The first commit is README only; a public project gets a "choose a licence" plan task.
+
+Planner decisions (main session, 2026-12-10, not the owner's):
+
+- The preset defaults table below is adopted; `cmdInstall` joins the Stack group.
+- The skill updates `.guidebook/setup.json` with the edit tools after Preview approval; it is the fourth skill-edited file. `render.mjs` still creates it on the first run.
+- The Release group gains `startCommand` and `port`, shown only when an image is wanted; `healthEndpoint` is required for the Node and Python skeletons.
+- The stale-pin test fails, not warns, at six months.
+- The runtime check covers the Node and Python presets.
+
 ## Sources
 
 | Fact | project-a | project-b | project-c | Setup takes |
@@ -96,14 +111,23 @@ Detected answers are shown as the recommended option. A group with nothing open 
 | Project | type (app, website, service, game, CLI, library); one-line use case; public or private access; for a new repository its name and visibility |
 | Project rules | hard rules of this project's domain, free text (P1) |
 | Environment | where development runs; target OS list for build and tests |
-| Stack | preset (Node, Python with uv, Go, Docker-only, other); runtime version; the lint, typecheck, test, e2e and build commands |
+| Stack | preset (Node, Python with uv, Go, Docker-only, other); runtime version; the install, lint, typecheck, test, e2e and build commands |
 | CI | OS matrix (from target OS); e2e in CI or local only |
 | Security | follows public or private (table below); owner may add or drop a scan |
-| Release | image yes or no (service and website only, P3); image name |
-| Deployment | target; trigger; rollback; health endpoint. Recorded, not generated |
+| Release | image yes or no (service and website only, P3); image name; when an image is wanted: start command and port |
+| Deployment | target; trigger; rollback; health endpoint (required for the Node and Python image skeletons). Recorded, not generated |
 | Git | merge style (merge commit or squash); pre-push hook yes or no |
 | Autonomy | `ask`, `push` or `merge` |
 | Existing rules (adopt only) | per rule file: keep as a domain rule, or retire because guidebook covers it (P1) |
+
+Preset defaults, shown as the recommended answers when detection finds nothing:
+
+| Preset | Runtime | Install | Lint | Typecheck | Test | Build | Audit | Test stub |
+|---|---|---|---|---|---|---|---|---|
+| Node | 26 | `npm ci` | detected from `package.json` scripts | detected | detected | detected | `npm audit --audit-level=high` | `node:test` |
+| Python with uv | 3.12 | `uv sync` | `uv run ruff check .` | none | `uv run python -m unittest` | none | `uvx pip-audit` | stdlib `unittest` |
+| Go | asked | `go mod download` | `go vet ./...` | none | `go test ./...` | `go build ./...` | `govulncheck` | `_test.go` |
+| Docker-only, other | asked | asked | asked | asked | asked | asked | none; a plan task | none |
 
 Security by access:
 
@@ -123,22 +147,24 @@ One table: every file to create, every existing file setup proposes to change (w
 
 ### 5 Write
 
-`render.mjs` creates files that do not exist and refuses any path that does. Three files are changed by the skill itself with the edit tools, so every change is visible and gated:
+`render.mjs` creates files that do not exist and refuses any path that does. Four files are changed by the skill itself with the edit tools, so every change is visible and gated:
 
 - `.guidebook/config.json`: the autonomy guard asks the owner on every write. `render.mjs` never touches it.
+- `.guidebook/setup.json`: `render.mjs` creates it on the first run; on a re-run the skill updates it after Preview approval.
 - The plan: setup tasks and dated decisions are appended.
 - `CLAUDE.md`: one block between `<!-- guidebook:start -->` and `<!-- guidebook:end -->`, replaced whole on a re-run.
 
 | File | New project | Existing project |
 |---|---|---|
 | `.guidebook/config.json` | created | created or merged |
-| `.guidebook/setup.json` (answers, no secrets) | created | created |
-| `docs/PLAN.md` | M0 Setup, then milestones for deployment and, if public, security; answers recorded under `## Decisions` | existing plan kept; `planPath` points to it; setup tasks and decisions appended only on approval |
+| `.guidebook/setup.json` (answers, no secrets) | created | created; updated by the skill on a re-run |
+| `docs/PLAN.md` | M0 Setup, then milestones for deployment and, if public, security and a "choose a licence" task; answers recorded under `## Decisions` | existing plan kept; `planPath` points to it; setup tasks and decisions appended only on approval |
 | `README.md` section "Develop": tools, start, check, release | created | proposed if missing |
 | One passing test stub for the preset, when the project has no tests | created | not touched |
 | `docs/OPEN-QUESTIONS.md` | created | created if missing |
 | Check script (`scripts/check.mjs`) and `check` entry in config | created | existing check command reused |
-| `.githooks/pre-push`, if chosen | created | existing kept |
+| `.githooks/pre-push`, if chosen | created; the owner switches it on with `git config core.hooksPath .githooks`, setup confirms with `git config --get core.hooksPath` | existing kept |
+| `SECURITY.md`, private and public, no email address | created | existing kept |
 | `.github/workflows/ci.yml` | created | existing kept; gaps listed as proposals |
 | `.github/workflows/release.yml` | created | same |
 | `.github/dependabot.yml` | created | same |
@@ -164,7 +190,7 @@ New config keys, all optional, added to core's project contract table in the sam
 ### 6 Verify
 
 1. Run the check command locally. Red: the failure loop of rule 15.
-2. New repository: after asking, `gh repo create` with the chosen name and visibility; one initial commit on the default branch (README and licence only) and its first push, which the guard asks about.
+2. New repository: after asking, `gh repo create` with the chosen name and visibility; one initial commit on the default branch (README only) and its first push, which the guard asks about.
 3. Commit the setup files on `chore/guidebook-setup`.
 4. Push and open a ready (not draft) pull request, as the autonomy level allows. Watch CI on every target OS to its result.
 5. Report: what was created, what was left alone, what waits in the plan.
@@ -191,7 +217,7 @@ No new standing rule. `guidebook:ask-first` and the light-mode line point to `gu
 - Unit: `preflight`, `detect` and `render` against fixture projects for each preset, on Windows and Linux.
 - Every generated workflow parses as YAML and every action is SHA-pinned.
 - Render twice gives the same files; render over an existing file changes nothing.
-- Runtime, at the gate: run setup in a scratch project per preset and push to a throwaway private repository; CI must go green.
+- Runtime, at the gate: run setup in a scratch project for the Node and Python presets and push each to its throwaway private repository (`guidebook-setup-check-node`, `guidebook-setup-check-python`); CI must go green.
 - Adoption dry run on copies of the three source projects: preview only, nothing written to the originals.
 
 ## Risks
@@ -200,7 +226,7 @@ No new standing rule. `guidebook:ask-first` and the light-mode line point to `gu
 |---|---|
 | A generated workflow fails on a stack variant | "other" preset takes commands as given; verify step catches it before done |
 | Setup overwrites project work | Render refuses existing files; changes go through preview and approval |
-| Pinned action SHAs in templates go stale | Dependabot in every project; each template pin carries its date in `templates/pins.json`, and a test flags pins older than six months |
+| Pinned action SHAs in templates go stale | Dependabot in every project; each template pin carries its date in `templates/pins.json`, and a test fails for pins older than six months |
 | Adoption retires a project rule guidebook does not cover | Per-file decision by the owner; kept domain rules stay in the project |
 | A kept rule weakens guidebook's safeguards | P1: refused at Preview |
 | Questionnaire grows long | Detection pre-fills; groups with nothing open are skipped |
