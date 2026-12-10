@@ -165,8 +165,26 @@ const LOCK_TASKS = [
   ['python', 'uv.lock', () => 'Run `uv lock` and commit `uv.lock`.'],
   ['go', 'go.mod', (a, d) => `Run \`go mod init ${modulePath(a, d)}\` and commit \`go.mod\`.`],
 ];
+// The block of .gitignore entries per preset, and the entry whose absence from an existing .gitignore the plan names.
+const GITIGNORE_BLOCK = {
+  node: ['node_modules/', 'dist/', 'coverage/', '*.log'],
+  python: ['.venv/', '__pycache__/', '*.pyc', '.ruff_cache/', '.pytest_cache/', 'dist/', 'build/', '*.egg-info/'],
+  go: ['bin/', '*.test', '*.out'],
+};
+const GITIGNORE_MAIN = { node: ['node_modules/', /^\/?node_modules\/?$/], python: ['.venv', /^\/?\.venv\/?$/] };
+const MAX_GITIGNORE = 256 * 1024;
+// The lines of the project's .gitignore, or null when it is missing; an unreadable, oversized or non-regular one reads as no lines.
+function readGitignore(projectDir) {
+  const full = path.join(path.resolve(projectDir), '.gitignore');
+  let st;
+  try { st = fs.lstatSync(full); } catch { return null; }
+  if (!st.isFile() || st.size > MAX_GITIGNORE) return [];
+  try { return fs.readFileSync(full, 'utf8').split(/\r?\n/).map((l) => l.trim()); } catch { return []; }
+}
 function setupTasks(a, d) {
   const tasks = LOCK_TASKS.filter(([preset, file]) => a.preset === preset && !d.exists(file)).map(([, , task]) => task(a, d));
+  const main = GITIGNORE_MAIN[a.preset];
+  if (main && Array.isArray(d.gitignore) && !d.gitignore.some((l) => main[1].test(l))) tasks.push(`Add \`${main[0]}\` to \`.gitignore\`.`);
   if (!str(a.check).trim() && !checkSteps(a).length && !d.exists('scripts/check.mjs')) tasks.push(NO_STEPS_TASK);
   if (d.taken?.ci) tasks.push(`Add a CI workflow that runs the check command: \`${d.taken.ci}\` holds the name \`ci.yml\`, so setup did not create one.`);
   if (d.taken?.release) tasks.push(`Add a tag release workflow: \`${d.taken.release}\` holds the name \`release.yml\`, so setup did not create one.`);
@@ -276,6 +294,7 @@ function values(a, d, date) {
     decisions,
     tools: tools(a),
     startLine: str(a.startCommand).trim() ? `- Start: \`${oneLine(a.startCommand)}\`\n` : '',
+    gitignorePreset: (GITIGNORE_BLOCK[a.preset] ?? []).join('\n'),
     stack: `${a.preset}${str(a.runtime).trim() ? ` ${oneLine(a.runtime)}` : ''}`,
     commandLines,
     domainRules: domainRuleLines(a).length ? domainRuleLines(a).map((l) => `\n  - ${l}`).join('') : ' none',
@@ -315,6 +334,7 @@ export const MANIFEST = [
   { kind: 'release', path: '.github/workflows/release.yml', parts: ['release.yml.tmpl'], lines: true, when: (a, d) => !skipRelease(d) },
   { kind: 'dependabot', path: '.github/dependabot.yml', parts: ['dependabot.yml.tmpl'], lines: true, when: (a) => scansOf(a).includes('dependabot') },
   { kind: 'dockerfile', path: 'Dockerfile', parts: (a) => [`Dockerfile.${a.preset}.tmpl`], when: (a) => dockerfileWanted(a) },
+  { path: '.gitignore', parts: ['gitignore.tmpl'], lines: true, when: () => true },
   { path: '.dockerignore', parts: ['dockerignore.tmpl'], when: (a) => dockerfileWanted(a) },
   ...Object.values(STUB).map(([p, t]) => ({ path: p, parts: [t], when: (a, d) => STUB[a.preset]?.[0] === p && !d.hasTests })),
 ];
@@ -399,7 +419,7 @@ export function plan(answers, projectDir, scanned = scan(projectDir), opts = {})
   check(answers);
   const date = opts.date ?? today();
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) throw new Error(`invalid date, expected YYYY-MM-DD: ${date}`);
-  const detected = resolveWorkflows(answers, scanned);
+  const detected = { ...resolveWorkflows(answers, scanned), gitignore: readGitignore(projectDir) };
   const v = values(answers, detected, date);
   const out = [];
   const listed = new Set();

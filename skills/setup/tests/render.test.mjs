@@ -697,3 +697,71 @@ test('a check with zero steps: a plan task says so, the script says the same and
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(r.stdout.includes("check: Add the project's check commands to scripts/check.mjs: none are configured."), r.stdout);
 });
+
+// .gitignore: created when missing, never changed; the plan names a missing main entry.
+const GI = '.gitignore';
+const COMMON = ['.env', '.env.*', '!.env.example', '.DS_Store', 'Thumbs.db', '.claude/settings.local.json'];
+const GI_PRESET = {
+  node: ['node_modules/', 'dist/', 'coverage/', '*.log'],
+  python: ['.venv/', '__pycache__/', '*.pyc', '.ruff_cache/', '.pytest_cache/', 'dist/', 'build/', '*.egg-info/'],
+  go: ['bin/', '*.test', '*.out'],
+  docker: [],
+  other: [],
+};
+
+test('.gitignore is created for every preset with the common block and the preset block', () => {
+  for (const preset of PRESET_NAMES) {
+    const e = find(plan(answers(preset), makeProject('empty'), undefined, D), GI);
+    assert.equal(e?.action, 'create', preset);
+    const lines = e.content.split('\n');
+    for (const l of [...COMMON, ...GI_PRESET[preset]]) assert.ok(lines.includes(l), `${preset}: ${l}`);
+    for (const other of PRESET_NAMES.filter((p) => p !== preset)) {
+      for (const l of GI_PRESET[other].filter((x) => !GI_PRESET[preset].includes(x))) assert.ok(!lines.includes(l), `${preset} must not hold ${l}`);
+    }
+  }
+});
+
+test('.gitignore is created in adopt mode too, and written to disk', () => {
+  const dir = makeProject('empty');
+  const list = plan(answers('python', { mode: 'adopt' }), dir, undefined, D);
+  assert.equal(find(list, GI).action, 'create');
+  assert.ok(write(list, dir).includes(GI));
+  assert.match(fs.readFileSync(path.join(dir, GI), 'utf8'), /^\.venv\/$/m);
+});
+
+test('an existing .gitignore is exists and keeps its bytes', () => {
+  const dir = makeProject('empty');
+  put(dir, GI, 'mine\n');
+  const list = plan(answers('node'), dir, undefined, D);
+  assert.equal(find(list, GI).action, 'exists');
+  write(list, dir);
+  assert.equal(fs.readFileSync(path.join(dir, GI), 'utf8'), 'mine\n');
+});
+
+test('an existing .gitignore without the main entry adds an M0 task; with it, none', () => {
+  const task = (preset, entry) => new RegExp(`- \\[ \\] Add \`${entry}\` to \`\\.gitignore\`\\.`);
+  const planOf = (preset, text) => {
+    const dir = makeProject('empty');
+    if (text !== null) put(dir, GI, text);
+    return find(plan(answers(preset), dir, undefined, D), 'docs/PLAN.md').content;
+  };
+  assert.match(planOf('node', 'dist/\n'), task('node', 'node_modules/'));
+  assert.match(planOf('python', '*.pyc\n'), task('python', '\\.venv'));
+  for (const text of ['node_modules\n', 'node_modules/\n', '/node_modules/\r\n', '# c\n  node_modules/  \n']) assert.doesNotMatch(planOf('node', text), /to `\.gitignore`/, text);
+  for (const text of ['.venv\n', '.venv/\n', '/.venv\n']) assert.doesNotMatch(planOf('python', text), /to `\.gitignore`/, text);
+  assert.match(planOf('node', '# node_modules\n'), /Add `node_modules\/` to/);
+  assert.doesNotMatch(planOf('node', null), /to `\.gitignore`/, 'a created .gitignore needs no task');
+  assert.doesNotMatch(planOf('go', 'x\n'), /to `\.gitignore`/);
+  assert.doesNotMatch(planOf('other', 'x\n'), /to `\.gitignore`/);
+});
+
+test('an oversized or non-regular .gitignore is not read: it adds the task and stays exists', () => {
+  const big = makeProject('empty');
+  put(big, GI, `${'x'.repeat(300 * 1024)}\nnode_modules/\n`);
+  const list = plan(answers('node'), big, undefined, D);
+  assert.equal(find(list, GI).action, 'exists');
+  assert.match(find(list, 'docs/PLAN.md').content, /Add `node_modules\/` to `\.gitignore`/);
+  const dirGi = makeProject('empty');
+  fs.mkdirSync(path.join(dirGi, GI));
+  assert.match(find(plan(answers('node'), dirGi, undefined, D), 'docs/PLAN.md').content, /Add `node_modules\/` to/);
+});
