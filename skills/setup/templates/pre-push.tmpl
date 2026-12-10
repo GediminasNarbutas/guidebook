@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs the project check before every push.
+# Turn it on once with: git config core.hooksPath .githooks
+if ! command -v node >/dev/null 2>&1; then
+  echo "pre-push: node is not on PATH, so the check cannot run" >&2
+  exit 1
+fi
+exec node scripts/check.mjs

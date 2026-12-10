@@ -5,7 +5,7 @@
   ],
   "presetDefaults": {
     "node": { "runtime": "26", "cmdInstall": "npm ci", "cmdLint": "detect", "cmdTypecheck": "detect", "cmdTest": "detect", "cmdBuild": "detect", "audit": "npm audit --audit-level=high" },
-    "python": { "runtime": "3.12", "cmdInstall": "uv sync", "cmdLint": "uv run ruff check .", "cmdTypecheck": "", "cmdTest": "uv run python -m unittest", "cmdBuild": "", "audit": "uvx pip-audit" },
+    "python": { "runtime": "3.12", "cmdInstall": "uv sync", "cmdLint": "uv run ruff check .", "cmdTypecheck": "", "cmdTest": "uv run python -m unittest discover -s tests", "cmdBuild": "", "audit": "uvx pip-audit" },
     "go": { "runtime": null, "cmdInstall": "go mod download", "cmdLint": "go vet ./...", "cmdTypecheck": "", "cmdTest": "go test ./...", "cmdBuild": "go build ./...", "audit": "govulncheck" },
     "docker": { "runtime": null, "cmdInstall": null, "cmdLint": null, "cmdTypecheck": null, "cmdTest": null, "cmdBuild": null, "audit": "" },
     "other": { "runtime": null, "cmdInstall": null, "cmdLint": null, "cmdTypecheck": null, "cmdTest": null, "cmdBuild": null, "audit": "" }

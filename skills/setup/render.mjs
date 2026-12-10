@@ -1,0 +1,205 @@
+// Turns setup answers and templates into new project files. Never writes .guidebook/config.json,
+// never overwrites a file, never passes an answer to a shell.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const TEMPLATES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'templates');
+const QUESTION_IDS = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'questions.json'), 'utf8')).questions.map((q) => q.id);
+const PRESETS = ['node', 'python', 'go', 'docker', 'other'];
+const COMMANDS = [['install', 'cmdInstall'], ['lint', 'cmdLint'], ['typecheck', 'cmdTypecheck'], ['test', 'cmdTest'], ['e2e', 'cmdE2e'], ['build', 'cmdBuild']];
+const COMMAND_KEYS = [...COMMANDS.map(([, k]) => k), 'startCommand'];
+const CHECK = 'node scripts/check.mjs';
+const SKIP_DIRS = new Set(['node_modules', '.git', '.venv', 'venv', 'vendor', 'dist']);
+const TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?$|_test\.go$|(^|\/)test_[^/]*\.py$|_test\.py$)/;
+
+// What exists in the project. One small function so detect output can replace it later.
+export function detectBasic(projectDir) {
+  const root = path.resolve(projectDir);
+  const exists = (rel) => fs.existsSync(path.join(root, ...rel.split('/')));
+  let seen = 0;
+  const walk = (dir, rel, depth) => {
+    if (depth > 6 || seen > 5000) return false;
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return false; }
+    for (const e of entries) {
+      seen++;
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        if (!SKIP_DIRS.has(e.name) && walk(path.join(dir, e.name), r, depth + 1)) return true;
+      } else if (TEST_FILE.test(r)) return true;
+    }
+    return false;
+  };
+  return { exists, hasTests: walk(root, '', 0) };
+}
+
+// {{key}} substitution only, in one pass: values are never read as templates.
+const KEY = /\{\{\s*([\w.:/-]+)\s*\}\}/g;
+export function fill(template, values) {
+  if (/\{\{/.test(template.replace(KEY, ''))) throw new Error('template has a malformed placeholder');
+  return template.replace(KEY, (_, k) => {
+    if (!Object.hasOwn(values, k)) throw new Error(`unresolved placeholder {{${k}}}`);
+    return String(values[k]);
+  });
+}
+
+const str = (v) => (typeof v === 'string' ? v : '');
+const oneLine = (v) => str(v).split(/\r?\n/).map((s) => s.trim()).filter(Boolean).join('; ');
+const isNew = (a) => a.mode !== 'adopt';
+const tick = (items) => items.map((t) => `- [ ] ${t}`).join('\n');
+
+function checkSteps(a) {
+  const keys = [['lint', 'cmdLint'], ['typecheck', 'cmdTypecheck'], ['test', 'cmdTest'], ['build', 'cmdBuild']];
+  if (a.e2eInCi === 'ci') keys.splice(3, 0, ['e2e', 'cmdE2e']);
+  return keys.filter(([, k]) => str(a[k]).trim()).map(([n, k]) => [n, a[k]]);
+}
+
+function tools(a) {
+  const rt = str(a.runtime).trim() || 'see the project files';
+  return { node: `Node ${rt}, npm`, python: `Python ${rt}, uv`, go: `Go ${rt}` }[a.preset] ?? 'see the commands in CLAUDE.md';
+}
+
+// Tasks M0 lists for setup. Later milestones (Dockerfile task) add to this list.
+function setupTasks() {
+  return ['Harden the GitHub repository: ruleset on the default branch, tag protection for `v*`, and private vulnerability reporting where it applies.'];
+}
+
+function deployment(a) {
+  const say = (v) => oneLine(v);
+  if (!say(a.deployTarget)) return tick(['Decide the deployment target, trigger and rollback with the owner.']);
+  const tasks = [
+    `Write and test the deployment to ${say(a.deployTarget)}.`,
+    say(a.deployTrigger) ? `Set up the deployment trigger: ${say(a.deployTrigger)}.` : 'Decide the deployment trigger with the owner.',
+    say(a.deployRollback) ? `Test the rollback: ${say(a.deployRollback)}.` : 'Decide the rollback with the owner.',
+  ];
+  if (say(a.healthEndpoint)) tasks.push(`Check the health endpoint ${say(a.healthEndpoint)} after each deployment.`);
+  return tick(tasks);
+}
+
+function securityMilestone(a) {
+  if (a.access !== 'public') return '';
+  return `### M2 Security\n\n${tick([
+    'Choose a licence and add the LICENSE file.',
+    'Turn on GitHub private vulnerability reporting.',
+    'Read the CodeQL and dependency audit results and fix what they report.',
+  ])}\n\n`;
+}
+
+function values(a, d, date) {
+  const name = oneLine(a.repoName) || 'project';
+  const check = str(a.check).trim() || CHECK;
+  const commandLines = COMMANDS.filter(([, k]) => str(a[k]).trim()).map(([n, k]) => `- ${n[0].toUpperCase()}${n.slice(1)}: \`${oneLine(a[k])}\`\n`).join('');
+  const shown = (v) => (Array.isArray(v) ? v.map(oneLine).join(', ') : typeof v === 'string' ? oneLine(v) : v === null || v === undefined ? '' : String(v));
+  const lines = QUESTION_IDS.filter((k) => !/token|password|secret/i.test(k) && shown(a[k]) !== '').map((k) => `   - ${k}: ${shown(a[k])}`);
+  const decisions = `1. ${date}, owner, guidebook:setup answers:\n${lines.join('\n')}`;
+  return {
+    name,
+    useCase: oneLine(a.useCase) || name,
+    check,
+    steps: JSON.stringify(checkSteps(a), null, 2),
+    setupTasks: tick(setupTasks(a, d)),
+    deployment: deployment(a),
+    securityMilestone: securityMilestone(a),
+    decisions,
+    tools: tools(a),
+    startLine: str(a.startCommand).trim() ? `- Start: \`${oneLine(a.startCommand)}\`\n` : '',
+    stack: `${a.preset}${str(a.runtime).trim() ? ` ${oneLine(a.runtime)}` : ''}`,
+    commandLines,
+    domainRules: oneLine(a.domainRules) || 'none',
+    reporting: a.access === 'public'
+      ? 'Use GitHub private vulnerability reporting: open the Security tab of this repository and choose Report a vulnerability. Do not open a public issue.'
+      : 'Report it to the repository owner directly. Do not open an issue.',
+  };
+}
+
+const SETUP_JSON = (a) => `${JSON.stringify(Object.fromEntries(Object.entries(a).filter(([k]) => !/token|password|secret/i.test(k))), null, 2)}\n`;
+
+// Each entry: output path, template parts (a `.tmpl` file name or inline text), when to render it.
+// `propose` entries return content with action `propose` when the file exists. `raw` gives content directly.
+const STUB = { node: ['tests/smoke.test.mjs', 'stub.node.tmpl'], python: ['tests/test_smoke.py', 'stub.python.tmpl'], go: ['internal/smoke/smoke_test.go', 'stub.go.tmpl'] };
+export const MANIFEST = [
+  { path: 'docs/PLAN.md', parts: ['plan.md.tmpl'], when: (a) => isNew(a) },
+  { path: 'docs/OPEN-QUESTIONS.md', parts: ['open-questions.md.tmpl'], when: () => true },
+  { path: 'CHANGELOG.md', parts: ['changelog.md.tmpl'], when: (a) => isNew(a) },
+  { path: 'scripts/check.mjs', parts: ['check.mjs.tmpl'], when: (a) => isNew(a) },
+  { path: '.githooks/pre-push', parts: ['pre-push.tmpl'], when: (a) => isNew(a) && a.prePushHook === 'yes' },
+  { path: '.guidebook/setup.json', raw: SETUP_JSON, when: () => true },
+  { path: 'README.md', parts: ['# {{name}}\n\n{{useCase}}\n\n', 'readme-develop.md.tmpl'], proposeParts: ['readme-develop.md.tmpl'], propose: true, when: () => true },
+  { path: 'CLAUDE.md', parts: ['claude-block.md.tmpl'], propose: true, when: () => true },
+  { path: 'SECURITY.md', parts: ['security.md.tmpl'], when: () => true },
+  ...Object.values(STUB).map(([p, t]) => ({ path: p, parts: [t], when: (a, d) => isNew(a) && STUB[a.preset]?.[0] === p && !d.hasTests })),
+];
+
+function part(p) {
+  if (!p.endsWith('.tmpl')) return p;
+  return fs.readFileSync(path.join(TEMPLATES, p), 'utf8').replace(/\r\n/g, '\n');
+}
+
+// Refuses the config file (any case or slash style) and any path outside the project.
+function safePath(rel, projectDir) {
+  const root = path.resolve(projectDir);
+  const full = path.resolve(root, String(rel).replace(/\\/g, '/'));
+  const flat = full.replace(/\\/g, '/').replace(/\/+/g, '/').toLowerCase();
+  if (/(^|\/)\.guidebook\/config\.json(:[^/]*)?[. ]*$/.test(flat)) throw new Error('render never writes .guidebook/config.json');
+  const rel2 = path.relative(root, full);
+  if (!rel2 || rel2.startsWith('..') || path.isAbsolute(rel2)) throw new Error(`path is outside the project: ${rel}`);
+  return full;
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+function check(a) {
+  if (!a || typeof a !== 'object' || Array.isArray(a)) throw new Error('answers must be an object');
+  if (!PRESETS.includes(a.preset)) throw new Error(`unknown preset: ${a.preset}`);
+  for (const k of COMMAND_KEYS) if (/[\r\n]/.test(str(a[k]))) throw new Error(`${k} must be one line: it contains a newline`);
+}
+
+export function plan(answers, projectDir, detected = detectBasic(projectDir), opts = {}) {
+  check(answers);
+  const date = opts.date ?? today();
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) throw new Error(`invalid date, expected YYYY-MM-DD: ${date}`);
+  const v = values(answers, detected, date);
+  const out = [];
+  for (const e of MANIFEST) {
+    if (!e.when(answers, detected)) continue;
+    safePath(e.path, projectDir);
+    const exists = detected.exists(e.path);
+    const action = !exists ? 'create' : e.propose ? 'propose' : 'exists';
+    const content = e.raw ? e.raw(answers) : (action === 'propose' && e.proposeParts ? e.proposeParts : e.parts).map((p) => fill(part(p), v)).join('');
+    out.push({ path: e.path, content, action });
+  }
+  return out;
+}
+
+export function write(list, projectDir) {
+  const targets = list.map((e) => ({ e, full: safePath(e.path, projectDir) }));
+  const written = [];
+  for (const { e, full } of targets) {
+    if (e.action !== 'create') continue;
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    try {
+      fs.writeFileSync(full, e.content, { flag: 'wx', mode: e.path.startsWith('.githooks/') ? 0o755 : 0o644 });
+      written.push(e.path);
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+    }
+  }
+  return written;
+}
+
+export function main(argv) {
+  try {
+    const [dir, file] = argv.slice(2).filter((x, i, all) => !x.startsWith('--') && all[i - 1] !== '--date');
+    if (!dir || !file) throw new Error('usage: render.mjs <projectDir> <answersFile> [--write]');
+    const di = argv.indexOf('--date');
+    const list = plan(JSON.parse(fs.readFileSync(file, 'utf8')), dir, undefined, di >= 0 ? { date: argv[di + 1] } : {});
+    if (argv.includes('--write')) write(list, dir);
+    process.stdout.write(`${JSON.stringify(list)}\n`);
+  } catch (err) {
+    process.stdout.write(`${JSON.stringify({ error: String(err && err.message ? err.message : err) })}\n`);
+    process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv);

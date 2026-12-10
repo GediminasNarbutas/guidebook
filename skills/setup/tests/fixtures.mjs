@@ -54,7 +54,7 @@ export function makeProject(kind) {
 // Preset defaults from the design's table; '' where the design says asked or none.
 const PRESETS = {
   node: { runtime: '26', cmdInstall: 'npm ci', cmdLint: 'npm run lint', cmdTypecheck: 'npm run typecheck', cmdTest: 'npm test', cmdBuild: 'npm run build' },
-  python: { runtime: '3.12', cmdInstall: 'uv sync', cmdLint: 'uv run ruff check .', cmdTypecheck: '', cmdTest: 'uv run python -m unittest', cmdBuild: '' },
+  python: { runtime: '3.12', cmdInstall: 'uv sync', cmdLint: 'uv run ruff check .', cmdTypecheck: '', cmdTest: 'uv run python -m unittest discover -s tests', cmdBuild: '' },
   go: { runtime: '1.23', cmdInstall: 'go mod download', cmdLint: 'go vet ./...', cmdTypecheck: '', cmdTest: 'go test ./...', cmdBuild: 'go build ./...' },
   docker: { runtime: '', cmdInstall: '', cmdLint: '', cmdTypecheck: '', cmdTest: '', cmdBuild: '' },
   other: { runtime: '', cmdInstall: '', cmdLint: '', cmdTypecheck: '', cmdTest: '', cmdBuild: '' },
