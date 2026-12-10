@@ -323,3 +323,37 @@ Not checked: the release workflow (no tag was pushed), a local `docker build` (t
 Open, MEDIUM or lower:
 
 none
+
+## Re-run with the owner answering
+
+Date 2026-12-10, Windows 11, guidebook at `a140e1f`. Owner decision 10. The session ran in the project folder (added to the session) and followed `skills/setup/SKILL.md`; the owner answered every question through the question tool.
+
+| Step | Expected | Actual |
+|---|---|---|
+| Pre-flight | all pass, no stop | all pass; docker skipped, then with `--image`: warn, "docker is installed but the daemon is not running", stop false |
+| Detect | everything missing | as expected; mode new, confirmed by the owner |
+| Questions | at most four per call, one decision each, `when` rules followed | 6 calls, 22 questions; `ruleFiles` skipped (mode new), end-to-end-in-CI skipped (no end-to-end command); type check, end-to-end and build were asked as one question, which is a deviation from one decision per question |
+| Answers | owner's | service, access public, repository private, domain rule on personal data, local, windows, python 3.12, `uv sync`, ruff, unittest, base scans plus image scan and security milestone, image yes (`healthcheck-demo`, `python app.py`, 8080, `/health`), deployment not decided, squash, hook yes, autonomy `push`, HTTPS |
+| Preview | every row `create`, shown before any write | 17 rows, all create; config, CI summary, plan and `CLAUDE.md` block shown; approved: "Approve, write and push" |
+| Write | 17 files, nothing overwritten | as expected; `.gitignore` kept `.venv` out of the commit |
+| Config write | guard returns `ask` | written with the write tool; whether the app showed a prompt is not visible to the session |
+| Local check | passes | passed (ruff and one test) |
+| Repository | private, remote in the owner's protocol | `gh repo create --private`, then `git remote add origin` with HTTPS |
+| First push of `main` | guard asks or allows from inside the project | ran with no block |
+| Setup branch and pull request | pushed, ready pull request | pull request 1 |
+| CI | green on every target | green on the first run: check (windows), dependency audit, secret scan, image scan. https://github.com/GediminasNarbutas/guidebook-setup-check-rerun/actions/runs/48573425467 |
+| Second run | nothing new asked or proposed | failed at first, see findings; after the fix 15 rows, all `exists` |
+| Real session, plugin from this folder | full mode | 16 rules, full mode, milestone M0 Setup and its first open task shown |
+| Hook command | printed, run by the owner, confirmed | printed to the owner; not yet run or confirmed |
+
+Findings of the re-run:
+
+| Finding | Result |
+|---|---|
+| The stored answers kept `ciWorkflow: none`, so a second run treated setup's own `ci.yml` as a taken name and added "Add a CI workflow" tasks | fixed: `setup.json` stores the resulting state |
+| `README.md` and `CLAUDE.md` read `propose` on a second run with nothing to change | fixed: `exists` when the content is already there |
+| Plan wording "Write and test the deployment to not decided." | fixed: "Decide where the project is deployed." and the same for trigger and rollback |
+| The security milestone named CodeQL though it was not chosen | fixed: only the chosen scans are named |
+| The injected context of a session does not show the project's autonomy level | open, LOW: the guard reads it; the session answered with the default |
+
+Repository, private, left for the owner to delete: `guidebook-setup-check-rerun`.

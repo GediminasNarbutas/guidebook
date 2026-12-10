@@ -276,9 +276,9 @@ test('deployment milestone wording', () => {
   assert.doesNotMatch(empty, /not decided/);
   const some = text({ deployTarget: 'Unraid', deployTrigger: '', deployRollback: 'redeploy last tag' });
   assert.match(some, /deployment to Unraid/);
-  assert.match(some, /Decide the deployment trigger with the owner\./);
+  assert.match(some, /Decide what triggers a deployment\./);
   assert.match(some, /rollback: redeploy last tag/);
-  assert.match(text({ deployTarget: 'Unraid', deployTrigger: 'tag' }), /Decide the rollback with the owner\./);
+  assert.match(text({ deployTarget: 'Unraid', deployTrigger: 'tag' }), /Decide how a deployment is rolled back\./);
 });
 
 test('decisions are one dated numbered entry in question order, non-empty answers only', () => {
@@ -764,4 +764,64 @@ test('an oversized or non-regular .gitignore is not read: it adds the task and s
   const dirGi = makeProject('empty');
   fs.mkdirSync(path.join(dirGi, GI));
   assert.match(find(plan(answers('node'), dirGi, undefined, D), 'docs/PLAN.md').content, /Add `node_modules\/` to/);
+});
+
+// A re-run from the stored answers: setup's own ci.yml and release.yml must read as exists, not as taken names.
+const rerun = (dir, over = {}) => ({ ...JSON.parse(fs.readFileSync(path.join(dir, '.guidebook', 'setup.json'), 'utf8')), ...over });
+const firstRun = (over = {}) => {
+  const dir = makeProject('empty');
+  write(plan(answers('node', over), dir, undefined, D), dir);
+  return dir;
+};
+
+test('setup.json stores the resulting workflow state: ci.yml and release.yml when setup created them', () => {
+  const dir = firstRun();
+  const stored = JSON.parse(fs.readFileSync(path.join(dir, '.guidebook', 'setup.json'), 'utf8'));
+  assert.equal(stored.ciWorkflow, 'ci.yml');
+  assert.equal(stored.releaseWorkflow, 'release.yml');
+});
+
+test('a re-run from the stored answers: every row exists, no CI or release task, no error', () => {
+  const dir = firstRun();
+  const list = plan(rerun(dir), dir, undefined, D);
+  for (const e of list) assert.equal(e.action, 'exists', `${e.path} is ${e.action}`);
+  const m0 = find(list, 'docs/PLAN.md').content;
+  assert.doesNotMatch(m0, /Add a CI workflow/);
+  assert.doesNotMatch(m0, /Add a tag release workflow/);
+});
+
+test('a re-run with a changed answer makes CLAUDE.md propose again; README stays exists', () => {
+  const dir = firstRun();
+  const list = plan(rerun(dir, { cmdTest: 'npm run other' }), dir, undefined, D);
+  assert.equal(find(list, 'CLAUDE.md').action, 'propose');
+  assert.match(find(list, 'CLAUDE.md').content, /npm run other/);
+  assert.equal(find(list, 'README.md').action, 'exists');
+});
+
+test('deployment wording for an undecided target, trigger and rollback, any case, and a decided one', () => {
+  const dir = makeProject('empty');
+  const text = (over) => find(plan(answers('node', over), dir, undefined, D), 'docs/PLAN.md').content;
+  const undecided = text({ deployTarget: 'Not Decided', deployTrigger: 'NOT DECIDED', deployRollback: ' not decided ' });
+  assert.match(undecided, /- \[ \] Decide where the project is deployed\./);
+  assert.match(undecided, /- \[ \] Decide what triggers a deployment\./);
+  assert.match(undecided, /- \[ \] Decide how a deployment is rolled back\./);
+  assert.doesNotMatch(undecided.split('## Decisions')[0], /not decided/i);
+  const blank = text({ deployTarget: 'Unraid', deployTrigger: '', deployRollback: '' });
+  assert.match(blank, /- \[ \] Decide what triggers a deployment\./);
+  assert.match(blank, /- \[ \] Decide how a deployment is rolled back\./);
+  const decided = text({ deployTarget: 'Unraid', deployTrigger: 'tag', deployRollback: 'redeploy last tag' });
+  assert.match(decided, /Write and test the deployment to Unraid\./);
+  assert.match(decided, /Set up the deployment trigger: tag\./);
+  assert.match(decided, /Test the rollback: redeploy last tag\./);
+});
+
+test('the M2 Security task names only the scans chosen', () => {
+  const dir = makeProject('empty');
+  const text = (scans) => find(plan(answers('node', { scans }), dir, undefined, D), 'docs/PLAN.md').content;
+  const without = text(['securityMilestone', 'audit', 'secrets']);
+  assert.match(without, /- \[ \] Read the dependency audit and secret scan results and fix what they report\./);
+  assert.doesNotMatch(without, /CodeQL/);
+  assert.match(text(['securityMilestone', 'codeql', 'audit', 'imageScan', 'secrets']), /Read the CodeQL, dependency audit, image scan and secret scan results and fix what they report\./);
+  assert.match(text(['securityMilestone', 'codeql']), /Read the CodeQL results and fix what they report\./);
+  assert.doesNotMatch(text(['securityMilestone', 'dependabot']), /results and fix/);
 });

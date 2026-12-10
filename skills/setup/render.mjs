@@ -261,21 +261,28 @@ function workflowValues(a, d) {
 
 function deployment(a) {
   const say = (v) => oneLine(v);
+  // An empty answer or "not decided" (any case) is no decision yet.
+  const decided = (v) => say(v) !== '' && say(v).toLowerCase() !== 'not decided';
   if (!say(a.deployTarget)) return tick(['Decide the deployment target, trigger and rollback with the owner.']);
   const tasks = [
-    `Write and test the deployment to ${say(a.deployTarget)}.`,
-    say(a.deployTrigger) ? `Set up the deployment trigger: ${say(a.deployTrigger)}.` : 'Decide the deployment trigger with the owner.',
-    say(a.deployRollback) ? `Test the rollback: ${say(a.deployRollback)}.` : 'Decide the rollback with the owner.',
+    decided(a.deployTarget) ? `Write and test the deployment to ${say(a.deployTarget)}.` : 'Decide where the project is deployed.',
+    decided(a.deployTrigger) ? `Set up the deployment trigger: ${say(a.deployTrigger)}.` : 'Decide what triggers a deployment.',
+    decided(a.deployRollback) ? `Test the rollback: ${say(a.deployRollback)}.` : 'Decide how a deployment is rolled back.',
   ];
   if (say(a.healthEndpoint)) tasks.push(`Check the health endpoint ${say(a.healthEndpoint)} after each deployment.`);
   return tick(tasks);
 }
 
+const SCAN_NAMES = [['codeql', 'CodeQL'], ['audit', 'dependency audit'], ['imageScan', 'image scan'], ['secrets', 'secret scan']];
+// "A", "A and B", "A, B and C".
+const listOf = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs.join(''));
 function securityMilestone(a) {
-  if (!scansOf(a).includes('securityMilestone')) return '';
+  const scans = scansOf(a);
+  if (!scans.includes('securityMilestone')) return '';
+  const named = SCAN_NAMES.filter(([id]) => scans.includes(id)).map(([, n]) => n);
   return `### M2 Security\n\n${tick([
     'Turn on GitHub private vulnerability reporting.',
-    'Read the CodeQL and dependency audit results and fix what they report.',
+    ...(named.length ? [`Read the ${listOf(named)} results and fix what they report.`] : []),
   ])}\n\n`;
 }
 
@@ -308,7 +315,8 @@ function values(a, d, date) {
   };
 }
 
-const SETUP_JSON = (a) => `${JSON.stringify(Object.fromEntries(Object.entries(a).filter(([k]) => KNOWN_IDS.has(k))), null, 2)}\n`;
+// The answers as stored: the resulting workflow state, so a re-run names setup's own files instead of `none`.
+const SETUP_JSON = (a, state = {}) => `${JSON.stringify(Object.fromEntries(Object.entries({ ...a, ...state }).filter(([k]) => KNOWN_IDS.has(k))), null, 2)}\n`;
 
 // A name for package.json and pyproject.toml: the repository name when it is a plain package name.
 const pkgName = (a) => (/^[a-z0-9][a-z0-9._-]*$/.test(str(a.repoName).trim()) ? str(a.repoName).trim() : 'app');
@@ -416,6 +424,16 @@ function check(a) {
   }
 }
 
+const MARKERS = /<!-- guidebook:start -->[\s\S]*?<!-- guidebook:end -->/;
+// A proposed content that the file already holds (README: the Develop text; CLAUDE.md: the marker block) changes nothing.
+function alreadyThere(rel, content, projectDir) {
+  let text;
+  try { text = fs.readFileSync(safePath(rel, projectDir), 'utf8').replace(/\r\n/g, '\n'); } catch { return false; }
+  const want = content.replace(/\r\n/g, '\n').trim();
+  if (!want) return false;
+  return MARKERS.test(want) ? MARKERS.exec(text)?.[0] === want.match(MARKERS)[0] : text.includes(want);
+}
+
 // The invariant, held here for every row: a kind the project already has is never created again (the row
 // shows its path), a row whose own path is on disk is never create, and no path is listed twice.
 export function plan(answers, projectDir, scanned = scan(projectDir), opts = {}) {
@@ -445,8 +463,16 @@ export function plan(answers, projectDir, scanned = scan(projectDir), opts = {})
     const parts = typeof e.parts === 'function' ? e.parts(answers) : e.parts;
     const fillIt = e.lines ? fillLines : fill;
     const content = e.raw ? e.raw(answers) : (action === 'propose' && e.proposeParts ? e.proposeParts : parts).map((p) => fillIt(part(p), v)).join('');
-    out.push({ path: rowPath, content, action });
+    out.push({ path: rowPath, content, action: action === 'propose' && alreadyThere(rowPath, content, projectDir) ? 'exists' : action });
   }
+  // A workflow setup creates is what the project holds from now on: store its name, not the answer `none`.
+  const state = {};
+  for (const [kind, fact] of WORKFLOW_FACTS) {
+    const row = out.find((e) => e.action === 'create' && e.path === FIXED[kind]);
+    if (row && MANIFEST.some((m) => m.kind === kind && m.path === row.path)) state[fact] = row.path.split('/').pop();
+  }
+  const stored = out.find((e) => e.path === '.guidebook/setup.json' && e.action === 'create');
+  if (stored) stored.content = SETUP_JSON(answers, state);
   return out;
 }
 
