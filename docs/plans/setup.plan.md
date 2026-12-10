@@ -124,11 +124,11 @@ Roles: Opus (main session, `guidebook:gate-reviewer`, `ecc:security-reviewer`); 
 ### M6 Release and install (each outward step asks first)
 
 - [x] Version `0.3.0` in `.claude-plugin/plugin.json` and `package.json`; set the release date on the `## 0.3.0` heading in `CHANGELOG.md`. Done: `claude plugin validate .` and `npm test` pass.
-- [ ] Push `feat/project-setup` and open a ready pull request to `main`; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.
-- [ ] Merge the pull request after the owner approves; watch CI on `main` to green.
-- [ ] Tag `guidebook--v0.3.0` on `main` and push the tag, only after CI is green on `main`.
-- [ ] Update `guidebook@guidebook` on this PC; `claude plugin list` shows 0.3.0; a new session in a folder with no plan shows the light-mode line naming `guidebook:setup`.
-- [ ] Update `guidebook@guidebook` on the dev VM (`ssh user@devbox`); the same two checks; `node` is reachable by hooks there.
+- [x] Push `feat/project-setup` and open a ready pull request to `main`; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.
+- [x] Merge the pull request after the owner approves; watch CI on `main` to green.
+- [x] Tag `guidebook--v0.3.0` on `main` and push the tag, only after CI is green on `main`.
+- [x] Update `guidebook@guidebook` on this PC; `claude plugin list` shows 0.3.0; a new session in a folder with no plan shows the light-mode line naming `guidebook:setup`.
+- [x] Update `guidebook@guidebook` on the dev VM (`ssh user@devbox`); the same two checks; `node` is reachable by hooks there. Only in sessions started from an interactive shell: `fnm` is set up in `~/.bashrc`, so a session started by a one-off SSH command gets no rules.
 
 Acceptance: CI green on the pull request and on `main`, both OS; tag `guidebook--v0.3.0` exists on the green commit; both machines report 0.3.0.
 Roles: Haiku (`guidebook:chore-runner`) for the version task; Opus main session for the rest; the owner approves push, pull request, merge and tag.
@@ -181,8 +181,8 @@ Approved proposals, from the design:
 
 ## Acceptance
 
-- [ ] All tasks ticked
-- [ ] `npm test` and `claude plugin validate .` pass on Windows and Linux
+- [x] All tasks ticked
+- [x] `npm test` and `claude plugin validate .` pass on Windows and Linux
 - [ ] Runtime check and dry runs recorded with no mismatch
-- [ ] No HIGH or CRITICAL finding open
-- [ ] CI green on `main`; tag `guidebook--v0.3.0` on that commit; both machines on 0.3.0
+- [x] No HIGH or CRITICAL finding open
+- [x] CI green on `main`; tag `guidebook--v0.3.0` on that commit; both machines on 0.3.0
