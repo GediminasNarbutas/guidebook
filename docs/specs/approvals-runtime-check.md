@@ -1,6 +1,6 @@
 # Approvals runtime check
 
-Branch `feat/approval-suggestions`, plugin 0.3.1. The live run (plan M3, runtime check) is not done yet; this file holds the gate findings first and takes the expected-against-actual table when the run is made.
+Branch `feat/approval-suggestions`, plugin 0.3.1. Gate findings first, then the live run.
 
 ## Gate findings
 
