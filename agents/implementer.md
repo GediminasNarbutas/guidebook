@@ -24,7 +24,7 @@ Never:
 - Guess when the task is unclear or a secret is missing. Stop and report.
 - Verify your own work as final. The main session sends it to review.
 - Spawn another agent.
-- Keep trying the same fix after the third failure. Stop and report the blocker.
+- Keep trying the same fix after the third failure. Report what failed and what you tried; the main session sends it to bug analysis.
 
 A hook that asks for facts about a write gets the quoted task as its answer; then retry.
 

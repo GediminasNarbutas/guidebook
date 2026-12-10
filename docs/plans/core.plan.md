@@ -99,7 +99,15 @@ Roles: Opus.
 - [x] Create private GitHub repo `guidebook`; push `main` and the tag.
 - [x] Install `guidebook@guidebook` at user level on this PC; repeat the runtime check once.
 - [x] Install on the dev VM; confirm `node` is reachable by hooks there.
-- [ ] Owner switches superpowers off.
+- [x] Owner switches superpowers off.
+
+### M6 Finish the goal
+
+- [x] Rule 15 and the failure loop in `guidebook:workflow`: no stop on a failing check, red CI or review finding.
+
+## Decisions
+
+- 2026-12-10, owner: "update agentic ruleset so it would not stop implementation task until goal is achieved, if needed pass to bug analysis, fix, review, monitor tests and CI/CD for failures/passes - only stop when user input is required, no alternative solution can be found, foundational changes needed, etc." Recorded as rule 15.
 
 ## Risks
 

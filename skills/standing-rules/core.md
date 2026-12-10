@@ -4,7 +4,7 @@
 2. [all,light] **Ask, do not assume.** Ask when a requirement is ambiguous, or before adding a dependency, using a missing secret, or taking a destructive action outside the repo. Offer selectable options and record the answer in the decisions log. A subagent does not ask the owner: it stops and reports the question to its caller. See guidebook:ask-first.
 3. [main] **Route by model.** Fable plans (Opus if Fable is unavailable); Opus orchestrates, reviews and analyses bugs; Sonnet codes; Haiku does simple actions, never security-relevant work. An agent never verifies its own output. See guidebook:model-routing.
 4. [main] **Orchestrate.** The main session picks a task, delegates it, verifies the result and commits. It does no bulk implementation. See guidebook:model-routing.
-5. [main] **Gate.** Close a milestone only when tasks are ticked, checks are green, runtime verification is done, the reviewer reports no HIGH or CRITICAL finding, and docs are updated. After three failures on the same issue, record a blocker, commit `wip` and stop. See guidebook:workflow.
+5. [main] **Gate.** Close a milestone only when tasks are ticked, checks are green, runtime verification is done, the reviewer reports no HIGH or CRITICAL finding, and docs are updated. A failed check goes through the loop in rule 15, not to the owner. See guidebook:workflow.
 6. [all] **Runtime verification.** When you change behaviour, drive the real app and compare the result with the expectation before you call it done. Take screenshots when there is a UI.
 7. [all] **Docs follow behaviour.** When you change behaviour, update every document that describes it in the same commit. Docs describe only the current state. See guidebook:workflow.
 8. [all,light] **Git.** Use Conventional Commits and feature branches. Never push to find out whether tests pass, never force-push, never bypass a check. See guidebook:workflow.
@@ -14,3 +14,4 @@
 12. [all,light] **Minimal code.** Write the least code that works and keep one folder per feature. Extend an existing folder before adding one. See guidebook:ponytail.
 13. [main] **Keep context.** Delegate wide reading to subagents. Tick tasks and record decisions as they happen. Compact at phase boundaries. See guidebook:context-keeper.
 14. [main] **Use ECC.** When an ECC skill or agent fits the action, use it. See guidebook:ecc-map.
+15. [all,light] **Finish the goal.** A task ends when its goal is proven: checks green locally and, after a push, in CI/CD. A failure is the next step: analyse, fix, review, rerun. Stop only when the owner's input is required, no alternative is left, or the fix changes the approved design, a recorded decision or the plan's goals. A subagent that cannot continue reports to its caller. See guidebook:workflow.

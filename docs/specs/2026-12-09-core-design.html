@@ -213,7 +213,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     <div><b>4</b>Reviewer: no HIGH or CRITICAL</div>
     <div><b>5</b>Docs match the new behaviour</div>
   </div>
-  <div class="strike"><strong>Three failures on the same issue:</strong> the agent records a blocker, commits the work in progress, and stops for you.</div>
+  <div class="strike"><strong>A failure is not a stop:</strong> it goes to bug analysis, a fix and review until checks are green locally and in CI. The agent stops only for your input, when no alternative is left, or for a change to the design.</div>
 </section>
 
 <section>
@@ -235,13 +235,13 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
 
 <section>
   <h2>Standing rules in every session</h2>
-  <p class="muted">Fourteen short rules, under 10,000 characters in total. Each comes from at least one of your three projects. Helper agents receive the seven that apply to them.</p>
+  <p class="muted">Fifteen short rules, under 10,000 characters in total. Helper agents receive the eight that apply to them. The full current list is in the markdown design.</p>
   <div class="rules">
     <div class="rule"><span class="n">01</span><h3>The plan is the record</h3><p>Milestone checkboxes show progress. Each session resumes from the first unticked task.</p></div>
     <div class="rule"><span class="n">02</span><h3>Ask, never assume</h3><p>Questions come with options to pick. Answers go in the decisions log.</p></div>
     <div class="rule"><span class="n">03</span><h3>Route by model</h3><p>The diagram above, plus no agent verifying its own output.</p></div>
     <div class="rule"><span class="n">04</span><h3>Main session delegates</h3><p>It picks, hands off, verifies and commits. No bulk coding.</p></div>
-    <div class="rule"><span class="n">05</span><h3>Gate, then close</h3><p>The five conditions above, and the three-failure stop.</p></div>
+    <div class="rule"><span class="n">05</span><h3>Gate, then close</h3><p>The five conditions above. A failed check loops back, not to you.</p></div>
     <div class="rule"><span class="n">06</span><h3>Prove it in the real app</h3><p>Drive it, take screenshots, compare with what was expected.</p></div>
     <div class="rule"><span class="n">07</span><h3>Docs follow behaviour</h3><p>Changed in the same commit. They describe only the current state.</p></div>
     <div class="rule"><span class="n">08</span><h3>Clean git</h3><p>Feature branches, no force-push, no pushing to see if tests pass.</p></div>
@@ -331,7 +331,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     <ol>
       <li>The scope of piece 1 as shown in the table.</li>
       <li>The five agents and their models.</li>
-      <li>The fourteen standing rules and the five-point gate.</li>
+      <li>The fifteen standing rules and the five-point gate.</li>
       <li>The autonomy table.</li>
       <li>The calls listed above.</li>
     </ol>

@@ -111,7 +111,7 @@ One file, one source. Each rule is one or two lines, points to the skill holding
 
 - SessionStart (startup, resume, clear, compact): `inject.mjs` injects the rules plus the position block from `position.mjs`. Rules target 7,000 characters; a test fails if rules plus the largest position block exceed 9,500.
 - SubagentStart: `inject.mjs` injects only the `all` rules (target 2,000 characters). If SubagentStart cannot add context, the fallback is the briefing template in `guidebook:workflow`.
-- Two modes. Full: the project has a plan file or `.guidebook/`. Light: anything else; only rules 2, 8, 9, 10, 11, 12 are injected, plus one line saying no plan was found.
+- Two modes. Full: the project has a plan file or `.guidebook/`. Light: anything else; only rules 2, 8, 9, 10, 11, 12, 15 are injected, plus one line saying no plan was found.
 - Process precedence: in full mode guidebook's plan, agents and gate are the process. Other process plugins are used for technique inside it, not to replace it.
 
 Rules:
@@ -120,7 +120,7 @@ Rules:
 2. `all` Ask, do not assume: ambiguous requirement, new dependency, missing secret, destructive action outside the repo. Ask with selectable options; record the answer in the decisions log.
 3. `main` Model routing table and "an agent never verifies its own output".
 4. `main` The main session orchestrates: picks a task, delegates, verifies, commits. It does no bulk implementation.
-5. `main` Gate before a milestone is closed: tasks ticked, checks green, runtime verification done, reviewer reports no HIGH or CRITICAL, docs updated. Three failures on the same issue: record a blocker, commit `wip`, stop.
+5. `main` Gate before a milestone is closed: tasks ticked, checks green, runtime verification done, reviewer reports no HIGH or CRITICAL, docs updated. A failed check goes through the loop in rule 15.
 6. `all` Runtime verification: a feature is done only after the real app was driven and results compared with expectations, with screenshots where there is a UI.
 7. `all` Instructions follow behaviour: when behaviour changes, every document describing it changes in the same commit. Docs describe only the current state.
 8. `all` Git: Conventional Commits, feature branches, never push to find out whether tests pass, never force-push, never bypass a check.
@@ -130,6 +130,7 @@ Rules:
 12. `all` Minimal code (ponytail) and one folder per feature.
 13. `main` Context: delegate wide reading to subagents; tick tasks and record decisions as they happen; compact at phase boundaries.
 14. `main` Use the ECC skill or agent that fits the action (see `guidebook:ecc-map`).
+15. `all` Finish the goal: a task is not stopped until its goal is met and proven, locally and in CI/CD. A failure goes to analysis, fix, review and another run. Stop only for the owner's input, no alternative left, or a change to the approved design, a recorded decision or the plan's goals.
 
 ### Agents
 
