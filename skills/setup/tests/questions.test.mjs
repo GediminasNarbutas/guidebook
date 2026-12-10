@@ -133,8 +133,10 @@ test('no prompt asks for a token, password or api key', () => {
   for (const x of load().questions) assert.ok(!/token|password|api key/i.test(x.prompt), x.id);
 });
 
-test('ciWorkflow is a fact without a default', () => {
-  const f = load().facts.find((x) => x.id === 'ciWorkflow');
-  assert.ok(f, 'ciWorkflow fact missing');
-  assert.ok(!('default' in f));
+test('ciWorkflow and releaseWorkflow are facts without a default', () => {
+  for (const id of ['ciWorkflow', 'releaseWorkflow']) {
+    const f = load().facts.find((x) => x.id === id);
+    assert.ok(f, `${id} fact missing`);
+    assert.ok(!('default' in f), id);
+  }
 });

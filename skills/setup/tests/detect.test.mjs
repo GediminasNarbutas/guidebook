@@ -174,13 +174,57 @@ test('workflows: triggers per file in the three forms of on, push means pushes t
       '.github/workflows/g.yml': ['push'],
     },
   });
-  // c runs on branch pushes and on tags: it is CI and release. e is release only. g's `tags:` is a step input, not a trigger.
-  assert.deepEqual(ci.value, ['a.yml', 'b.yml', 'c.yml', 'd.yaml', 'f.yml', 'g.yml'].map((f) => `.github/workflows/${f}`));
+  // Suggestions, best first: push and pull_request before one of them. d (schedule only) and e (tags only) are no CI.
+  // c runs on branch pushes and on tags: it is in both lists. g's `tags:` is a step input, not a trigger.
+  assert.deepEqual(ci.value, ['b.yml', 'c.yml', 'a.yml', 'f.yml', 'g.yml'].map((f) => `.github/workflows/${f}`));
   assert.deepEqual(release.value, ['.github/workflows/c.yml', '.github/workflows/e.yml']);
   assert.equal(detect(makeProject('empty'), noGit).items.workflows.status, 'missing');
   const both = detect(makeProject('adopt-ci-tags'), noGit).items;
   assert.deepEqual(both.ci.value, ['.github/workflows/ci.yml']);
   assert.deepEqual(both.release.value, ['.github/workflows/ci.yml']);
+});
+
+test('ci and release are suggestions: any name, ordered best first, a file may be in both', () => {
+  const root = makeProject('empty');
+  const w = (f, text) => write(root, `.github/workflows/${f}`, text);
+  w('test-and-publish.yml', 'on:\n  push:\n    branches: [main]\n    tags: ["v*"]\n  pull_request:\n');
+  w('stale.yml', 'on:\n  schedule:\n    - cron: "0 0 * * *"\n');
+  w('codeql.yml', 'on: push\n');
+  w('deploy.yml', 'on: workflow_dispatch\n');
+  w('gh-release.yml', 'on:\n  release:\n    types: [published]\n');
+  const { ci, release, workflows } = detect(root, noGit).items;
+  const wf = (...f) => f.map((x) => `.github/workflows/${x}`);
+  assert.deepEqual(ci.value, wf('test-and-publish.yml', 'codeql.yml'));
+  // Tags or the release event, and a release name, before a release name alone.
+  assert.deepEqual(release.value, wf('gh-release.yml', 'test-and-publish.yml', 'deploy.yml'));
+  assert.deepEqual(workflows.value['.github/workflows/gh-release.yml'], ['release']);
+  assert.equal(workflows.problems, undefined);
+});
+
+test('at most 50 workflow files are read; the rest is a problem on workflows', () => {
+  const root = makeProject('empty');
+  for (let i = 0; i < 53; i++) write(root, `.github/workflows/w${String(i).padStart(2, '0')}.yml`, 'on: push\n');
+  const { workflows, ci } = detect(root, noGit).items;
+  assert.equal(Object.keys(workflows.value).length, 50);
+  assert.equal(ci.value.length, 50);
+  assert.equal(workflows.problems.length, 1);
+  assert.match(workflows.problems[0], /3 more workflow files/);
+});
+
+test('trigger parser: column-0 comments, the flow mapping form, and a 250 KB line', () => {
+  const root = makeProject('empty');
+  const w = (f, text) => write(root, `.github/workflows/${f}`, text);
+  w('a.yml', 'on:\n  push:\n    branches: [main]\n# a comment at column 0\n  pull_request:\njobs: {}\n');
+  w('b.yml', "on: {push: {branches: [main], tags: ['v*']}}\njobs: {}\n");
+  w('c.yml', 'on: {pull_request: null, workflow_dispatch: {}}\n');
+  w('big.yml', `on: [${' '.repeat(250 * 1024)}push]\n`);
+  w('big2.yml', `on:\n  push:${' a:'.repeat(80 * 1024)}\n${'#'.repeat(250 * 1024)}\n  ${'a'.repeat(250 * 1024)}\n`);
+  const start = Date.now();
+  const { workflows } = detect(root, noGit).items;
+  assert.ok(Date.now() - start < 2000, `took ${Date.now() - start} ms`);
+  assert.deepEqual(workflows.value['.github/workflows/a.yml'], ['push', 'pull_request']);
+  assert.deepEqual(workflows.value['.github/workflows/b.yml'], ['push', 'tags']);
+  assert.deepEqual(workflows.value['.github/workflows/c.yml'], ['pull_request', 'workflow_dispatch']);
 });
 
 test('a configured planPath whose file is missing: plan is missing and its value is the planPath', () => {

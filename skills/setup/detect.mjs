@@ -15,6 +15,8 @@ const LOCKFILES = [
 ];
 
 const MAX_READ = 256 * 1024;
+const MAX_WORKFLOWS = 50;
+const MAX_LINE = 2000;
 
 // Placed before every git subcommand: the inspected repository's own config must not run anything.
 export const SAFE_GIT_ARGS = [
@@ -131,15 +133,19 @@ function detect(projectDir, git = defaultGit) {
     else items.check = missing();
   }
 
-  // ci, release, workflows: one file can be CI, release, or both (it runs on branch pushes and on tags).
+  // workflows: file to triggers. ci and release are suggestions only, best first; the owner decides (ciWorkflow,
+  // releaseWorkflow). A file may be in both lists.
   const rel = (f) => `.github/workflows/${f}`;
-  const wf = files('.github/workflows').filter((f) => /\.ya?ml$/i.test(f)).map((f) => [f, triggers(read(rel(f)) ?? '')]);
-  const releaseName = (f) => /release|publish/i.test(f);
-  const release = wf.filter(([f, t]) => releaseName(f) || t.includes('tags')).map(([f]) => rel(f));
-  const ci = wf.filter(([f, t]) => !releaseName(f) && (!t.includes('tags') || t.includes('push') || t.includes('pull_request'))).map(([f]) => rel(f));
+  const allWf = files('.github/workflows').filter((f) => /\.ya?ml$/i.test(f));
+  const wf = allWf.slice(0, MAX_WORKFLOWS).map((f) => [f, triggers(read(rel(f)) ?? '')]);
+  const rank = (score) => wf.map(([f, t]) => [f, score(f, t)]).filter(([, s]) => s > 0).sort((x, y) => y[1] - x[1]).map(([f]) => rel(f));
+  const has = (t, ...e) => e.filter((x) => t.includes(x)).length;
+  const ci = rank((f, t) => has(t, 'push', 'pull_request'));
+  const release = rank((f, t) => 2 * Math.min(1, has(t, 'tags', 'release')) + (/release|publish|deploy/i.test(f) ? 1 : 0));
   items.ci = ci.length ? found(ci, '.github/workflows') : missing();
   items.release = release.length ? found(release, '.github/workflows') : missing();
   items.workflows = wf.length ? found(Object.fromEntries(wf.map(([f, t]) => [rel(f), t])), '.github/workflows') : missing();
+  if (allWf.length > MAX_WORKFLOWS) items.workflows.problems = [`${allWf.length - MAX_WORKFLOWS} more workflow files were not read: only the first ${MAX_WORKFLOWS} are`];
 
   // dependabot, dockerfile
   const dep = ['.github/dependabot.yml', '.github/dependabot.yaml'].find(exists);
@@ -240,11 +246,26 @@ function detect(projectDir, git = defaultGit) {
 
 // The triggers of one workflow, read line by line from its `on:` key (no YAML parser), in EVENTS order.
 // `push` means pushes to branches; a push block whose only filters are tag filters gives `tags` alone.
-const EVENTS = ['push', 'pull_request', 'tags', 'schedule', 'workflow_dispatch'];
+// Each line is cut to MAX_LINE characters before any regex runs.
+const EVENTS = ['push', 'pull_request', 'tags', 'release', 'schedule', 'workflow_dispatch'];
 const indent = (l) => /^ */.exec(l)[0].length;
 const keysOf = (s) => [...s.matchAll(/([\w-]+)\s*:/g)].map((m) => m[1]);
+// Splits a flow collection's inside at the commas of its top level: `a: {b, c}, d` gives `a: {b, c}` and `d`.
+function splitTop(s) {
+  const parts = [''];
+  let depth = 0;
+  for (const ch of s) {
+    if (ch === '[' || ch === '{') depth++;
+    else if (ch === ']' || ch === '}') depth--;
+    if (ch === ',' && depth === 0) parts.push('');
+    else parts[parts.length - 1] += ch;
+  }
+  return parts;
+}
+const unwrap = (s) => s.trim().replace(/^[[{]/, '').replace(/[\]}]$/, '');
+const flowKey = (s) => /^\s*["']?([\w-]+)["']?\s*(?::(.*))?$/s.exec(s);
 function triggers(text) {
-  const lines = text.replace(/\r\n/g, '\n').split('\n').map((l) => l.replace(/\s+#.*$/, '').replace(/\s+$/, ''));
+  const lines = text.split('\n').map((l) => l.slice(0, MAX_LINE).replace(/\r$/, '').replace(/(^|\s)#.*$/, '').trimEnd());
   const i = lines.findIndex((l) => /^(on|"on"|'on')\s*:/.test(l));
   if (i < 0) return [];
   const got = new Set();
@@ -256,7 +277,13 @@ function triggers(text) {
   };
   const rest = lines[i].replace(/^[^:]*:/, '').trim();
   if (rest) {
-    for (const n of rest.replace(/[[\]{}]/g, '').split(',')) add(n.trim().split(/[\s:]/)[0], []);
+    // `push`, `[push, pull_request]` or `{push: {branches: [main], tags: [v*]}}`
+    for (const item of splitTop(unwrap(rest))) {
+      const m = flowKey(item);
+      if (!m) continue;
+      const value = (m[2] ?? '').trim();
+      add(m[1], value.startsWith('{') ? splitTop(unwrap(value)).map((x) => flowKey(x)?.[1]).filter(Boolean) : []);
+    }
     return EVENTS.filter((e) => got.has(e));
   }
   const block = [];

@@ -14,6 +14,12 @@ const D = { date: '2026-12-10' };
 const find = (list, p) => list.find((e) => e.path === p);
 const paths = (list) => list.map((e) => e.path);
 const created = (list) => list.filter((e) => e.action === 'create').map((e) => e.path);
+// The owner's answers to which workflow is CI and which releases, for the fixtures that have workflow files.
+const FACTS = {
+  'adopt-node': { ciWorkflow: 'ci.yml', releaseWorkflow: 'none' },
+  'adopt-custom': { ciWorkflow: 'test.yml', releaseWorkflow: 'publish.yml' },
+  'adopt-ci-tags': { ciWorkflow: 'ci.yml', releaseWorkflow: 'ci.yml' },
+};
 
 test('plan returns path, content and action; write creates only create entries', () => {
   const dir = makeProject('empty');
@@ -45,7 +51,8 @@ test('rendering over an existing file keeps its bytes and reports exists', () =>
   write(list, dir);
   assert.equal(fs.readFileSync(path.join(dir, 'docs/PLAN.md'), 'utf8'), 'old\n');
   assert.equal(fs.readFileSync(path.join(dir, 'SECURITY.md'), 'utf8'), 'old security\n');
-  const again = plan(answers('node'), dir, undefined, D);
+  // The rendered workflows are on disk now: the owner names them.
+  const again = plan(answers('node', { ciWorkflow: 'ci.yml', releaseWorkflow: 'release.yml' }), dir, undefined, D);
   assert.ok(again.every((e) => e.action !== 'create'));
 });
 
@@ -106,7 +113,7 @@ test('empty project plan is read as milestone M0 Setup', () => {
 
 test('adopt lists every missing file as create and keeps what exists', () => {
   const dir = makeProject('adopt-node');
-  const list = plan(answers('node', { mode: 'adopt', check: 'npm run verify' }), dir, undefined, D);
+  const list = plan(answers('node', { mode: 'adopt', check: 'npm run verify', ...FACTS['adopt-node'] }), dir, undefined, D);
   const made = created(list);
   for (const p of ['docs/PLAN.md', 'CHANGELOG.md', '.github/workflows/release.yml', '.github/dependabot.yml', 'SECURITY.md', 'tests/smoke.test.mjs']) assert.ok(made.includes(p), p);
   assert.equal(find(list, '.github/workflows/ci.yml').action, 'exists');
@@ -115,10 +122,10 @@ test('adopt lists every missing file as create and keeps what exists', () => {
   assert.ok(!find(list, 'package.json'), 'package.json exists, so it is not listed');
   assert.ok(!paths(list).includes('scripts/check.mjs'), 'an existing check command means no scripts/check.mjs');
   assert.match(find(list, 'CLAUDE.md').content, /Check: `npm run verify`/);
-  const without = plan(answers('node', { mode: 'adopt' }), dir, undefined, D);
+  const without = plan(answers('node', { mode: 'adopt', ...FACTS['adopt-node'] }), dir, undefined, D);
   assert.equal(find(without, 'scripts/check.mjs').action, 'create');
   put(dir, 'src/a.test.js', 'x');
-  assert.ok(!paths(plan(answers('node', { mode: 'adopt' }), dir, undefined, D)).includes('tests/smoke.test.mjs'));
+  assert.ok(!paths(plan(answers('node', { mode: 'adopt', ...FACTS['adopt-node'] }), dir, undefined, D)).includes('tests/smoke.test.mjs'));
 });
 
 test('README and CLAUDE.md are create when missing and propose when present', () => {
@@ -433,7 +440,7 @@ const NOT_CREATED = ['docs/PLAN.md', '.github/workflows/ci.yml', '.github/workfl
 
 test('adopt-custom: plan, CI, release, dependabot, changelog and security are exists at their detected paths, never create', () => {
   const dir = makeProject('adopt-custom');
-  const list = plan(answers('node', { mode: 'adopt', image: 'yes', imageName: 'demo', port: '3000', startCommand: 'node s.js', healthEndpoint: '/health', runtime: '26' }), dir, undefined, D);
+  const list = plan(answers('node', { mode: 'adopt', image: 'yes', imageName: 'demo', port: '3000', startCommand: 'node s.js', healthEndpoint: '/health', runtime: '26', ...FACTS['adopt-custom'] }), dir, undefined, D);
   for (const p of ['docs/plans/app.plan.md', '.github/workflows/test.yml', '.github/workflows/publish.yml', '.github/dependabot.yaml', '.github/SECURITY.md', 'changelog.md']) {
     assert.equal(find(list, p)?.action, 'exists', p);
   }
@@ -445,7 +452,7 @@ test('adopt-custom: plan, CI, release, dependabot, changelog and security are ex
 test('adopt-custom through the CLI: valid JSON, nothing in the kinds is create', () => {
   const dir = makeProject('adopt-custom');
   const answersFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gb-setup-answers-')), 'a.json');
-  fs.writeFileSync(answersFile, JSON.stringify(answers('node', { mode: 'adopt' })));
+  fs.writeFileSync(answersFile, JSON.stringify(answers('node', { mode: 'adopt', ...FACTS['adopt-custom'] })));
   const r = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'render.mjs'), dir, answersFile], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const list = JSON.parse(r.stdout);
@@ -474,7 +481,7 @@ test('case and place of CHANGELOG, README and SECURITY.md do not matter', () => 
 test('release is rendered against the detected CI file, and the plan asks to confirm it', () => {
   const dir = makeProject('empty');
   put(dir, '.github/workflows/test.yml', 'name: test\non: push\n');
-  const list = plan(answers('node'), dir, undefined, D);
+  const list = plan(answers('node', { ciWorkflow: 'test.yml', releaseWorkflow: 'none' }), dir, undefined, D);
   assert.equal(find(list, '.github/workflows/test.yml').action, 'exists');
   assert.ok(!find(list, '.github/workflows/ci.yml'));
   const release = find(list, '.github/workflows/release.yml');
@@ -486,13 +493,13 @@ test('release is rendered against the detected CI file, and the plan asks to con
   assert.match(find(fresh, '.github/workflows/release.yml').content, /workflows\/ci\.yml\/runs/);
   assert.doesNotMatch(find(fresh, 'docs/PLAN.md').content, /Confirm `/);
   const own = makeProject('adopt-custom');
-  assert.doesNotMatch(find(plan(answers('node'), own, undefined, D), 'docs/plans/app.plan.md').content, /Confirm `/);
+  assert.doesNotMatch(find(plan(answers('node', FACTS['adopt-custom']), own, undefined, D), 'docs/plans/app.plan.md').content, /Confirm `/);
 });
 
 test('a CI file name outside [A-Za-z0-9._-]+.ya?ml is refused for the release query', () => {
   const dir = makeProject('empty');
   put(dir, '.github/workflows/my ci.yml', 'name: x\non: push\n');
-  assert.throws(() => plan(answers('node'), dir, undefined, D), /CI workflow file name/);
+  assert.throws(() => plan(answers('node', { ciWorkflow: 'my ci.yml', releaseWorkflow: 'none' }), dir, undefined, D), /CI workflow file name/);
 });
 
 test('go mod init names the module path: GitHub remote owner, else a placeholder', () => {
@@ -529,7 +536,7 @@ test('every fixture kind and every preset: no path twice and no create for a pat
   for (const kind of KIND_NAMES) {
     for (const preset of PRESET_NAMES) {
       const dir = makeProject(kind);
-      for (const mode of ['new', 'adopt']) assertInvariant(plan(answers(preset, { mode }), dir, undefined, D), dir, `${kind} ${preset} ${mode}`);
+      for (const mode of ['new', 'adopt']) assertInvariant(plan(answers(preset, { mode, ...FACTS[kind] }), dir, undefined, D), dir, `${kind} ${preset} ${mode}`);
     }
   }
 });
@@ -544,7 +551,7 @@ test('a row whose own path exists reads exists or propose, even when the kind lo
 
 test('adopt-ci-tags: one workflow is CI and release, one exists row, no release.yml', () => {
   const dir = makeProject('adopt-ci-tags');
-  const list = plan(answers('node', { mode: 'adopt' }), dir, undefined, D);
+  const list = plan(answers('node', { mode: 'adopt', ...FACTS['adopt-ci-tags'] }), dir, undefined, D);
   assert.deepEqual(list.filter((e) => e.path.startsWith('.github/workflows/')).map((e) => [e.path, e.action]), [['.github/workflows/ci.yml', 'exists']]);
   assert.doesNotMatch(find(list, 'docs/PLAN.md').content, /Confirm `/);
 });
@@ -567,31 +574,78 @@ test('planPath configured and missing: the plan is created at planPath, never at
   }
 });
 
-test('several CI workflows: the one that runs on push, else ciWorkflow, else an error listing the candidates', () => {
+// The owner decides which workflow is CI and which releases (ciWorkflow, releaseWorkflow); detect only suggests.
+const wfRows = (list) => list.filter((e) => e.path.startsWith('.github/workflows/')).map((e) => [e.path, e.action]);
+
+test('test-and-publish.yml on push, pull_request and tags named for both facts: one exists row, no ci.yml, no release.yml', () => {
   const dir = makeProject('empty');
-  put(dir, '.github/workflows/codeql.yml', 'name: codeql\non:\n  schedule:\n    - cron: "0 0 * * 1"\n');
-  put(dir, '.github/workflows/test.yml', 'name: test\non:\n  push:\n    branches: [main]\n');
-  const list = plan(answers('node'), dir, undefined, D);
-  assert.equal(find(list, '.github/workflows/test.yml')?.action, 'exists');
-  assert.ok(!find(list, '.github/workflows/codeql.yml'));
-  assert.match(find(list, '.github/workflows/release.yml').content, /actions\/workflows\/test\.yml\/runs/);
-  put(dir, '.github/workflows/lint.yml', 'name: lint\non: [push, pull_request]\n');
-  assert.throws(() => plan(answers('node'), dir, undefined, D), (err) => /ciWorkflow/.test(err.message) && /lint\.yml/.test(err.message) && /test\.yml/.test(err.message) && !/codeql/.test(err.message));
-  const picked = plan(answers('node', { ciWorkflow: 'lint.yml' }), dir, undefined, D);
-  assert.match(find(picked, '.github/workflows/release.yml').content, /actions\/workflows\/lint\.yml\/runs/);
-  assert.equal(find(picked, '.github/workflows/lint.yml')?.action, 'exists');
-  assert.ok(plan(answers('node', { ciWorkflow: '.github/workflows/test.yml' }), dir, undefined, D));
-  assert.throws(() => plan(answers('node', { ciWorkflow: 'nope.yml' }), dir, undefined, D), /ciWorkflow/);
-  const none = makeProject('empty');
-  put(none, '.github/workflows/codeql.yml', 'name: codeql\non:\n  schedule:\n    - cron: "0 0 * * 1"\n');
-  assert.throws(() => plan(answers('node'), none, undefined, D), /codeql\.yml/);
-  assert.match(find(plan(answers('node', { ciWorkflow: 'codeql.yml' }), none, undefined, D), '.github/workflows/release.yml').content, /workflows\/codeql\.yml\/runs/);
+  put(dir, '.github/workflows/test-and-publish.yml', 'on:\n  push:\n    branches: [main]\n    tags: ["v*"]\n  pull_request:\n');
+  const list = plan(answers('node', { ciWorkflow: 'test-and-publish.yml', releaseWorkflow: 'test-and-publish.yml' }), dir, undefined, D);
+  assert.deepEqual(wfRows(list), [['.github/workflows/test-and-publish.yml', 'exists']]);
+  assert.doesNotMatch(find(list, 'docs/PLAN.md').content, /Confirm `/);
+  assertInvariant(list, dir, 'test-and-publish');
+});
+
+test('only stale.yml and codeql.yml with both facts none: ci.yml and release.yml are created, release queries ci.yml', () => {
+  const dir = makeProject('empty');
+  put(dir, '.github/workflows/stale.yml', 'on:\n  schedule:\n    - cron: "0 0 * * *"\n');
+  put(dir, '.github/workflows/codeql.yml', 'on: push\n');
+  const list = plan(answers('node', { ciWorkflow: 'none', releaseWorkflow: 'none' }), dir, undefined, D);
+  assert.deepEqual(wfRows(list), [['.github/workflows/ci.yml', 'create'], ['.github/workflows/release.yml', 'create']]);
+  assert.match(find(list, '.github/workflows/release.yml').content, /actions\/workflows\/ci\.yml\/runs/);
+  assert.doesNotMatch(find(list, '.github/workflows/release.yml').content, /codeql\.yml/);
+  assert.doesNotMatch(find(list, 'docs/PLAN.md').content, /Confirm `/);
+});
+
+test('workflows present and a fact missing: the error names it and lists the files, suggestions first, then none', () => {
+  const dir = makeProject('empty');
+  put(dir, '.github/workflows/stale.yml', 'on:\n  schedule:\n    - cron: "0 0 * * *"\n');
+  put(dir, '.github/workflows/codeql.yml', 'on: push\n');
+  put(dir, '.github/workflows/test-and-publish.yml', 'on:\n  push:\n    tags: ["v*"]\n    branches: [main]\n  pull_request:\n');
+  const options = (msg, fact) => new RegExp(`${fact} is not set: answer with one of \\[([^\\]]*)\\]`).exec(msg)?.[1];
+  assert.throws(() => plan(answers('node'), dir, undefined, D), (err) => {
+    assert.equal(options(err.message, 'ciWorkflow'), 'test-and-publish.yml, codeql.yml, stale.yml, none');
+    assert.equal(options(err.message, 'releaseWorkflow'), 'test-and-publish.yml, codeql.yml, stale.yml, none');
+    return true;
+  });
+  assert.throws(() => plan(answers('node', { ciWorkflow: 'codeql.yml' }), dir, undefined, D), (err) => /releaseWorkflow/.test(err.message) && !/ciWorkflow/.test(err.message));
+  assert.throws(() => plan(answers('node', { releaseWorkflow: 'none' }), dir, undefined, D), (err) => /ciWorkflow/.test(err.message) && !/releaseWorkflow/.test(err.message));
+  for (const bad of ['nope.yml', 'ci.yml', '', 'None']) {
+    assert.throws(() => plan(answers('node', { ciWorkflow: bad, releaseWorkflow: 'none' }), dir, undefined, D), /ciWorkflow/, bad);
+    assert.throws(() => plan(answers('node', { ciWorkflow: 'none', releaseWorkflow: bad }), dir, undefined, D), /releaseWorkflow/, bad);
+  }
+  // A chosen file is exists; detect's heuristics never override the answer.
+  const picked = plan(answers('node', { ciWorkflow: 'stale.yml', releaseWorkflow: 'none' }), dir, undefined, D);
+  assert.deepEqual(wfRows(picked), [['.github/workflows/stale.yml', 'exists'], ['.github/workflows/release.yml', 'create']]);
+  assert.match(find(picked, '.github/workflows/release.yml').content, /actions\/workflows\/stale\.yml\/runs/);
+  assert.match(find(picked, 'docs/PLAN.md').content, /- \[ \] Confirm `stale\.yml` runs on pushes to the default branch;/);
+  assert.ok(plan(answers('node', { ciWorkflow: '.github/workflows/codeql.yml', releaseWorkflow: 'none' }), dir, undefined, D));
+});
+
+test('no workflow files: both facts default to none and nothing is asked', () => {
+  const list = plan(answers('node'), makeProject('empty'), undefined, D);
+  assert.deepEqual(wfRows(list), [['.github/workflows/ci.yml', 'create'], ['.github/workflows/release.yml', 'create']]);
+  const own = plan(answers('node'), makeProject('empty'), { exists: () => false, hasTests: true }, D);
+  assert.deepEqual(wfRows(own), [['.github/workflows/ci.yml', 'create'], ['.github/workflows/release.yml', 'create']]);
+});
+
+test('ciWorkflow or releaseWorkflow none while ci.yml or release.yml exists: a clear error', () => {
+  const dir = makeProject('empty');
+  put(dir, '.github/workflows/ci.yml', 'on: push\n');
+  assert.throws(() => plan(answers('node', { ciWorkflow: 'none', releaseWorkflow: 'none' }), dir, undefined, D), /ci\.yml exists: answer ciWorkflow with a file name/);
+  const rel = makeProject('empty');
+  put(rel, '.github/workflows/release.yml', 'on:\n  push:\n    tags: ["v*"]\n');
+  assert.throws(() => plan(answers('node', { ciWorkflow: 'none', releaseWorkflow: 'none' }), rel, undefined, D), /release\.yml exists: answer releaseWorkflow with a file name/);
+  const list = plan(answers('node', { ciWorkflow: 'none', releaseWorkflow: 'release.yml' }), rel, undefined, D);
+  assert.deepEqual(wfRows(list), [['.github/workflows/ci.yml', 'create'], ['.github/workflows/release.yml', 'exists']]);
+  assert.equal(find(list, '.github/workflows/release.yml').content, '');
+  assert.doesNotMatch(find(list, 'docs/PLAN.md').content, /Confirm `/);
 });
 
 test('the CI file name check accepts .yml and .yaml in any case', () => {
   const dir = makeProject('empty');
   put(dir, '.github/workflows/Test.YML', 'name: x\non: push\n');
-  assert.match(find(plan(answers('node'), dir, undefined, D), '.github/workflows/release.yml').content, /workflows\/Test\.YML\/runs/);
+  assert.match(find(plan(answers('node', { ciWorkflow: 'Test.YML', releaseWorkflow: 'none' }), dir, undefined, D), '.github/workflows/release.yml').content, /workflows\/Test\.YML\/runs/);
 });
 
 test('a check with zero steps: a plan task says so, the script says the same and still exits 0', () => {

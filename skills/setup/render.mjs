@@ -22,9 +22,10 @@ const TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?$|_test\.go$|(^|\/)test_[^/]*\.py
 
 // What exists in the project: the full detect() of detect.mjs, run here and never read from a file.
 // Only the remote needs git; every other git question is answered "unknown" so render stays fast.
-// A caller (a test) may pass its own object instead: { exists(rel), hasTests, found?: { kind: path }, owner?, planPath?, ciFiles? }.
-// planPath: the configured plan path when its file is missing. ciFiles: the detected CI workflows with their triggers.
-const FOUND_KEYS = ['plan', 'ci', 'release', 'dependabot', 'dockerfile', 'changelog', 'readme', 'security'];
+// A caller (a test) may pass its own object instead: { exists(rel), hasTests, found?: { kind: path }, owner?, planPath?, workflows?, suggest? }.
+// planPath: the configured plan path when its file is missing. workflows: every detected workflow path.
+// suggest: { ci, release }, detect's candidate paths best first; only the order of the options shown to the owner.
+const FOUND_KEYS = ['plan', 'dependabot', 'dockerfile', 'changelog', 'readme', 'security'];
 const GITHUB_REMOTE = /^(?:[a-z+]+:\/\/)?(?:git@)?github\.com[:/]([A-Za-z0-9._-]+)\//i;
 export function scan(projectDir) {
   const root = path.resolve(projectDir);
@@ -51,10 +52,10 @@ export function scan(projectDir) {
     }
     return false;
   };
-  const triggers = items.workflows.status === 'found' ? items.workflows.value : {};
-  const ciFiles = items.ci.status === 'found' ? items.ci.value.map((p) => ({ path: p.replace(/\\/g, '/'), triggers: triggers[p] ?? [] })) : [];
+  const workflows = items.workflows.status === 'found' ? Object.keys(items.workflows.value) : [];
+  const suggest = Object.fromEntries(['ci', 'release'].map((k) => [k, items[k].status === 'found' ? items[k].value : []]));
   const planPath = items.plan.status === 'missing' && typeof items.plan.value === 'string' ? items.plan.value : null;
-  return { exists, hasTests: walk(root, '', 0), found, owner, planPath, ciFiles };
+  return { exists, hasTests: walk(root, '', 0), found, owner, planPath, workflows, suggest };
 }
 
 // {{key}} substitution only, in one pass: values are never read as templates.
@@ -91,7 +92,9 @@ function tools(a) {
 
 // Where a file kind lives in the project, or null. Detect's path wins; a caller's own object falls back to the fixed path.
 const FIXED = { plan: 'docs/PLAN.md', ci: '.github/workflows/ci.yml', release: '.github/workflows/release.yml', dependabot: '.github/dependabot.yml', dockerfile: 'Dockerfile', changelog: 'CHANGELOG.md', readme: 'README.md', security: 'SECURITY.md' };
-const at = (d, kind) => d.found?.[kind] ?? (d.found ? null : d.exists(FIXED[kind]) ? FIXED[kind] : null);
+// The CI and release workflows are the owner's answers only (see resolveWorkflows): null means setup renders its own.
+const at = (d, kind) => (kind === 'ci' || kind === 'release' ? d.chosen?.[kind] ?? null
+  : d.found?.[kind] ?? (d.found ? null : d.exists(FIXED[kind]) ? FIXED[kind] : null));
 const CI_FILE = /^[A-Za-z0-9._-]+\.ya?ml$/i;
 // The file name of the CI workflow the release query asks about: the detected one, else the one setup renders.
 function ciFileOf(d) {
@@ -101,18 +104,31 @@ function ciFileOf(d) {
   if (!CI_FILE.test(name)) throw new Error('the CI workflow file name must match [A-Za-z0-9._-]+.yml or .yaml: rename it, then run setup again');
   return name;
 }
-// Picks the CI workflow among the detected ones: the only one that runs on push, else the one ciWorkflow names.
-// Otherwise throws with the candidates, so the skill can ask the owner and store the answer as ciWorkflow.
-function resolveCi(a, d) {
-  if (!Array.isArray(d.ciFiles) || !d.ciFiles.length) return d;
-  const onPush = d.ciFiles.filter((w) => w.triggers.includes('push'));
-  const want = str(a.ciWorkflow).trim().replace(/\\/g, '/');
-  const pick = onPush.length === 1 ? onPush[0].path : d.ciFiles.find((w) => want && (w.path === want || w.path.split('/').pop() === want))?.path;
-  if (!pick) {
-    const names = (onPush.length ? onPush : d.ciFiles).map((w) => w.path.split('/').pop()).join(', ');
-    throw new Error(`ciWorkflow: ${onPush.length ? 'several CI workflows run on push' : 'no CI workflow runs on push'}; set ciWorkflow to the CI workflow, one of: ${names}`);
+// The owner decides which workflow is CI and which releases: ciWorkflow and releaseWorkflow hold a detected
+// workflow file name (or path) or `none` (setup renders its own). Without workflow files both are `none`.
+// A missing answer throws with the options, detect's suggestions first, so the skill can ask.
+const WORKFLOW_FACTS = [['ci', 'ciWorkflow'], ['release', 'releaseWorkflow']];
+function resolveWorkflows(a, d) {
+  const all = (Array.isArray(d.workflows) ? d.workflows : []).map((p) => String(p).replace(/\\/g, '/'));
+  const name = (p) => p.split('/').pop();
+  const chosen = {};
+  const unset = [];
+  for (const [kind, fact] of WORKFLOW_FACTS) {
+    if (!Object.hasOwn(a, fact) || a[fact] === undefined || a[fact] === null) {
+      if (!all.length) { chosen[kind] = null; continue; }
+      const first = (d.suggest?.[kind] ?? []).map((p) => String(p).replace(/\\/g, '/')).filter((p) => all.includes(p));
+      const options = [...new Set([...first, ...all])].map(name);
+      unset.push(`${fact} is not set: answer with one of [${[...options, 'none'].join(', ')}]`);
+      continue;
+    }
+    const want = str(a[fact]);
+    const pick = all.find((p) => p === want || name(p) === want);
+    if (want !== 'none' && !pick) throw new Error(`${fact} must be a detected workflow file or none, one of: ${[...all.map(name), 'none'].join(', ')}`);
+    if (want === 'none' && d.exists(FIXED[kind])) throw new Error(`${name(FIXED[kind])} exists: answer ${fact} with a file name`);
+    chosen[kind] = pick ?? null;
   }
-  return { ...d, found: { ...d.found, ci: pick } };
+  if (unset.length) throw new Error(`${unset.join('; ')}`);
+  return { ...d, chosen };
 }
 // The plan row's path: the detected plan, else the configured planPath (relative and inside the project), else docs/PLAN.md.
 function planRow(d, projectDir) {
@@ -372,7 +388,7 @@ export function plan(answers, projectDir, scanned = scan(projectDir), opts = {})
   check(answers);
   const date = opts.date ?? today();
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) throw new Error(`invalid date, expected YYYY-MM-DD: ${date}`);
-  const detected = resolveCi(answers, scanned);
+  const detected = resolveWorkflows(answers, scanned);
   const v = values(answers, detected, date);
   const out = [];
   const listed = new Set();

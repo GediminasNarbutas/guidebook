@@ -243,7 +243,7 @@ test('dependabot: weekly, grouped, the stack ecosystem, docker only with a Docke
 });
 
 test('adopt projects get the missing workflow files, and an existing ci.yml is kept', () => {
-  const list = render('node', { mode: 'adopt', image: 'yes' }, 'adopt-node');
+  const list = render('node', { mode: 'adopt', image: 'yes', ciWorkflow: 'ci.yml', releaseWorkflow: 'none' }, 'adopt-node');
   const action = (p) => list.find((e) => e.path === p)?.action;
   assert.equal(action('.github/workflows/ci.yml'), 'exists');
   assert.equal(action('.github/workflows/release.yml'), 'create');

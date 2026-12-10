@@ -147,6 +147,7 @@ Roles: Haiku (`guidebook:chore-runner`) for the version task; Opus main session 
 
 Planner decisions (main session, 2026-12-10, not the owner's):
 
+- After four gate-review rounds: setup does not guess which existing workflow is CI or the release workflow. Detect suggests, the owner answers (`ciWorkflow`, `releaseWorkflow`, a file or `none`).
 - The design's "Preset defaults" table is adopted; `cmdInstall` joins the Stack group.
 - The skill updates `.guidebook/setup.json` with the edit tools after Preview approval; it is the fourth skill-edited file. `render.mjs` still creates it on the first run.
 - The Release group gains `startCommand` and `port`, shown only when an image is wanted; `healthEndpoint` is required for the Node and Python skeletons.

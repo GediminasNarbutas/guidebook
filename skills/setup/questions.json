@@ -3,7 +3,8 @@
   "facts": [
     { "id": "mode", "values": ["new", "adopt"] },
     { "id": "defaultBranch", "default": "main" },
-    { "id": "ciWorkflow" }
+    { "id": "ciWorkflow" },
+    { "id": "releaseWorkflow" }
   ],
   "presetDefaults": {
     "node": { "runtime": "26", "cmdInstall": "npm ci", "cmdLint": "detect", "cmdTypecheck": "detect", "cmdTest": "detect", "cmdBuild": "detect", "audit": "npm audit --audit-level=high", "fresh": { "cmdLint": "", "cmdTypecheck": "", "cmdTest": "npm test", "cmdBuild": "" } },

@@ -101,7 +101,7 @@ Setup runs in the main session only: a subagent cannot ask the owner. Questions 
 
 ### 2 Detect (`detect.mjs`, read-only)
 
-Finds: stack and runtime pin, package manager, check commands, existing CI and release workflows at any file name with their triggers (one file can be both), Dependabot, `SECURITY.md`, Dockerfile, plan file (at the configured `planPath`), agent rule files (`CLAUDE.md`, `.claude/rules`, `.claude/agents`), default branch, remote, tags, licence. Output is JSON; each item is `found`, `missing` or `conflict`. An existing plan with no `### M<n>` heading or no task line (`- [ ]` or `- [x]`) is a `conflict`: Preview proposes a conversion.
+Finds: stack and runtime pin, package manager, check commands, existing workflow files with their triggers and a suggestion of which is CI and which releases (the owner decides: when a project has workflow files, setup asks which file is CI and which releases, or none), Dependabot, `SECURITY.md`, Dockerfile, plan file (at the configured `planPath`), agent rule files (`CLAUDE.md`, `.claude/rules`, `.claude/agents`), default branch, remote, tags, licence. Output is JSON; each item is `found`, `missing` or `conflict`. An existing plan with no `### M<n>` heading or no task line (`- [ ]` or `- [x]`) is a `conflict`: Preview proposes a conversion.
 
 ### 3 Ask (`questions.json`)
 
@@ -172,7 +172,7 @@ One table: every file to create, every existing file setup proposes to change (w
 | `.githooks/pre-push`, if chosen | created; the owner switches it on with `git config core.hooksPath .githooks`, setup confirms with `git config --get core.hooksPath` | existing kept |
 | `SECURITY.md`, private and public, no email address | created | existing kept |
 | `.github/workflows/ci.yml` | created | created if missing; existing kept, gaps listed as plan tasks |
-| `.github/workflows/release.yml` | created | created if the project has no workflow that releases on tags; it queries the project's own CI workflow, and the owner is asked which one when there are several |
+| `.github/workflows/release.yml` | created | created if the project has no workflow that releases on tags; it queries the CI workflow the owner named |
 | `.github/dependabot.yml` | created | same |
 | `Dockerfile`, `.dockerignore`, if an image is wanted | Node or Python skeleton: multi-stage, digest-pinned base, non-root, healthcheck | existing kept |
 | `CHANGELOG.md` | created | existing kept |

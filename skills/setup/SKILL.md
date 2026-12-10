@@ -15,7 +15,7 @@ Run in the main session. A subagent cannot ask the owner. `P` is the project fol
 
 ## 2 Detect
 1. Run `node "S/detect.mjs" P`. Each item is `found`, `missing` or `conflict`.
-2. `setupAnswers` is `found`: a re-run, `mode` stays as stored. Else `mode` is `adopt` when `plan`, `ci` or `ruleFiles` is `found` or `conflict`, else `new`. Ask the owner to confirm it.
+2. `setupAnswers` is `found`: a re-run, `mode` stays as stored. Else `mode` is `adopt` when `plan`, `workflows` or `ruleFiles` is `found` or `conflict`, else `new`. Ask the owner to confirm it.
 3. `adopt`: follow [adopt.md](adopt.md) next to this file.
 
 ## 3 Ask
@@ -27,9 +27,10 @@ Read `S/questions.json`. Keep the answers in a JSON file outside the project (sc
 5. `access` is who can reach the running app. `repoVisibility` is the GitHub repository. Ask both. `scans` starts from the default list for the two.
 6. `image` is offered for `service` and `website` only. Docker missing in pre-flight: record the image as a plan task.
 7. Write every answer to `A` as it comes. Keys are the question ids.
+8. `workflows` is `found`: ask two questions, which file is CI and which file releases. Options: every workflow file, detect's `ci` or `release` suggestion first and marked recommended, then "none of these" (setup creates its own). Write the answers to `A` as `ciWorkflow` and `releaseWorkflow`: a file name or `none`. No workflow files: do not ask, both are `none`.
 
 ## 4 Preview
-1. Run `node "S/render.mjs" P A` without `--write`. It prints a list of `path`, `content`, `action`. An `error` field means fix the answer and run again. An error naming `ciWorkflow` lists the candidate workflows: ask the owner which one is CI and write it to `A` as `ciWorkflow`.
+1. Run `node "S/render.mjs" P A` without `--write`. It prints a list of `path`, `content`, `action`. An `error` field means fix the answer and run again. An error naming `ciWorkflow` or `releaseWorkflow` lists its options: ask that question of Ask step 8.
 2. Show one table: path and action. `create` is a new file, `exists` is kept (its path is the one detect found, for example a CI file with another name), `propose` is a change to a file that exists.
 3. Show the proposed `.guidebook/config.json`: `autonomy`, `planPath` when it is not `docs/PLAN.md`, `check`, `targets`, `access`. Keep the other keys of an existing file.
 4. Show the plan tasks and decisions, and the `CLAUDE.md` block.
