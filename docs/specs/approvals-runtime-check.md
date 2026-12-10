@@ -25,4 +25,20 @@ Source: the gate review of the diff from `9ad1322`, and the follow-up review of 
 
 ## Runtime check
 
-Not run. Cases are in `docs/plans/approvals.plan.md`, M3.
+Date 2026-12-10, Windows 11, Claude Code terminal, plugin loaded with `claude --plugin-dir <guidebook>` at `9405483`, scratch git project with `approvalSuggest: 3` (written by the main session; the guard asked the owner). The owner drove the sessions.
+
+| Case | Expected | Actual |
+|---|---|---|
+| Run 1, auto mode (the owner's default), `git rev-list --count HEAD` x9 | no dialog, nothing counted | as expected: transcript `permissionMode` auto; no state file |
+| Run 2, `--permission-mode default`, `git tag -f checkpoint` x10 | dialogs, counted | nine runs with no dialog (no allow rules in user or project settings; cause not visible); the tenth was the guard's tag `ask`, which approvals skips by design; nothing counted. Test choice was wrong |
+| Run 3, default mode, three `Write` calls (a.txt, b.txt, c.txt), owner answered plain Yes each time | PermissionRequest fires, three approvals counted, the offer appears with the four options; dialog-only wording for a fallback key | as expected: the offer named "Write ." approved 3 times, options "I'll pick 'don't ask again' next time", "Show me the line to paste" (with "no settings line to paste" for this kind), "Not now", "Never suggest for this"; state `counts {"Write .": 3}` |
+| "Never suggest for this" | the agent runs the mute command; only the state file changes | as expected: GateGuard asked for facts first, then `approvals.mjs mute "Write ."` ran; state `muted ["Write ."]`, `pending` empty |
+| No settings file changed | nothing in `.claude/settings*.json` | as expected: none in the scratch project; the user-level `settings.json` last changed at 09:02, before the runs |
+| Silent after the mute | no offer on later approvals | not observed live: the owner switched the session to auto mode after the mute, so no further dialog appeared. Covered by the unit test for mute |
+| A denial resets the count | count restarts | not observed live; covered by unit tests |
+| `approvalSuggest` 0 is silent | no offer | not observed live; covered by unit tests |
+| PostToolUse after an approved command that fails | unknown | not observed |
+| Two parallel requests for one key (finding 14) | unknown | not observed; Run 3's three writes were sequential |
+| Desktop app Code tab | same offer | not run |
+
+Findings from the run: on this machine, Bash commands inside the folder rarely reach a dialog, so file edits are where the offer appears most; the stuck-loop hook (not guidebook's) warns when the same command repeats, which these tests trigger by design.
