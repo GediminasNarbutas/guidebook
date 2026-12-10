@@ -336,7 +336,7 @@ Date 2026-12-10, Windows 11, guidebook at `a140e1f`. Owner decision 10. The sess
 | Answers | owner's | service, access public, repository private, domain rule on personal data, local, windows, python 3.12, `uv sync`, ruff, unittest, base scans plus image scan and security milestone, image yes (`healthcheck-demo`, `python app.py`, 8080, `/health`), deployment not decided, squash, hook yes, autonomy `push`, HTTPS |
 | Preview | every row `create`, shown before any write | 17 rows, all create; config, CI summary, plan and `CLAUDE.md` block shown; approved: "Approve, write and push" |
 | Write | 17 files, nothing overwritten | as expected; `.gitignore` kept `.venv` out of the commit |
-| Config write | guard returns `ask` | written with the write tool; whether the app showed a prompt is not visible to the session |
+| Config write | guard returns `ask`, the owner sees a prompt | written with the write tool. Repeated as a test write of the same content, with the owner watching: the owner reports "Yes, it appeared"; the installed guard returns `ask` for the same input |
 | Local check | passes | passed (ruff and one test) |
 | Repository | private, remote in the owner's protocol | `gh repo create --private`, then `git remote add origin` with HTTPS |
 | First push of `main` | guard asks or allows from inside the project | ran with no block |
@@ -344,7 +344,7 @@ Date 2026-12-10, Windows 11, guidebook at `a140e1f`. Owner decision 10. The sess
 | CI | green on every target | green on the first run: check (windows), dependency audit, secret scan, image scan. https://github.com/GediminasNarbutas/guidebook-setup-check-rerun/actions/runs/48573425467 |
 | Second run | nothing new asked or proposed | in the re-run project (written at `a140e1f`): 11 `exists`, 2 `propose`, and wrong "Add a CI workflow" tasks, see findings; its committed `setup.json` still holds `ciWorkflow: none`. Reproduced after the fix at `d5e9558` in a fresh local folder with the same answers: first run 17 `create`, stored `ciWorkflow: ci.yml` and `releaseWorkflow: release.yml`, second run from the stored answers 15 rows, all `exists`. The skill itself was not run a second time with the owner |
 | Real session, plugin from this folder | full mode | 16 rules, full mode, milestone M0 Setup and its first open task shown |
-| Hook command | printed, run by the owner, confirmed | printed to the owner; not yet run or confirmed |
+| Hook command | printed, run by the owner, confirmed | printed to the owner, run by the owner in the app's terminal; `git config --get core.hooksPath` prints `.githooks`; running the hook once ran the check, which passed |
 
 Findings of the re-run:
 
@@ -356,7 +356,7 @@ Findings of the re-run:
 | The security milestone named CodeQL though it was not chosen | fixed: only the chosen scans are named |
 | The injected context of a session does not show the project's autonomy level | open, LOW: the guard reads it; the session answered with the default |
 | One question bundled three decisions (type check, end-to-end, build) | open, LOW: a slip of the session, not of the skill text |
-| Guard prompts as the owner saw them (config write, first push, pull request) | open: not visible to the session; the owner was away from the PC and has not reported them |
+| Guard prompts as the owner saw them | config write: the prompt appears (owner, test write). First push and pull request: not observed, the owner was away during the run; the guard's push decisions are covered by its tests |
 | The repository is `guidebook-setup-check-rerun`, a third one beside the two the plan names | by the owner's answer in the re-run |
 
 Repository, private, left for the owner to delete: `guidebook-setup-check-rerun`.
