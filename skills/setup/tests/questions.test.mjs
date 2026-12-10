@@ -16,12 +16,14 @@ const GROUPS = [
 
 // The design's "Preset defaults" table. "detect" = detected from package.json
 // scripts, null = asked, "" = none.
+// `fresh` holds the command defaults for a project with no stack files yet.
+const NONE = { cmdLint: null, cmdTypecheck: null, cmdTest: null, cmdBuild: null };
 const PRESETS = {
-  node: { runtime: '26', cmdInstall: 'npm ci', cmdLint: 'detect', cmdTypecheck: 'detect', cmdTest: 'detect', cmdBuild: 'detect', audit: 'npm audit --audit-level=high' },
-  python: { runtime: '3.12', cmdInstall: 'uv sync', cmdLint: 'uv run ruff check .', cmdTypecheck: '', cmdTest: 'uv run python -m unittest discover -s tests', cmdBuild: '', audit: 'uvx pip-audit' },
-  go: { runtime: null, cmdInstall: 'go mod download', cmdLint: 'go vet ./...', cmdTypecheck: '', cmdTest: 'go test ./...', cmdBuild: 'go build ./...', audit: 'govulncheck' },
-  docker: { runtime: null, cmdInstall: null, cmdLint: null, cmdTypecheck: null, cmdTest: null, cmdBuild: null, audit: '' },
-  other: { runtime: null, cmdInstall: null, cmdLint: null, cmdTypecheck: null, cmdTest: null, cmdBuild: null, audit: '' },
+  node: { runtime: '26', cmdInstall: 'npm ci', cmdLint: 'detect', cmdTypecheck: 'detect', cmdTest: 'detect', cmdBuild: 'detect', audit: 'npm audit --audit-level=high', fresh: { cmdLint: '', cmdTypecheck: '', cmdTest: 'npm test', cmdBuild: '' } },
+  python: { runtime: '3.12', cmdInstall: 'uv sync', cmdLint: 'uv run ruff check .', cmdTypecheck: '', cmdTest: 'uv run python -m unittest discover -s tests', cmdBuild: '', audit: 'uvx pip-audit', fresh: { cmdLint: 'uv run ruff check .', cmdTypecheck: '', cmdTest: 'uv run python -m unittest discover -s tests', cmdBuild: '' } },
+  go: { runtime: null, cmdInstall: 'go mod download', cmdLint: 'go vet ./...', cmdTypecheck: '', cmdTest: 'go test ./...', cmdBuild: 'go build ./...', audit: 'govulncheck', fresh: { cmdLint: 'go vet ./...', cmdTypecheck: '', cmdTest: 'go test ./...', cmdBuild: 'go build ./...' } },
+  docker: { runtime: null, cmdInstall: null, cmdLint: null, cmdTypecheck: null, cmdTest: null, cmdBuild: null, audit: '', fresh: NONE },
+  other: { runtime: null, cmdInstall: null, cmdLint: null, cmdTypecheck: null, cmdTest: null, cmdBuild: null, audit: '', fresh: NONE },
 };
 
 test('questions.json exists and parses', () => {
@@ -104,13 +106,27 @@ test('presetDefaults equals the design table for all five presets', () => {
   assert.deepEqual(load().presetDefaults, PRESETS);
 });
 
-test('scans default follows the Security by access table', () => {
+test('scans default is base plus public repository plus public access, and securityMd is gone', () => {
   const s = q(load(), 'scans');
   assert.equal(s.type, 'list');
-  const priv = ['audit', 'dependabot', 'secrets', 'securityMd'];
-  const pub = [...priv, 'codeql', 'imageScan', 'securityMilestone'];
-  assert.deepEqual(s.default, { private: priv, public: pub });
-  for (const k of pub) assert.ok(s.options.includes(k), `option ${k}`);
+  assert.deepEqual(s.default, { base: ['audit', 'dependabot', 'secrets'], publicRepo: ['codeql'], publicAccess: ['imageScan', 'securityMilestone'] });
+  assert.ok(!s.options.includes('securityMd'));
+  for (const k of [...s.default.base, ...s.default.publicRepo, ...s.default.publicAccess]) assert.ok(s.options.includes(k), `option ${k}`);
+});
+
+test('repoVisibility is always asked and access means who reaches the running app', () => {
+  const data = load();
+  assert.equal(q(data, 'repoVisibility').when, undefined);
+  assert.match(q(data, 'access').prompt, /app/i);
+  assert.match(q(data, 'repoVisibility').prompt, /repository/i);
+});
+
+test('the fresh node default runs the generated test script; python and go keep their defaults', () => {
+  const d = load().presetDefaults;
+  assert.equal(d.node.fresh.cmdTest, 'npm test');
+  assert.equal(d.python.fresh.cmdLint, 'uv run ruff check .');
+  assert.equal(d.python.fresh.cmdTest, d.python.cmdTest);
+  assert.equal(d.go.fresh.cmdTest, d.go.cmdTest);
 });
 
 test('no prompt asks for a token, password or api key', () => {

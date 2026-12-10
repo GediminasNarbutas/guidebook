@@ -104,14 +104,21 @@ test('empty project plan is read as milestone M0 Setup', () => {
   assert.match(text, /- Open questions: 0/);
 });
 
-test('adopt project gets no plan, check, hook, CI or changelog creation', () => {
+test('adopt lists every missing file as create and keeps what exists', () => {
   const dir = makeProject('adopt-node');
-  const list = plan(answers('node', { mode: 'adopt' }), dir);
+  const list = plan(answers('node', { mode: 'adopt', check: 'npm run verify' }), dir, undefined, D);
   const made = created(list);
-  for (const p of ['docs/PLAN.md', 'scripts/check.mjs', '.githooks/pre-push', 'CHANGELOG.md']) assert.ok(!made.includes(p), p);
-  assert.ok(!made.some((p) => p.startsWith('.github/')));
-  assert.ok(!made.some((p) => p.startsWith('tests/')));
+  for (const p of ['docs/PLAN.md', 'CHANGELOG.md', '.github/workflows/release.yml', '.github/dependabot.yml', 'SECURITY.md', 'tests/smoke.test.mjs']) assert.ok(made.includes(p), p);
+  assert.equal(find(list, '.github/workflows/ci.yml').action, 'exists');
+  assert.equal(find(list, '.githooks/pre-push').action, 'exists');
   assert.equal(find(list, 'CLAUDE.md').action, 'propose');
+  assert.ok(!find(list, 'package.json'), 'package.json exists, so it is not listed');
+  assert.ok(!paths(list).includes('scripts/check.mjs'), 'an existing check command means no scripts/check.mjs');
+  assert.match(find(list, 'CLAUDE.md').content, /Check: `npm run verify`/);
+  const without = plan(answers('node', { mode: 'adopt' }), dir, undefined, D);
+  assert.equal(find(without, 'scripts/check.mjs').action, 'create');
+  put(dir, 'src/a.test.js', 'x');
+  assert.ok(!paths(plan(answers('node', { mode: 'adopt' }), dir, undefined, D)).includes('tests/smoke.test.mjs'));
 });
 
 test('README and CLAUDE.md are create when missing and propose when present', () => {
@@ -159,37 +166,42 @@ test('test stubs: only new node, python, go projects without tests', () => {
 });
 
 test('SECURITY.md: create or exists, no @, right reporting route', () => {
-  for (const access of ['private', 'public']) {
+  for (const [access, repoVisibility] of [['private', 'private'], ['private', 'public'], ['public', 'private']]) {
     const dir = makeProject('empty');
-    const e = find(plan(answers('node', { access }), dir), 'SECURITY.md');
-    assert.equal(e.action, 'create', access);
-    assert.ok(!e.content.includes('@'), access);
-    if (access === 'public') assert.match(e.content, /private vulnerability reporting/i);
+    const e = find(plan(answers('node', { access, repoVisibility }), dir), 'SECURITY.md');
+    assert.equal(e.action, 'create', repoVisibility);
+    assert.ok(!e.content.includes('@'), repoVisibility);
+    if (repoVisibility === 'public') assert.match(e.content, /private vulnerability reporting/i);
     else {
       assert.match(e.content, /repository owner/i);
       assert.doesNotMatch(e.content, /private vulnerability reporting/i);
     }
     put(dir, 'SECURITY.md', 'mine\n');
-    assert.equal(find(plan(answers('node', { access }), dir), 'SECURITY.md').action, 'exists');
+    assert.equal(find(plan(answers('node', { access, repoVisibility }), dir), 'SECURITY.md').action, 'exists');
   }
 });
 
-test('licence task only for public; no LICENSE file is ever listed', () => {
-  for (const access of ['private', 'public']) {
+test('licence task follows a public repository; no LICENSE file is ever listed', () => {
+  for (const repoVisibility of ['private', 'public']) {
     for (const preset of ['node', 'python', 'go', 'docker', 'other']) {
-      const list = plan(answers(preset, { access }), makeProject('empty'));
+      const list = plan(answers(preset, { access: 'private', repoVisibility }), makeProject('empty'));
       const text = find(list, 'docs/PLAN.md').content;
-      assert.equal(/choose a licence/i.test(text), access === 'public', `${preset} ${access}`);
+      assert.equal(/choose a licence/i.test(text), repoVisibility === 'public', `${preset} ${repoVisibility}`);
       assert.ok(!list.some((e) => /(^|\/)licen[cs]e/i.test(e.path)));
     }
   }
 });
 
-test('a rendered empty project passes its own check command', () => {
+test('a rendered empty node project passes its own check and the stub really runs', () => {
   const dir = makeProject('empty');
-  write(plan(answers('docker'), dir, undefined, D), dir);
-  const r = spawnSync(process.execPath, ['scripts/check.mjs'], { cwd: dir, encoding: 'utf8' });
+  const fresh = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'questions.json'), 'utf8')).presetDefaults.node.fresh;
+  write(plan(answers('node', fresh), dir, undefined, D), dir);
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT; // the inner node --test must report on its own, not as a child of this run
+  const r = spawnSync(process.execPath, ['scripts/check.mjs'], { cwd: dir, encoding: 'utf8', env });
   assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /check: test: npm test/);
+  assert.match(r.stdout, /(ℹ |# )pass [1-9]/);
 });
 
 test('rendered node check script stops at the first failure and returns its code', () => {
@@ -262,11 +274,12 @@ test('deployment milestone wording', () => {
 
 test('decisions are one dated numbered entry in question order, non-empty answers only', () => {
   const dir = makeProject('empty');
-  const t = find(plan(answers('node', { useCase: 'Line one\nline two' }), dir, undefined, D), 'docs/PLAN.md').content;
+  const t = find(plan(answers('node', { domainRules: 'Line one\nline two' }), dir, undefined, D), 'docs/PLAN.md').content;
   const block = t.slice(t.indexOf('## Decisions'));
   assert.match(block, /\n1\. 2026-12-10, owner, guidebook:setup answers:\n {3}- type: /);
   assert.ok(block.indexOf('- type:') < block.indexOf('- useCase:') && block.indexOf('- useCase:') < block.indexOf('- access:'));
-  assert.doesNotMatch(block, /- domainRules:|- cmdE2e:|- mode:/);
+  assert.match(block, /- domainRules: Line one; line two/);
+  assert.doesNotMatch(block, /- cmdE2e:|- mode:/);
   assert.ok(block.indexOf('- scans:') > block.indexOf('- e2eInCi:') && block.indexOf('- scans:') < block.indexOf('- image:'));
   assert.equal(block.split('\n- ').length, 1);
 });
@@ -280,4 +293,137 @@ test('plan date: invalid throws; CLI takes --date', () => {
   const r = spawnSync(process.execPath, [bin, dir, file, '--date', '2026-01-02'], { encoding: 'utf8' });
   assert.match(JSON.parse(r.stdout).find((e) => e.path === 'docs/PLAN.md').content, /1\. 2026-01-02, owner/);
   assert.equal(spawnSync(process.execPath, [bin, dir, file, '--date', 'x'], { encoding: 'utf8' }).status, 1);
+});
+
+// A, B, D, F: files and plan tasks.
+test('a new empty node project: bootstrap files, no lockfile, lockfile task', () => {
+  const dir = makeProject('empty');
+  const list = plan(answers('node', { repoName: 'my.app_1' }), dir, undefined, D);
+  const pkg = JSON.parse(find(list, 'package.json').content);
+  assert.deepEqual(pkg, { name: 'my.app_1', private: true, type: 'module', scripts: { test: 'node --test' } });
+  assert.equal(find(list, 'package.json').action, 'create');
+  assert.ok(!paths(list).includes('package-lock.json'));
+  assert.match(find(list, 'docs/PLAN.md').content, /- \[ \] Run `npm install --package-lock-only` and commit the lockfile\./);
+  for (const repoName of ['Bad Name', '', '../x', '.hidden']) assert.equal(JSON.parse(find(plan(answers('node', { repoName }), dir, undefined, D), 'package.json').content).name, 'app', repoName);
+  const has = makeProject('node');
+  assert.ok(!paths(plan(answers('node'), has, undefined, D)).includes('package.json'));
+  assert.doesNotMatch(find(plan(answers('node'), has, undefined, D), 'docs/PLAN.md').content, /package-lock-only/);
+});
+
+test('a new empty python project: pyproject.toml with the dev group, no uv.lock, lock task', () => {
+  const dir = makeProject('empty');
+  const list = plan(answers('python', { repoName: 'demo' }), dir, undefined, D);
+  const toml = find(list, 'pyproject.toml').content;
+  assert.match(toml, /^\[project\]\nname = "demo"\nversion = "0\.1\.0"\nrequires-python = ">=3\.12"\ndependencies = \[\]\n/);
+  assert.match(toml, /\[dependency-groups\]\ndev = \["ruff"\]/);
+  assert.ok(!paths(list).includes('uv.lock'));
+  assert.match(find(list, 'docs/PLAN.md').content, /- \[ \] Run `uv lock` and commit `uv\.lock`\./);
+  assert.match(answers('python').cmdLint, /^uv run ruff check \.$/);
+  assert.ok(!paths(plan(answers('python'), makeProject('python'), undefined, D)).includes('pyproject.toml'));
+  assert.doesNotMatch(find(plan(answers('python'), makeProject('python'), undefined, D), 'docs/PLAN.md').content, /uv lock/);
+});
+
+test('a new empty go project renders no go.mod and lists the go mod init task', () => {
+  const list = plan(answers('go'), makeProject('empty'), undefined, D);
+  assert.ok(!paths(list).some((p) => /go\.(mod|sum)$/.test(p)));
+  assert.match(find(list, 'docs/PLAN.md').content, /- \[ \] Run `go mod init` and commit `go\.mod`\./);
+  assert.doesNotMatch(find(plan(answers('go'), makeProject('go'), undefined, D), 'docs/PLAN.md').content, /go mod init/);
+});
+
+test('docker and other presets get a dependency audit task; others do not', () => {
+  for (const preset of ['docker', 'other']) assert.match(find(plan(answers(preset), makeProject('empty'), undefined, D), 'docs/PLAN.md').content, /- \[ \] Add a dependency audit for this stack to CI\./, preset);
+  for (const preset of ['node', 'python', 'go']) assert.doesNotMatch(find(plan(answers(preset), makeProject('empty'), undefined, D), 'docs/PLAN.md').content, /dependency audit for this stack/, preset);
+});
+
+test('the security milestone follows the scans list, not access; securityMd is not special', () => {
+  const text = (over) => find(plan(answers('node', over), makeProject('empty'), undefined, D), 'docs/PLAN.md').content;
+  assert.match(text({ access: 'public' }), /### M2 Security/);
+  assert.doesNotMatch(text({ access: 'private' }), /### M2 Security/);
+  assert.match(text({ access: 'private', scans: ['audit', 'securityMilestone'] }), /### M2 Security/);
+  assert.doesNotMatch(text({ access: 'public', scans: ['audit'] }), /### M2 Security/);
+  assert.equal(find(plan(answers('node', { scans: [] }), makeProject('empty'), undefined, D), 'SECURITY.md').action, 'create');
+});
+
+// I: sanitising.
+test('control characters in any answer throw and name the answer', () => {
+  const dir = makeProject('empty');
+  for (const ch of ['\u0000', '\u0007', '\u001b', '\u007f', '\u0085', '\u2028', '\u2029', '\u000b']) {
+    for (const key of ['useCase', 'repoName', 'domainRules', 'deployTarget', 'cmdTest', 'check', 'runtime']) {
+      assert.throws(() => plan(answers('node', { [key]: `a${ch}b` }), dir, undefined, D), new RegExp(key), `${key} ${ch.charCodeAt(0)}`);
+    }
+  }
+  assert.throws(() => plan(answers('node', { targets: ['linux\u0000'] }), dir, undefined, D), /targets/);
+});
+
+test('one-line fields reject a newline; domainRules may hold several lines as list items', () => {
+  const dir = makeProject('empty');
+  for (const key of ['useCase', 'repoName', 'deployTarget', 'deployTrigger', 'deployRollback', 'check', 'healthEndpoint']) {
+    assert.throws(() => plan(answers('node', { [key]: 'a\nb' }), dir, undefined, D), new RegExp(key), key);
+  }
+  const claude = find(plan(answers('node', { domainRules: 'No scraping\r\n\nKeep it small' }), dir, undefined, D), 'CLAUDE.md').content;
+  assert.match(claude, /- Domain rules:\n {2}- No scraping\n {2}- Keep it small\n/);
+  assert.match(find(plan(answers('node'), dir, undefined, D), 'CLAUDE.md').content, /- Domain rules: none\n/);
+});
+
+test('backticks and HTML comment markers in markdown answers throw', () => {
+  const dir = makeProject('empty');
+  for (const key of ['useCase', 'repoName', 'domainRules', 'deployTarget', 'deployTrigger', 'deployRollback', 'cmdLint', 'cmdTest', 'cmdBuild', 'check']) {
+    for (const bad of ['a `b`', 'a <!-- b', 'a --> b']) assert.throws(() => plan(answers('node', { [key]: bad }), dir, undefined, D), new RegExp(key), `${key} ${bad}`);
+  }
+  assert.throws(() => plan(answers('node', { domainRules: 'fine\nbad `x`' }), dir, undefined, D), /domainRules/);
+});
+
+test('the check answer gets the GitHub expression rule too', () => {
+  assert.throws(() => plan(answers('node', { check: 'x ${{ secrets.T }}' }), makeProject('empty'), undefined, D), /check/);
+});
+
+// J: setup.json keys and secrets.
+test('setup.json and the decisions hold only question and fact ids; secret-like values throw without echoing', () => {
+  const dir = makeProject('empty');
+  const list = plan(answers('node', { check: 'npm run verify', extra: 'x', notes: 'y' }), dir, undefined, D);
+  const saved = JSON.parse(find(list, '.guidebook/setup.json').content);
+  const Q = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'questions.json'), 'utf8'));
+  const ids = new Set([...Q.questions.map((q) => q.id), ...Q.facts.map((f) => f.id)]);
+  assert.ok(Object.keys(saved).length > 5);
+  for (const k of Object.keys(saved)) assert.ok(ids.has(k), k);
+  assert.ok(!('check' in saved) && !('extra' in saved));
+  const secrets = ['ghp_' + 'a'.repeat(24), 'github_pat_11ABC', 'gho_' + 'b'.repeat(22), 'sk-' + 'c'.repeat(20), 'AKIA' + 'D'.repeat(16), 'Bearer abc.def', '-----BEGIN RSA PRIVATE KEY-----', 'https://user:pw@host/x'];
+  for (const s of secrets) {
+    for (const key of ['useCase', 'deployTarget', 'domainRules']) {
+      let err;
+      try { plan(answers('node', { [key]: `see ${s}` }), dir, undefined, D); } catch (e) { err = e; }
+      assert.ok(err, `${key}: ${s}`);
+      assert.match(err.message, new RegExp(key));
+      assert.ok(!err.message.includes(s), 'the error echoed the value');
+    }
+  }
+});
+
+// K: links.
+function link(target, at) {
+  try { fs.symlinkSync(target, at, process.platform === 'win32' ? 'junction' : 'dir'); return true; } catch { return false; }
+}
+test('write refuses to go through a symbolic link or junction and creates nothing', (t) => {
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'gb-setup-outside-'));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  const dir = makeProject('empty');
+  if (!link(outside, path.join(dir, 'docs'))) return t.skip('this machine does not allow creating a link or junction');
+  const list = plan(answers('node'), dir, undefined, D);
+  assert.throws(() => write(list, dir), /link/i);
+  assert.deepEqual(fs.readdirSync(outside), []);
+  assert.ok(!fs.existsSync(path.join(dir, 'CHANGELOG.md')), 'nothing was created before the refusal');
+  const deep = makeProject('empty');
+  fs.mkdirSync(path.join(deep, '.github'));
+  if (!link(outside, path.join(deep, '.github', 'workflows'))) return t.skip('this machine does not allow creating a link or junction');
+  assert.throws(() => write(plan(answers('node'), deep, undefined, D), deep), /link/i);
+  assert.deepEqual(fs.readdirSync(outside), []);
+});
+
+test('write stays inside the real project folder when the project itself is reached through a link', (t) => {
+  const real = makeProject('empty');
+  const via = path.join(os.tmpdir(), `gb-setup-via-${process.pid}`);
+  if (!link(real, via)) return t.skip('this machine does not allow creating a link or junction');
+  t.after(() => fs.rmSync(via, { recursive: true, force: true }));
+  assert.ok(write(plan(answers('node'), via, undefined, D), via).includes('docs/PLAN.md'));
+  assert.ok(fs.existsSync(path.join(real, 'docs', 'PLAN.md')));
 });

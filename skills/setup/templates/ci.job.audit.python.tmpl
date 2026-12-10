@@ -7,7 +7,9 @@
         with:
           persist-credentials: false
       - uses: {{pin:astral-sh/setup-uv}}
+        with:
+          version: "{{pinver:ghcr.io/astral-sh/uv}}"
       - name: Export the locked requirements
         run: uv export --frozen --format requirements-txt --no-hashes --no-emit-project > "$RUNNER_TEMP/req.txt"
       - name: Audit
-        run: uvx pip-audit -r "$RUNNER_TEMP/req.txt"
+        run: uvx pip-audit@{{pinver:pypi:pip-audit}} -r "$RUNNER_TEMP/req.txt"

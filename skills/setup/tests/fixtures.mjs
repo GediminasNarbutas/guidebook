@@ -44,9 +44,21 @@ const KINDS = {
   'plan-conflict': () => ({ 'docs/PLAN.md': '# Plan\n\nSome notes without milestones.\n' }),
 };
 
+// Temp projects live under os.tmpdir() and are removed when the process exits.
+const made = [];
+process.on('exit', () => {
+  const tmp = fs.realpathSync(os.tmpdir());
+  for (const root of made) {
+    try {
+      if (path.dirname(fs.realpathSync(root)) === tmp && path.basename(root).startsWith('gb-setup-')) fs.rmSync(root, { recursive: true, force: true });
+    } catch { /* already gone */ }
+  }
+});
+
 export function makeProject(kind) {
   if (!KINDS[kind]) throw new Error(`unknown project kind: ${kind}`);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `gb-setup-${kind}-`));
+  made.push(root);
   for (const [rel, text] of Object.entries(KINDS[kind]())) write(root, rel, text);
   return root;
 }
@@ -63,7 +75,9 @@ const PRESETS = {
 export function answers(preset, over = {}) {
   if (!PRESETS[preset]) throw new Error(`unknown preset: ${preset}`);
   const access = over.access ?? 'private';
-  const scans = QUESTIONS.questions.find((q) => q.id === 'scans').default[access];
+  const repoVisibility = over.repoVisibility ?? 'private';
+  const d = QUESTIONS.questions.find((q) => q.id === 'scans').default;
+  const scans = [...d.base, ...(repoVisibility === 'public' ? d.publicRepo : []), ...(access === 'public' ? d.publicAccess : [])];
   return {
     mode: 'new',
     defaultBranch: 'main',
@@ -72,7 +86,7 @@ export function answers(preset, over = {}) {
     useCase: 'A demo project',
     access,
     repoName: 'demo',
-    repoVisibility: 'private',
+    repoVisibility,
     domainRules: '',
     devEnv: 'local',
     targets: ['linux'],
@@ -80,7 +94,7 @@ export function answers(preset, over = {}) {
     ...PRESETS[preset],
     cmdE2e: '',
     e2eInCi: 'local',
-        image: 'no',
+    image: 'no',
     imageName: '',
     startCommand: '',
     port: '',

@@ -15,7 +15,7 @@ Run in the main session. A subagent cannot ask the owner. `P` is the project fol
 
 ## 2 Detect
 1. Run `node "S/detect.mjs" P`. Each item is `found`, `missing` or `conflict`.
-2. `mode` is `adopt` when `plan`, `ci` or `ruleFiles` is `found` or `conflict`, else `new`. Ask the owner to confirm it.
+2. `setupAnswers` is `found`: a re-run, `mode` stays as stored. Else `mode` is `adopt` when `plan`, `ci` or `ruleFiles` is `found` or `conflict`, else `new`. Ask the owner to confirm it.
 3. `adopt`: follow [adopt.md](adopt.md) next to this file.
 
 ## 3 Ask
@@ -23,8 +23,8 @@ Read `S/questions.json`. Keep the answers in a JSON file outside the project (sc
 1. Go group by group, in the order of `groups`. Skip a group with nothing open.
 2. Skip a question whose `when` is false against `A`.
 3. Use the question tool: at most four questions per call, one decision per question.
-4. Option order: the detected value first, marked recommended, then `presetDefaults` for the chosen `preset`, then the rest. Every question also takes free text.
-5. `scans` starts from the default list for `access`.
+4. Option order: the detected value first, marked recommended, then `presetDefaults` for the chosen `preset` (its `fresh` values when the project has no stack files), then the rest. Every question also takes free text.
+5. `access` is who can reach the running app. `repoVisibility` is the GitHub repository. Ask both. `scans` starts from the default list for the two.
 6. `image` is offered for `service` and `website` only. Docker missing in pre-flight: record the image as a plan task.
 7. Write every answer to `A` as it comes. Keys are the question ids.
 
@@ -40,14 +40,14 @@ Read `S/questions.json`. Keep the answers in a JSON file outside the project (sc
 2. With the edit tools, in this order:
    - `.guidebook/config.json`. The autonomy guard asks the owner. That is expected: never work around it.
    - The plan, when it exists already.
-   - `CLAUDE.md`: the block from the `CLAUDE.md` row of the render output: its first and last lines are the HTML comment markers `guidebook`, colon, `start` and `end`. Add the block, or on a re-run replace the block whole. Touch nothing outside it.
+   - `CLAUDE.md`: the block from the `CLAUDE.md` row of the render output: its first and last lines are the HTML comment markers `guidebook`, colon, `start` and `end`. Only when the row reads `propose`: add the block, or replace the block whole when it is there. Touch nothing outside it.
    - `.guidebook/setup.json`, on a re-run.
 3. Pre-push hook chosen: print `git config core.hooksPath .githooks` for the owner to run. Never run it. Then run `git config --get core.hooksPath` and confirm it prints `.githooks`.
 
 ## 6 Verify
-1. Run the `check` command locally. Red: the failure loop of `guidebook:workflow`.
+1. Do the lockfile tasks the plan lists (`npm install --package-lock-only`, `uv lock`, `go mod init`). Run the `check` command locally. A `check` command that came from the project's own files is shown to the owner and approved before its first run. Red: the failure loop of `guidebook:workflow`.
 2. New repository, after asking the owner: `gh repo create` with the answered name and visibility. The first commit holds the README only, no licence file. Push it to the default branch; the guard asks.
-3. Commit the setup files on `chore/guidebook-setup`.
+3. Commit the setup files on `chore/guidebook-setup`. Stage a new hook with `git add --chmod=+x .githooks/pre-push`.
 4. Push and open a ready pull request, as the level in `guidebook:autonomy` allows. When it asks, the owner decides. Watch CI on every target OS to its result.
 5. A red run goes through the failure loop of `guidebook:workflow`: fix, check, push, watch.
 6. Report: created, left alone, waiting in the plan.

@@ -5,9 +5,10 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const TEMPLATES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'templates');
-const QUESTIONS = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'questions.json'), 'utf8')).questions;
-const QUESTION_IDS = QUESTIONS.map((q) => q.id);
-const DEFAULT_SCANS = QUESTIONS.find((q) => q.id === 'scans').default;
+const SPEC = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'questions.json'), 'utf8'));
+const QUESTION_IDS = SPEC.questions.map((q) => q.id);
+const KNOWN_IDS = new Set([...QUESTION_IDS, ...SPEC.facts.map((f) => f.id)]);
+const DEFAULT_SCANS = SPEC.questions.find((q) => q.id === 'scans').default;
 const PINS = JSON.parse(fs.readFileSync(path.join(TEMPLATES, 'pins.json'), 'utf8'));
 const OS = { linux: 'ubuntu-latest', windows: 'windows-latest', macos: 'macos-latest' };
 const PINNED_RUNTIME = { node: /^26(\.\d+)*$/, python: /^3\.12(\.\d+)*$/ };
@@ -55,9 +56,9 @@ function fillLines(template, values) {
   return fill(template.replace(/^\{\{(\w+)\}\}\n/gm, (m, k) => (Object.hasOwn(values, k) && values[k] === '' ? '' : m)), values);
 }
 
+const domainRuleLines = (a) => str(a.domainRules).split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 const str = (v) => (typeof v === 'string' ? v : '');
 const oneLine = (v) => str(v).split(/\r?\n/).map((s) => s.trim()).filter(Boolean).join('; ');
-const isNew = (a) => a.mode !== 'adopt';
 const tick = (items) => items.map((t) => `- [ ] ${t}`).join('\n');
 
 function checkSteps(a) {
@@ -71,15 +72,29 @@ function tools(a) {
   return { node: `Node ${rt}, npm`, python: `Python ${rt}, uv`, go: `Go ${rt}` }[a.preset] ?? 'see the commands in CLAUDE.md';
 }
 
-// Tasks M0 lists for setup. Later milestones (Dockerfile task) add to this list.
-function setupTasks(a) {
-  const tasks = ['Harden the GitHub repository: ruleset on the default branch, tag protection for `v*`, and private vulnerability reporting where it applies.'];
-  if (a.image === 'yes' && !dockerfileWanted(a)) tasks.push('Write the Dockerfile for the container image: multi-stage, base image pinned by digest, non-root user, a healthcheck and the start command. Setup only generates one for Node 26 and Python 3.12; then add the image scan job to CI.');
+// Tasks M0 lists for setup.
+const LOCK_TASKS = [
+  ['node', 'package-lock.json', 'Run `npm install --package-lock-only` and commit the lockfile.'],
+  ['python', 'uv.lock', 'Run `uv lock` and commit `uv.lock`.'],
+  ['go', 'go.mod', 'Run `go mod init` and commit `go.mod`.'],
+];
+function setupTasks(a, d) {
+  const tasks = LOCK_TASKS.filter(([preset, file]) => a.preset === preset && !d.exists(file)).map(([, , task]) => task);
+  tasks.push('Harden the GitHub repository: ruleset on the default branch, tag protection for `v*`, and private vulnerability reporting where it applies.');
+  if (a.repoVisibility === 'public') tasks.push('Choose a licence and add the LICENSE file.');
+  if (['docker', 'other'].includes(a.preset)) tasks.push('Add a dependency audit for this stack to CI.');
+  if (a.image === 'yes' && !dockerfileWanted(a) && !d.exists('Dockerfile')) tasks.push('Write the Dockerfile for the container image: multi-stage, base image pinned by digest, non-root user, a healthcheck and the start command. Setup only generates one for Node 26 and Python 3.12; then add the image scan job to CI.');
   return tasks;
 }
 
-const scansOf = (a) => (Array.isArray(a.scans) ? a.scans : DEFAULT_SCANS[a.access] ?? DEFAULT_SCANS.private);
+const scansOf = (a) => (Array.isArray(a.scans) ? a.scans : [
+  ...DEFAULT_SCANS.base,
+  ...(a.repoVisibility === 'public' ? DEFAULT_SCANS.publicRepo : []),
+  ...(a.access === 'public' ? DEFAULT_SCANS.publicAccess : []),
+]);
 const dockerfileWanted = (a) => a.image === 'yes' && PINNED_RUNTIME[a.preset]?.test(str(a.runtime).trim()) === true;
+// An image is built only when a Dockerfile is rendered or already there.
+const imageBuilt = (a, d) => a.image === 'yes' && (dockerfileWanted(a) || d.exists('Dockerfile'));
 
 const ECOSYSTEM = { node: ['npm', 'npm'], python: ['uv', 'python'], go: ['gomod', 'go-modules'] };
 const dependabotEntry = ([eco, group]) => `  - package-ecosystem: ${eco}\n    directory: /\n    schedule:\n      interval: weekly\n    groups:\n      ${group}:\n        patterns:\n          - "*"`;
@@ -88,13 +103,13 @@ const dependabotEntry = ([eco, group]) => `  - package-ecosystem: ${eco}\n    di
 function workflowValues(a, d) {
   const scans = scansOf(a);
   const rt = str(a.runtime).trim();
-  const image = a.image === 'yes';
+  const image = imageBuilt(a, d);
   const targets = [...new Set((Array.isArray(a.targets) ? a.targets : []).filter((t) => Object.hasOwn(OS, t)))];
   const base = {
     os: `[${(targets.length ? targets : ['linux']).map((t) => OS[t]).join(', ')}]`,
     defaultBranch: str(a.defaultBranch).trim() || 'main',
     nodeVersion: rt || 'lts/*',
-    pythonWith: rt ? `        with:\n          python-version: "${rt}"` : '',
+    pythonWith: rt ? `          python-version: "${rt}"` : '',
     goVersionLine: rt ? `go-version: "${rt}"` : 'go-version-file: go.mod',
     cmdInstallLine: str(a.cmdInstall).trim(),
     codeqlLanguages: `${{ node: 'javascript-typescript, ', python: 'python, ', go: 'go, ' }[a.preset] ?? ''}actions`,
@@ -105,7 +120,7 @@ function workflowValues(a, d) {
   if (scans.includes('secrets')) jobs.push(f('ci.job.gitleaks.tmpl'));
   if (scans.includes('audit') && ECOSYSTEM[a.preset]) jobs.push(f(`ci.job.audit.${a.preset}.tmpl`));
   if (scans.includes('codeql')) jobs.push(f('ci.job.codeql.tmpl'));
-  if (scans.includes('imageScan') && image && (dockerfileWanted(a) || d.exists('Dockerfile'))) jobs.push(f('ci.job.trivy.tmpl'));
+  if (scans.includes('imageScan') && image) jobs.push(f('ci.job.trivy.tmpl'));
   const ecosystems = [ECOSYSTEM[a.preset], dockerfileWanted(a) || d.exists('Dockerfile') ? ['docker', 'docker-images'] : null].filter(Boolean).map(dependabotEntry);
   const port = str(a.port).trim();
   const endpoint = str(a.healthEndpoint).trim();
@@ -122,7 +137,7 @@ function workflowValues(a, d) {
     ecosystems: ecosystems.join('\n'),
     packagesPermission: image ? '      packages: write # push the image to ghcr.io' : '',
     imageSteps: image ? f('release.image.tmpl') : '',
-    digestEnv: image ? '        env:\n          DIGEST: ${{ steps.build.outputs.digest }}' : '',
+    digestEnv: image ? '          DIGEST: ${{ steps.build.outputs.digest }}' : '',
     digestNote: image ? '          printf \'\\nImage digest: %s\\n\' "$DIGEST" >> "$RUNNER_TEMP/notes.md"' : '',
     port,
     healthcheckJson: JSON.stringify(probe),
@@ -143,9 +158,8 @@ function deployment(a) {
 }
 
 function securityMilestone(a) {
-  if (a.access !== 'public') return '';
+  if (!scansOf(a).includes('securityMilestone')) return '';
   return `### M2 Security\n\n${tick([
-    'Choose a licence and add the LICENSE file.',
     'Turn on GitHub private vulnerability reporting.',
     'Read the CodeQL and dependency audit results and fix what they report.',
   ])}\n\n`;
@@ -171,41 +185,56 @@ function values(a, d, date) {
     startLine: str(a.startCommand).trim() ? `- Start: \`${oneLine(a.startCommand)}\`\n` : '',
     stack: `${a.preset}${str(a.runtime).trim() ? ` ${oneLine(a.runtime)}` : ''}`,
     commandLines,
-    domainRules: oneLine(a.domainRules) || 'none',
+    domainRules: domainRuleLines(a).length ? domainRuleLines(a).map((l) => `\n  - ${l}`).join('') : ' none',
     ...workflowValues(a, d),
-    reporting: a.access === 'public'
+    reporting: a.repoVisibility === 'public'
       ? 'Use GitHub private vulnerability reporting: open the Security tab of this repository and choose Report a vulnerability. Do not open a public issue.'
       : 'Report it to the repository owner directly. Do not open an issue.',
   };
 }
 
-const SETUP_JSON = (a) => `${JSON.stringify(Object.fromEntries(Object.entries(a).filter(([k]) => !/token|password|secret/i.test(k))), null, 2)}\n`;
+const SETUP_JSON = (a) => `${JSON.stringify(Object.fromEntries(Object.entries(a).filter(([k]) => KNOWN_IDS.has(k))), null, 2)}\n`;
+
+// A name for package.json and pyproject.toml: the repository name when it is a plain package name.
+const pkgName = (a) => (/^[a-z0-9][a-z0-9._-]*$/.test(str(a.repoName).trim()) ? str(a.repoName).trim() : 'app');
+const PACKAGE_JSON = (a) => `${JSON.stringify({ name: pkgName(a), private: true, type: 'module', scripts: { test: 'node --test' } }, null, 2)}\n`;
+const PYPROJECT = (a) => {
+  const rt = str(a.runtime).trim();
+  return `[project]\nname = "${pkgName(a)}"\nversion = "0.1.0"\n${rt ? `requires-python = ">=${rt}"\n` : ''}dependencies = []\n\n[dependency-groups]\ndev = ["ruff"]\n`;
+};
 
 // Each entry: output path, template parts (a `.tmpl` file name or inline text), when to render it.
 // `propose` entries return content with action `propose` when the file exists. `raw` gives content directly.
 const STUB = { node: ['tests/smoke.test.mjs', 'stub.node.tmpl'], python: ['tests/test_smoke.py', 'stub.python.tmpl'], go: ['internal/smoke/smoke_test.go', 'stub.go.tmpl'] };
 export const MANIFEST = [
-  { path: 'docs/PLAN.md', parts: ['plan.md.tmpl'], when: (a) => isNew(a) },
+  { path: 'docs/PLAN.md', parts: ['plan.md.tmpl'], when: () => true },
   { path: 'docs/OPEN-QUESTIONS.md', parts: ['open-questions.md.tmpl'], when: () => true },
-  { path: 'CHANGELOG.md', parts: ['changelog.md.tmpl'], when: (a) => isNew(a) },
-  { path: 'scripts/check.mjs', parts: ['check.mjs.tmpl'], when: (a) => isNew(a) },
-  { path: '.githooks/pre-push', parts: ['pre-push.tmpl'], when: (a) => isNew(a) && a.prePushHook === 'yes' },
+  { path: 'CHANGELOG.md', parts: ['changelog.md.tmpl'], when: () => true },
+  { path: 'scripts/check.mjs', parts: ['check.mjs.tmpl'], when: (a) => !str(a.check).trim() },
+  { path: '.githooks/pre-push', parts: ['pre-push.tmpl'], when: (a) => a.prePushHook === 'yes' },
   { path: '.guidebook/setup.json', raw: SETUP_JSON, when: () => true },
+  { path: 'package.json', raw: PACKAGE_JSON, when: (a, d) => a.preset === 'node' && !d.exists('package.json') },
+  { path: 'pyproject.toml', raw: PYPROJECT, when: (a, d) => a.preset === 'python' && !d.exists('pyproject.toml') },
   { path: 'README.md', parts: ['# {{name}}\n\n{{useCase}}\n\n', 'readme-develop.md.tmpl'], proposeParts: ['readme-develop.md.tmpl'], propose: true, when: () => true },
   { path: 'CLAUDE.md', parts: ['claude-block.md.tmpl'], propose: true, when: () => true },
   { path: 'SECURITY.md', parts: ['security.md.tmpl'], when: () => true },
-  { path: '.github/workflows/ci.yml', parts: ['ci.base.yml.tmpl'], lines: true, when: (a) => isNew(a) },
-  { path: '.github/workflows/release.yml', parts: ['release.yml.tmpl'], lines: true, when: (a) => isNew(a) },
-  { path: '.github/dependabot.yml', parts: ['dependabot.yml.tmpl'], lines: true, when: (a) => isNew(a) && scansOf(a).includes('dependabot') },
-  { path: 'Dockerfile', parts: (a) => [`Dockerfile.${a.preset}.tmpl`], when: (a) => isNew(a) && dockerfileWanted(a) },
-  { path: '.dockerignore', parts: ['dockerignore.tmpl'], when: (a) => isNew(a) && dockerfileWanted(a) },
-  ...Object.values(STUB).map(([p, t]) => ({ path: p, parts: [t], when: (a, d) => isNew(a) && STUB[a.preset]?.[0] === p && !d.hasTests })),
+  { path: '.github/workflows/ci.yml', parts: ['ci.base.yml.tmpl'], lines: true, when: () => true },
+  { path: '.github/workflows/release.yml', parts: ['release.yml.tmpl'], lines: true, when: () => true },
+  { path: '.github/dependabot.yml', parts: ['dependabot.yml.tmpl'], lines: true, when: (a) => scansOf(a).includes('dependabot') },
+  { path: 'Dockerfile', parts: (a) => [`Dockerfile.${a.preset}.tmpl`], when: (a) => dockerfileWanted(a) },
+  { path: '.dockerignore', parts: ['dockerignore.tmpl'], when: (a) => dockerfileWanted(a) },
+  ...Object.values(STUB).map(([p, t]) => ({ path: p, parts: [t], when: (a, d) => STUB[a.preset]?.[0] === p && !d.hasTests })),
 ];
 
 // {{pin:owner/repo}} becomes `owner/repo@<sha> # <version>`; an image pin becomes `image@sha256:<digest>`.
+// {{pinver:ref}} gives the version only, for a tool that has no sha (an entry without `sha`).
 function resolvePins(text) {
-  return text.replace(/\{\{pin:([\w.:/-]+)\}\}/g, (_, ref) => {
-    const pin = PINS.find((p) => ref === p.ref || (!ref.includes(':') && ref.startsWith(`${p.ref}/`)));
+  return text.replace(/\{\{pinver:([\w.:/-]+)\}\}/g, (_, ref) => {
+    const pin = PINS.find((p) => p.ref === ref);
+    if (!pin) throw new Error(`no pin for ${ref}`);
+    return pin.version;
+  }).replace(/\{\{pin:([\w.:/-]+)\}\}/g, (_, ref) => {
+    const pin = PINS.find((p) => p.sha && (ref === p.ref || (!ref.includes(':') && ref.startsWith(`${p.ref}/`))));
     if (!pin) throw new Error(`no pin for ${ref}`);
     return pin.sha.startsWith('sha256:') ? `${ref}@${pin.sha}` : `${ref}@${pin.sha} # ${pin.version}`;
   });
@@ -229,12 +258,33 @@ function safePath(rel, projectDir) {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f\u0085\u2028\u2029]/;
+const MARKDOWN = /`|<!--|-->/;
+const SECRET = /ghp_[A-Za-z0-9]{20,}|github_pat_|gho_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|Bearer\s+\S+|-----BEGIN [A-Z ]*PRIVATE KEY|:\/\/[^\/\s:@]+:[^\/\s@]+@/;
+const MULTI_LINE = new Set(['domainRules']);
+
+// One function for every answer that reaches a rendered file. Errors name the answer, never its value.
+function sanitise(a) {
+  for (const [k, v] of Object.entries(a)) {
+    const items = Array.isArray(v) ? v : [v];
+    for (const item of items) {
+      if (typeof item !== 'string') continue;
+      const text = MULTI_LINE.has(k) ? item.replace(/\r\n/g, '\n') : item;
+      if (!MULTI_LINE.has(k) && /[\r\n]/.test(text)) throw new Error(`${k} must be one line: it contains a newline`);
+      if (CONTROL.test(text)) throw new Error(`${k} contains a control character`);
+      if (!KNOWN_IDS.has(k) && k !== 'check') continue;
+      if (MARKDOWN.test(text)) throw new Error(`${k} must not contain a backtick or an HTML comment marker`);
+      if (SECRET.test(text)) throw new Error(`${k} looks like a secret: refusing to write it`);
+    }
+  }
+}
+
 function check(a) {
   if (!a || typeof a !== 'object' || Array.isArray(a)) throw new Error('answers must be an object');
   if (!PRESETS.includes(a.preset)) throw new Error(`unknown preset: ${a.preset}`);
-  for (const k of COMMAND_KEYS) if (/[\r\n]/.test(str(a[k]))) throw new Error(`${k} must be one line: it contains a newline`);
-  for (const k of [...COMMAND_KEYS, 'runtime', 'imageName', 'port', 'healthEndpoint']) if (str(a[k]).includes('${{')) throw new Error(`${k} must not contain a GitHub expression`);
-  if (isNew(a) && str(a.runtime).trim() && !/^[\w.+-]+$/.test(str(a.runtime).trim())) throw new Error('runtime may hold only letters, digits and . + - _');
+  sanitise(a);
+  for (const k of [...COMMAND_KEYS, 'check', 'runtime', 'imageName', 'port', 'healthEndpoint']) if (str(a[k]).includes('${{')) throw new Error(`${k} must not contain a GitHub expression`);
+  if (str(a.runtime).trim() && !/^[\w.+-]+$/.test(str(a.runtime).trim())) throw new Error('runtime may hold only letters, digits and . + - _');
   const branch = str(a.defaultBranch).trim();
   if (branch && (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch.includes('..'))) throw new Error('defaultBranch must match [A-Za-z0-9._/-]+');
   if (a.image === 'yes') {
@@ -269,8 +319,26 @@ export function plan(answers, projectDir, detected = detectBasic(projectDir), op
   return out;
 }
 
+// Refuses a symbolic link or junction in any existing folder on the way to the target,
+// and a target whose real folder is outside the real project folder.
+function assertNoLinks(full, projectDir) {
+  const root = path.resolve(projectDir);
+  let cur = root;
+  let deepest = root;
+  for (const part of path.relative(root, path.dirname(full)).split(path.sep).filter(Boolean)) {
+    cur = path.join(cur, part);
+    let st;
+    try { st = fs.lstatSync(cur); } catch (err) { if (err.code === 'ENOENT') break; throw err; }
+    if (st.isSymbolicLink()) throw new Error(`refusing to write through a link: ${path.relative(root, cur)}`);
+    deepest = cur;
+  }
+  const rel = path.relative(fs.realpathSync(root), fs.realpathSync(deepest));
+  if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`path resolves outside the project: ${path.relative(root, full)}`);
+}
+
 export function write(list, projectDir) {
   const targets = list.map((e) => ({ e, full: safePath(e.path, projectDir) }));
+  for (const { e, full } of targets) if (e.action === 'create') assertNoLinks(full, projectDir);
   const written = [];
   for (const { e, full } of targets) {
     if (e.action !== 'create') continue;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { write, makeProject, answers } from './fixtures.mjs';
 
@@ -93,8 +94,20 @@ test('answers keys are the question ids plus fact ids, and values fit the option
   }
 });
 
-test('scans default follows access', () => {
-  const scans = Q.questions.find((q) => q.id === 'scans');
-  assert.deepEqual(answers('node', { access: 'public' }).scans, scans.default.public);
-  assert.deepEqual(answers('node', { access: 'private' }).scans, scans.default.private);
+test('scans default is a function of repository visibility and access', () => {
+  const d = Q.questions.find((q) => q.id === 'scans').default;
+  const scans = (access, repoVisibility) => answers('node', { access, repoVisibility }).scans;
+  assert.deepEqual(scans('private', 'private'), d.base);
+  assert.deepEqual(scans('private', 'public'), [...d.base, ...d.publicRepo]);
+  assert.deepEqual(scans('public', 'private'), [...d.base, ...d.publicAccess]);
+  assert.deepEqual(scans('public', 'public'), [...d.base, ...d.publicRepo, ...d.publicAccess]);
+});
+
+test('temp projects are removed when the process exits', () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const code = `import { makeProject } from './fixtures.mjs'; process.stdout.write(makeProject('node'));`;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: here, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.startsWith(os.tmpdir()), r.stdout);
+  assert.ok(!fs.existsSync(r.stdout), 'the temp project survived the process');
 });

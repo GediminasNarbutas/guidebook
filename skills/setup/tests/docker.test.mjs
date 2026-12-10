@@ -8,7 +8,7 @@ import { makeProject, answers } from './fixtures.mjs';
 
 const D = { date: '2026-12-10' };
 const PINS = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'templates', 'pins.json'), 'utf8'));
-const DIGESTS = new Set(PINS.filter((p) => p.sha.startsWith('sha256:')).map((p) => p.sha));
+const DIGESTS = new Set(PINS.filter((p) => p.sha?.startsWith('sha256:')).map((p) => p.sha));
 const IMAGE = { image: 'yes', imageName: 'demo', startCommand: 'node server.js', port: '8080', healthEndpoint: '/health' };
 const RUNTIME = { node: '26', python: '3.12' };
 
@@ -57,11 +57,22 @@ test('the start command is JSON quoted into the CMD line', () => {
   assert.equal(text.split('\n').filter((l) => l.startsWith('CMD ')).length, 1);
 });
 
+test('the final stage copies root-owned files and runs as a user that cannot rewrite them', () => {
+  for (const preset of ['node', 'python']) {
+    const text = find(render(preset, { runtime: RUNTIME[preset] }), 'Dockerfile').content;
+    const last = text.slice(text.lastIndexOf('\nFROM '));
+    assert.match(last, /^COPY --from=build \/app \/app$/m, preset);
+    assert.doesNotMatch(last, /--chown|chmod|chown/, preset);
+    assert.doesNotMatch(last, /^USER (root|0)/m, preset);
+    assert.match(last, /^USER \w+$/m, preset);
+  }
+});
+
 test('.dockerignore comes with the Dockerfile and keeps secrets and history out', () => {
   const list = render('node', { runtime: '26' });
   const ignore = find(list, '.dockerignore');
   assert.equal(ignore.action, 'create');
-  for (const line of ['.git', '.env', 'node_modules']) assert.ok(ignore.content.split('\n').includes(line), line);
+  for (const line of ['.git', '.env', '.env.*', '.npmrc', 'node_modules']) assert.ok(ignore.content.split('\n').includes(line), line);
 });
 
 test('render throws when an image is wanted and healthEndpoint, startCommand or port is empty', () => {
@@ -94,6 +105,13 @@ test('an unpinned runtime gets a Dockerfile task in the plan instead of a Docker
   const noImage = find(render('node', { runtime: '26', image: 'no' }), 'docs/PLAN.md').content;
   assert.doesNotMatch(noImage, /Write the Dockerfile/);
   assert.doesNotMatch(find(render('node', { runtime: '26' }), 'docs/PLAN.md').content, /Write the Dockerfile/);
+});
+
+test('an existing Dockerfile means no Dockerfile task, whatever the runtime', () => {
+  for (const [preset, runtime] of [['go', '1.23'], ['node', '22'], ['other', '']]) {
+    const list = plan(answers(preset, { ...IMAGE, runtime }), makeProject('docker'), undefined, D);
+    assert.doesNotMatch(find(list, 'docs/PLAN.md').content, /Write the Dockerfile/, `${preset} ${runtime}`);
+  }
 });
 
 test('an existing Dockerfile is kept', () => {

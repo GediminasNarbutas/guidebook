@@ -12,7 +12,8 @@ FROM {{pin:python:3.12-slim}}
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 WORKDIR /app
 RUN useradd --system --uid 10001 --no-create-home app
-COPY --from=build --chown=app:app /app /app
+# Files stay owned by root, so the app user cannot rewrite its own code.
+COPY --from=build /app /app
 USER app
 EXPOSE {{port}}
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 CMD {{healthcheckJson}}

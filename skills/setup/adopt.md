@@ -19,7 +19,7 @@ A project may keep rules about its own domain: content, data safety, scraping li
 Show the rule, say which kind it is, and offer `retire` or an edit that removes the loosening. Do not move on until none is left.
 
 ## Preview
-1. Rows for existing files read `exists`. Gaps (a missing CI job, scan, release workflow, `SECURITY.md`, `.dockerignore`) are listed as proposals with the file they would change.
+1. Rows for existing files read `exists`. A missing file (plan, changelog, release workflow, Dependabot, `SECURITY.md`, `.dockerignore`) reads `create`, from the same templates as a new project. A gap inside a kept file (a missing CI job or scan) is listed as a plan task, not written by hand.
 2. `README.md` and `CLAUDE.md` rows read `propose`: show the diff. The `CLAUDE.md` block is added or replaced between its markers. The rest of the file stays.
 3. Plan changes: setup tasks and dated decisions to append. Show them in full.
 4. `.guidebook/config.json` is created or merged. Show the merged result.

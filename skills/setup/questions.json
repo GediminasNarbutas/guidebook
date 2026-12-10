@@ -5,18 +5,18 @@
     { "id": "defaultBranch", "default": "main" }
   ],
   "presetDefaults": {
-    "node": { "runtime": "26", "cmdInstall": "npm ci", "cmdLint": "detect", "cmdTypecheck": "detect", "cmdTest": "detect", "cmdBuild": "detect", "audit": "npm audit --audit-level=high" },
-    "python": { "runtime": "3.12", "cmdInstall": "uv sync", "cmdLint": "uv run ruff check .", "cmdTypecheck": "", "cmdTest": "uv run python -m unittest discover -s tests", "cmdBuild": "", "audit": "uvx pip-audit" },
-    "go": { "runtime": null, "cmdInstall": "go mod download", "cmdLint": "go vet ./...", "cmdTypecheck": "", "cmdTest": "go test ./...", "cmdBuild": "go build ./...", "audit": "govulncheck" },
-    "docker": { "runtime": null, "cmdInstall": null, "cmdLint": null, "cmdTypecheck": null, "cmdTest": null, "cmdBuild": null, "audit": "" },
-    "other": { "runtime": null, "cmdInstall": null, "cmdLint": null, "cmdTypecheck": null, "cmdTest": null, "cmdBuild": null, "audit": "" }
+    "node": { "runtime": "26", "cmdInstall": "npm ci", "cmdLint": "detect", "cmdTypecheck": "detect", "cmdTest": "detect", "cmdBuild": "detect", "audit": "npm audit --audit-level=high", "fresh": { "cmdLint": "", "cmdTypecheck": "", "cmdTest": "npm test", "cmdBuild": "" } },
+    "python": { "runtime": "3.12", "cmdInstall": "uv sync", "cmdLint": "uv run ruff check .", "cmdTypecheck": "", "cmdTest": "uv run python -m unittest discover -s tests", "cmdBuild": "", "audit": "uvx pip-audit", "fresh": { "cmdLint": "uv run ruff check .", "cmdTypecheck": "", "cmdTest": "uv run python -m unittest discover -s tests", "cmdBuild": "" } },
+    "go": { "runtime": null, "cmdInstall": "go mod download", "cmdLint": "go vet ./...", "cmdTypecheck": "", "cmdTest": "go test ./...", "cmdBuild": "go build ./...", "audit": "govulncheck", "fresh": { "cmdLint": "go vet ./...", "cmdTypecheck": "", "cmdTest": "go test ./...", "cmdBuild": "go build ./..." } },
+    "docker": { "runtime": null, "cmdInstall": null, "cmdLint": null, "cmdTypecheck": null, "cmdTest": null, "cmdBuild": null, "audit": "", "fresh": { "cmdLint": null, "cmdTypecheck": null, "cmdTest": null, "cmdBuild": null } },
+    "other": { "runtime": null, "cmdInstall": null, "cmdLint": null, "cmdTypecheck": null, "cmdTest": null, "cmdBuild": null, "audit": "", "fresh": { "cmdLint": null, "cmdTypecheck": null, "cmdTest": null, "cmdBuild": null } }
   },
   "questions": [
     { "id": "type", "group": "Project", "type": "choice", "prompt": "What kind of project is this?", "options": ["app", "website", "service", "game", "cli", "library"] },
     { "id": "useCase", "group": "Project", "type": "text", "prompt": "Describe the project in one line." },
-    { "id": "access", "group": "Project", "type": "choice", "prompt": "Is the repository public or private?", "options": ["public", "private"] },
+    { "id": "access", "group": "Project", "type": "choice", "prompt": "Who can reach the running app: anyone (public) or only a private audience (private)?", "options": ["public", "private"] },
     { "id": "repoName", "group": "Project", "type": "text", "prompt": "What is the name of the new repository?", "when": { "id": "mode", "in": ["new"] } },
-    { "id": "repoVisibility", "group": "Project", "type": "choice", "prompt": "Should the new repository be public or private?", "options": ["public", "private"], "when": { "id": "mode", "in": ["new"] } },
+    { "id": "repoVisibility", "group": "Project", "type": "choice", "prompt": "Should the GitHub repository be public or private?", "options": ["public", "private"] },
     { "id": "domainRules", "group": "Project rules", "type": "text", "prompt": "List any hard rules of this project's domain (content, data safety, scraping limits), or leave empty." },
     { "id": "devEnv", "group": "Environment", "type": "choice", "prompt": "Where does development run?", "options": ["local", "remote", "container"] },
     { "id": "targets", "group": "Environment", "type": "list", "prompt": "Which operating systems must build and tests cover?", "options": ["linux", "windows", "macos"] },
@@ -32,11 +32,8 @@
     {
       "id": "scans", "group": "Security", "type": "list",
       "prompt": "Which security scans should run? Add or drop any.",
-      "options": ["audit", "dependabot", "secrets", "codeql", "imageScan", "securityMd", "securityMilestone"],
-      "default": {
-        "private": ["audit", "dependabot", "secrets", "securityMd"],
-        "public": ["audit", "dependabot", "secrets", "securityMd", "codeql", "imageScan", "securityMilestone"]
-      }
+      "options": ["audit", "dependabot", "secrets", "codeql", "imageScan", "securityMilestone"],
+      "default": { "base": ["audit", "dependabot", "secrets"], "publicRepo": ["codeql"], "publicAccess": ["imageScan", "securityMilestone"] }
     },
     { "id": "image", "group": "Release", "type": "choice", "prompt": "Should a container image be built and released?", "options": ["yes", "no"], "when": { "id": "type", "in": ["service", "website"] } },
     { "id": "imageName", "group": "Release", "type": "text", "prompt": "What is the image name?", "when": { "id": "image", "in": ["yes"] } },

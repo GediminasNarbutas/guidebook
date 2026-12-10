@@ -12,5 +12,6 @@
   { "ref": "zricethezav/gitleaks", "sha": "sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f", "version": "digest-pinned", "date": "2026-12-10" },
   { "ref": "node:26-slim", "sha": "sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818", "version": "26-slim", "date": "2026-12-10" },
   { "ref": "python:3.12-slim", "sha": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016", "version": "3.12-slim", "date": "2026-12-10" },
-  { "ref": "ghcr.io/astral-sh/uv", "sha": "sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af", "version": "0.13.13", "date": "2026-12-10" }
+  { "ref": "ghcr.io/astral-sh/uv", "sha": "sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af", "version": "0.13.13", "date": "2026-12-10" },
+  { "ref": "pypi:pip-audit", "version": "2.10.1", "date": "2026-12-10" }
 ]

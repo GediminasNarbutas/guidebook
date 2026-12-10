@@ -9,5 +9,6 @@
       - uses: {{pin:actions/setup-go}}
         with:
           {{goVersionLine}}
+      # govulncheck is pinned by version, not by hash: Go's checksum database verifies the module.
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...

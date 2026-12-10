@@ -9,7 +9,7 @@ import { yamlProblems } from './yaml-check.mjs';
 
 const D = { date: '2026-12-10' };
 const PINS = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'templates', 'pins.json'), 'utf8'));
-const SHAS = new Set(PINS.map((p) => p.sha));
+const SHAS = new Set(PINS.map((p) => p.sha).filter(Boolean));
 const PRESETS = ['node', 'python', 'go', 'docker', 'other'];
 const TARGETS = [['linux'], ['linux', 'windows'], ['linux', 'windows', 'macos']];
 const IMAGE = { imageName: 'demo', startCommand: 'node server.js', port: '3000', healthEndpoint: '/health' };
@@ -43,8 +43,8 @@ function runLines(text) {
 }
 
 function eachCase(fn) {
-  for (const preset of PRESETS) for (const access of ['private', 'public']) for (const targets of TARGETS) for (const image of ['no', 'yes']) {
-    fn({ preset, access, targets, image }, `${preset} ${access} ${targets.join('+')} image ${image}`);
+  for (const preset of PRESETS) for (const repoVisibility of ['private', 'public']) for (const access of ['private', 'public']) for (const targets of TARGETS) for (const image of ['no', 'yes']) {
+    fn({ preset, repoVisibility, access, targets, image }, `${preset} repo ${repoVisibility} access ${access} ${targets.join('+')} image ${image}`);
   }
 }
 
@@ -65,7 +65,7 @@ test('workflows are structurally sound, pinned, least-privilege and bounded', ()
       assert.doesNotMatch(text, /pull_request_target/, label);
       assert.match(text, /^permissions:\n {2}contents: read\n(?! )/m, label);
       assert.equal(text.match(/^permissions:/gm).length, 1, label);
-      assert.match(text, /^concurrency:\n(?: {2}.*\n)*? {2}cancel-in-progress: true\n/m, label);
+      assert.match(text, new RegExp(`^concurrency:\\n(?: {2}.*\\n)*? {2}cancel-in-progress: ${p.endsWith('ci.yml')}\\n`, 'm'), `${label} ${p}`);
       for (const line of text.split('\n')) {
         const m = /^\s*(?:- )?uses: (\S+)$/.exec(line);
         if (!m) continue;
@@ -86,7 +86,7 @@ test('workflows are structurally sound, pinned, least-privilege and bounded', ()
   });
 });
 
-test('CI: matrix from targets, one check step, scans by access, Trivy only with an image', () => {
+test('CI: matrix from targets, one check step, CodeQL by repository visibility, Trivy by access', () => {
   const os = { linux: 'ubuntu-latest', windows: 'windows-latest', macos: 'macos-latest' };
   eachCase((c, label) => {
     const text = file(render(c.preset, c), '.github/workflows/ci.yml');
@@ -95,12 +95,13 @@ test('CI: matrix from targets, one check step, scans by access, Trivy only with 
     assert.equal(text.match(/run: node scripts\/check\.mjs$/gm).length, 1, label);
     assert.ok(j.gitleaks, label);
     assert.match(text, /zricethezav\/gitleaks@sha256:[0-9a-f]{64}/, label);
-    assert.equal(Boolean(j.codeql), c.access === 'public', label);
+    assert.equal(Boolean(j.codeql), c.repoVisibility === 'public', label);
     assert.equal(Boolean(j.trivy), c.access === 'public' && c.image === 'yes' && ['node', 'python'].includes(c.preset), label);
     assert.equal(Boolean(j.audit), ['node', 'python', 'go'].includes(c.preset), label);
-    if (c.access === 'private') assert.doesNotMatch(text, /codeql|trivy/i, label);
+    if (c.repoVisibility === 'private') assert.doesNotMatch(text, /codeql/i, label);
+    if (c.access === 'private') assert.doesNotMatch(text, /trivy/i, label);
     if (c.preset === 'node') assert.match(j.audit, /run: npm audit --audit-level=high$/m, label);
-    if (c.preset === 'python') assert.match(j.audit, /uvx pip-audit/, label);
+    if (c.preset === 'python') assert.match(j.audit, /uvx pip-audit@2\.10\.1 /, label);
     if (c.preset === 'go') assert.match(j.audit, /govulncheck/, label);
     if (j.codeql) {
       const langs = { node: 'javascript-typescript, actions', python: 'python, actions', go: 'go, actions', docker: 'actions', other: 'actions' }[c.preset];
@@ -155,10 +156,12 @@ test('runtime, image name and port are validated', () => {
   assert.ok(p({ imageName: 'my-org/app_1.x' }));
 });
 
-test('private repositories and public ones differ only in the public scans', () => {
-  const names = (access) => Object.keys(jobs(file(render('node', { access, image: 'yes' }), '.github/workflows/ci.yml')));
-  assert.deepEqual(names('private'), ['check', 'gitleaks', 'audit']);
-  assert.deepEqual(names('public'), ['check', 'gitleaks', 'audit', 'codeql', 'trivy']);
+test('scans follow repository visibility (CodeQL) and access (image scan)', () => {
+  const names = (access, repoVisibility) => Object.keys(jobs(file(render('node', { access, repoVisibility, image: 'yes' }), '.github/workflows/ci.yml')));
+  assert.deepEqual(names('private', 'private'), ['check', 'gitleaks', 'audit']);
+  assert.deepEqual(names('private', 'public'), ['check', 'gitleaks', 'audit', 'codeql']);
+  assert.deepEqual(names('public', 'private'), ['check', 'gitleaks', 'audit', 'trivy']);
+  assert.deepEqual(names('public', 'public'), ['check', 'gitleaks', 'audit', 'codeql', 'trivy']);
 });
 
 test('the image scan job needs a rendered or existing Dockerfile', () => {
@@ -189,16 +192,25 @@ test('release: tag trigger, verify job with checks: read, publish job after it',
     assert.match(text, /on:\n {2}push:\n {4}tags:\n {6}- "v\[0-9\]\+\.\[0-9\]\+\.\[0-9\]\+"\n/, label);
     assert.doesNotMatch(text, /workflow_dispatch|branches:/, label);
     assert.match(j.verify, /checks: read/, label);
+    assert.match(j.verify, /actions: read/, label);
+    assert.match(j.verify, /fetch-depth: 0/, label);
+    assert.match(j.verify, /^ {6}DEFAULT_BRANCH: "main"$/m, label);
+    assert.match(j.verify, /git merge-base --is-ancestor "\$SHA" "origin\/\$DEFAULT_BRANCH"/, label);
+    assert.match(j.verify, /gh api "repos\/\$REPO\/actions\/workflows\/ci\.yml\/runs\?head_sha=\$SHA&status=success&per_page=1" --jq '\.total_count'/, label);
+    assert.doesNotMatch(text.split('\n  publish:')[0], /any check run/i, label);
+    assert.doesNotMatch(j.publish, /^ {6}GH_TOKEN:/m, label);
+    assert.match(j.publish, /^ {10}GH_TOKEN: \$\{\{ github\.token \}\}$/m, label);
     assert.match(j.verify, /RUN_ID: \$\{\{ github\.run_id \}\}/, label);
     assert.match(j.verify, /No check runs found/, label);
     assert.match(j.verify, /select\(\.status != "completed" or \(\.conclusion != "success" and \.conclusion != "skipped" and \.conclusion != "neutral"\)\)/, label);
     assert.match(j.verify, /CHANGELOG\.md has no section/, label);
     assert.match(j.publish, /needs: verify/, label);
     assert.match(j.publish, /contents: write/, label);
-    assert.equal(/packages: write/.test(j.publish), c.image === 'yes', label);
-    assert.equal(/ghcr\.io\/\$\{\{ github\.repository_owner \}\}\/demo/.test(j.publish), c.image === 'yes', label);
-    assert.equal(/type=sha,format=long/.test(j.publish), c.image === 'yes', label);
-    assert.equal(/Image digest/.test(j.publish), c.image === 'yes', label);
+    const built = c.image === 'yes' && ['node', 'python'].includes(c.preset);
+    assert.equal(/packages: write/.test(j.publish), built, label);
+    assert.equal(/ghcr\.io\/\$\{\{ github\.repository_owner \}\}\/demo/.test(j.publish), built, label);
+    assert.equal(/type=sha,format=long/.test(j.publish), built, label);
+    assert.equal(/Image digest/.test(j.publish), built, label);
     assert.match(j.publish, /gh release create "\$TAG"/, label);
     assert.match(j.publish, /^ {6}TAG: \$\{\{ github\.ref_name \}\}$/m, label);
   });
@@ -230,9 +242,41 @@ test('dependabot: weekly, grouped, the stack ecosystem, docker only with a Docke
   assert.ok(!file(render('node', { scans: ['audit', 'secrets'] }), '.github/dependabot.yml'));
 });
 
-test('adopt projects get none of these files', () => {
-  const list = render('node', { mode: 'adopt', image: 'yes' });
-  assert.ok(!list.some((e) => e.path.startsWith('.github/') || /^\.?[Dd]ocker/.test(e.path)));
+test('adopt projects get the missing workflow files, and an existing ci.yml is kept', () => {
+  const list = render('node', { mode: 'adopt', image: 'yes' }, 'adopt-node');
+  const action = (p) => list.find((e) => e.path === p)?.action;
+  assert.equal(action('.github/workflows/ci.yml'), 'exists');
+  assert.equal(action('.github/workflows/release.yml'), 'create');
+  assert.equal(action('.github/dependabot.yml'), 'create');
+  assert.equal(action('Dockerfile'), 'create');
+});
+
+test('release image steps and packages: write need a rendered or existing Dockerfile', () => {
+  const rel = (preset, over, kind) => file(render(preset, { image: 'yes', ...over }, kind), '.github/workflows/release.yml');
+  const has = (text) => /packages: write/.test(text) && /build-push-action/.test(text) && /Image digest/.test(text);
+  assert.ok(has(rel('node', { runtime: '26' })));
+  assert.ok(!has(rel('node', { runtime: '22' })));
+  assert.ok(!/packages: write|build-push-action|DIGEST/.test(rel('node', { runtime: '22' })));
+  assert.ok(has(rel('go', { runtime: '1.23' }, 'docker')));
+  assert.ok(!/packages: write/.test(rel('go', { runtime: '1.23' })));
+  assert.ok(!/packages: write/.test(rel('node', { runtime: '26', image: 'no' })));
+  assert.deepEqual(yamlProblems(rel('node', { runtime: '22' })), []);
+});
+
+test('pinned tools: setup-uv has a version, pip-audit is pinned, pinver gives the version only', () => {
+  const uv = PINS.find((p) => p.ref === 'ghcr.io/astral-sh/uv').version;
+  const audit = PINS.find((p) => p.ref === 'pypi:pip-audit');
+  assert.ok(audit && !audit.sha && /^\d+\.\d+(\.\d+)?$/.test(audit.version) && audit.date, 'pip-audit pin');
+  const text = file(render('python', { access: 'public' }), '.github/workflows/ci.yml');
+  const setups = text.split('\n').filter((l) => /astral-sh\/setup-uv@/.test(l));
+  assert.equal(setups.length, 2);
+  assert.equal(text.match(new RegExp(`^ {10}version: "${uv.replaceAll('.', '\\.')}"$`, 'gm')).length, 2);
+  assert.ok(text.includes(`uvx pip-audit@${audit.version} -r`));
+  assert.deepEqual(yamlProblems(text), []);
+  const go = file(render('go'), '.github/workflows/ci.yml');
+  assert.match(go, /# govulncheck.*checksum database/);
+  assert.match(go, /govulncheck@v1\.8\.0/);
+  assert.doesNotMatch(text, /\{\{pinver/);
 });
 
 test('rendering twice gives identical workflow bytes', () => {
