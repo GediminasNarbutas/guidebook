@@ -53,6 +53,18 @@ const KINDS = {
     '.guidebook/config.json': json({ planPath: 'docs/plans/app.plan.md' }),
     'docs/plans/app.plan.md': '# Plan\n\n### M0 Start\n\n- [ ] First task\n',
   }),
+  // One CI workflow that also runs on tags: it is both the CI and the release workflow.
+  'adopt-ci-tags': () => ({
+    'package.json': json({ name: 'tags', version: '1.0.0', private: true, scripts: { test: 'node --test' } }),
+    'package-lock.json': json({ name: 'tags', lockfileVersion: 3 }),
+    '.github/workflows/ci.yml': 'name: ci\non:\n  push:\n    branches: [main]\n    tags: ["v*"]\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm test\n',
+  }),
+  // planPath is configured, its file is missing, and there is no docs/PLAN.md.
+  'adopt-planpath-missing': () => ({
+    'package.json': json({ name: 'pp', version: '1.0.0', private: true, scripts: { test: 'node --test' } }),
+    'package-lock.json': json({ name: 'pp', lockfileVersion: 3 }),
+    '.guidebook/config.json': json({ planPath: 'plans/p.md' }),
+  }),
   'plan-conflict': () => ({ 'docs/PLAN.md': '# Plan\n\nSome notes without milestones.\n' }),
 };
 

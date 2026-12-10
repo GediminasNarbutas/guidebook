@@ -22,7 +22,8 @@ const TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?$|_test\.go$|(^|\/)test_[^/]*\.py
 
 // What exists in the project: the full detect() of detect.mjs, run here and never read from a file.
 // Only the remote needs git; every other git question is answered "unknown" so render stays fast.
-// A caller (a test) may pass its own object instead: { exists(rel), hasTests, found?: { kind: path }, owner? }.
+// A caller (a test) may pass its own object instead: { exists(rel), hasTests, found?: { kind: path }, owner?, planPath?, ciFiles? }.
+// planPath: the configured plan path when its file is missing. ciFiles: the detected CI workflows with their triggers.
 const FOUND_KEYS = ['plan', 'ci', 'release', 'dependabot', 'dockerfile', 'changelog', 'readme', 'security'];
 const GITHUB_REMOTE = /^(?:[a-z+]+:\/\/)?(?:git@)?github\.com[:/]([A-Za-z0-9._-]+)\//i;
 export function scan(projectDir) {
@@ -50,7 +51,10 @@ export function scan(projectDir) {
     }
     return false;
   };
-  return { exists, hasTests: walk(root, '', 0), found, owner };
+  const triggers = items.workflows.status === 'found' ? items.workflows.value : {};
+  const ciFiles = items.ci.status === 'found' ? items.ci.value.map((p) => ({ path: p.replace(/\\/g, '/'), triggers: triggers[p] ?? [] })) : [];
+  const planPath = items.plan.status === 'missing' && typeof items.plan.value === 'string' ? items.plan.value : null;
+  return { exists, hasTests: walk(root, '', 0), found, owner, planPath, ciFiles };
 }
 
 // {{key}} substitution only, in one pass: values are never read as templates.
@@ -88,7 +92,7 @@ function tools(a) {
 // Where a file kind lives in the project, or null. Detect's path wins; a caller's own object falls back to the fixed path.
 const FIXED = { plan: 'docs/PLAN.md', ci: '.github/workflows/ci.yml', release: '.github/workflows/release.yml', dependabot: '.github/dependabot.yml', dockerfile: 'Dockerfile', changelog: 'CHANGELOG.md', readme: 'README.md', security: 'SECURITY.md' };
 const at = (d, kind) => d.found?.[kind] ?? (d.found ? null : d.exists(FIXED[kind]) ? FIXED[kind] : null);
-const CI_FILE = /^[A-Za-z0-9._-]+\.ya?ml$/;
+const CI_FILE = /^[A-Za-z0-9._-]+\.ya?ml$/i;
 // The file name of the CI workflow the release query asks about: the detected one, else the one setup renders.
 function ciFileOf(d) {
   const p = at(d, 'ci');
@@ -97,6 +101,32 @@ function ciFileOf(d) {
   if (!CI_FILE.test(name)) throw new Error('the CI workflow file name must match [A-Za-z0-9._-]+.yml or .yaml: rename it, then run setup again');
   return name;
 }
+// Picks the CI workflow among the detected ones: the only one that runs on push, else the one ciWorkflow names.
+// Otherwise throws with the candidates, so the skill can ask the owner and store the answer as ciWorkflow.
+function resolveCi(a, d) {
+  if (!Array.isArray(d.ciFiles) || !d.ciFiles.length) return d;
+  const onPush = d.ciFiles.filter((w) => w.triggers.includes('push'));
+  const want = str(a.ciWorkflow).trim().replace(/\\/g, '/');
+  const pick = onPush.length === 1 ? onPush[0].path : d.ciFiles.find((w) => want && (w.path === want || w.path.split('/').pop() === want))?.path;
+  if (!pick) {
+    const names = (onPush.length ? onPush : d.ciFiles).map((w) => w.path.split('/').pop()).join(', ');
+    throw new Error(`ciWorkflow: ${onPush.length ? 'several CI workflows run on push' : 'no CI workflow runs on push'}; set ciWorkflow to the CI workflow, one of: ${names}`);
+  }
+  return { ...d, found: { ...d.found, ci: pick } };
+}
+// The plan row's path: the detected plan, else the configured planPath (relative and inside the project), else docs/PLAN.md.
+function planRow(d, projectDir) {
+  const p = at(d, 'plan') ?? d.planPath ?? FIXED.plan;
+  if (p === FIXED.plan) return p;
+  const rel = String(p).replace(/\\/g, '/');
+  try {
+    if (/^\/|^[A-Za-z]:/.test(rel)) throw new Error('absolute');
+    safePath(rel, projectDir);
+  } catch {
+    throw new Error('planPath in .guidebook/config.json must be a relative path inside the project, and not the config file');
+  }
+  return path.posix.normalize(rel);
+}
 const NAME_PART = /^[A-Za-z0-9._-]+$/;
 // The module path for `go mod init`: the GitHub owner from the remote and the repository name, else a placeholder the skill asks about.
 function modulePath(a, d) {
@@ -104,7 +134,8 @@ function modulePath(a, d) {
   return typeof d.owner === 'string' && NAME_PART.test(d.owner) && NAME_PART.test(repo) ? `github.com/${d.owner}/${repo}` : '<module path>';
 }
 
-// Tasks M0 lists for setup.
+// Tasks M0 lists for setup. The no-steps task matches the message of a rendered check with zero steps.
+const NO_STEPS_TASK = "Add the project's check commands to `scripts/check.mjs`: none are configured.";
 const LOCK_TASKS = [
   ['node', 'package-lock.json', () => 'Run `npm install --package-lock-only` and commit the lockfile.'],
   ['python', 'uv.lock', () => 'Run `uv lock` and commit `uv.lock`.'],
@@ -112,6 +143,7 @@ const LOCK_TASKS = [
 ];
 function setupTasks(a, d) {
   const tasks = LOCK_TASKS.filter(([preset, file]) => a.preset === preset && !d.exists(file)).map(([, , task]) => task(a, d));
+  if (!str(a.check).trim() && !checkSteps(a).length && !d.exists('scripts/check.mjs')) tasks.push(NO_STEPS_TASK);
   if (at(d, 'ci') && !at(d, 'release')) tasks.push(`Confirm \`${ciFileOf(d)}\` runs on pushes to the default branch; the release workflow requires a successful run for the tagged commit.`);
   tasks.push('Harden the GitHub repository: ruleset on the default branch, tag protection for `v*`, and private vulnerability reporting where it applies.');
   if (a.repoVisibility === 'public') tasks.push('Choose a licence and add the LICENSE file.');
@@ -334,17 +366,24 @@ function check(a) {
   }
 }
 
-export function plan(answers, projectDir, detected = scan(projectDir), opts = {}) {
+// The invariant, held here for every row: a kind the project already has is never created again (the row
+// shows its path), a row whose own path is on disk is never create, and no path is listed twice.
+export function plan(answers, projectDir, scanned = scan(projectDir), opts = {}) {
   check(answers);
   const date = opts.date ?? today();
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) throw new Error(`invalid date, expected YYYY-MM-DD: ${date}`);
+  const detected = resolveCi(answers, scanned);
   const v = values(answers, detected, date);
   const out = [];
+  const listed = new Set();
   for (const e of MANIFEST) {
     if (!e.when(answers, detected)) continue;
-    // A kind the project already has, at whatever path, is never created again: the row shows that path.
-    const there = e.kind ? at(detected, e.kind) : detected.exists(e.path) ? e.path : null;
-    const rowPath = there ?? e.path;
+    const kindAt = e.kind ? at(detected, e.kind) : null;
+    const rowPath = e.kind === 'plan' ? planRow(detected, projectDir) : kindAt ?? e.path;
+    const there = kindAt ?? (detected.exists(rowPath) ? rowPath : null);
+    // One row per path: a workflow that is both CI and release keeps its CI row only.
+    if (listed.has(rowPath.toLowerCase())) continue;
+    listed.add(rowPath.toLowerCase());
     safePath(rowPath, projectDir);
     const action = !there ? 'create' : e.propose ? 'propose' : 'exists';
     // An existing release workflow: nothing to render, and the template needs a CI file of its own.

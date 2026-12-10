@@ -8,9 +8,9 @@ import { makeProject, write } from './fixtures.mjs';
 import { detect, SAFE_GIT_ARGS } from '../detect.mjs';
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'detect.mjs');
-const KINDS = ['empty', 'node', 'python', 'go', 'docker', 'other', 'adopt-node', 'adopt-custom', 'plan-conflict'];
+const KINDS = ['empty', 'node', 'python', 'go', 'docker', 'other', 'adopt-node', 'adopt-custom', 'adopt-ci-tags', 'adopt-planpath-missing', 'plan-conflict'];
 const ITEMS = [
-  'stack', 'runtime', 'packageManager', 'commands', 'check', 'ci', 'release', 'dependabot', 'dockerfile', 'plan',
+  'stack', 'runtime', 'packageManager', 'commands', 'check', 'ci', 'release', 'workflows', 'dependabot', 'dockerfile', 'plan',
   'ruleFiles', 'defaultBranch', 'remote', 'repoVisibility', 'tags', 'licence', 'changelog', 'readme', 'security', 'hook', 'tests', 'config', 'setupAnswers',
 ];
 const noGit = () => null;
@@ -148,6 +148,44 @@ test('ci, release, dependabot, dockerfile', () => {
   const o = detect(only, noGit).items;
   assert.equal(o.ci.status, 'missing');
   assert.equal(o.release.status, 'found');
+});
+
+test('workflows: triggers per file in the three forms of on, push means pushes to branches', () => {
+  const root = makeProject('empty');
+  const w = (f, text) => write(root, `.github/workflows/${f}`, text);
+  w('a.yml', 'name: a\non: push\njobs: {}\n');
+  w('b.yml', 'name: b\non: [push, pull_request]\njobs: {}\n');
+  w('c.yml', 'name: c\non:\n  push:\n    branches: [main]\n    tags: ["v*"]\n  pull_request:\n  workflow_dispatch:\njobs:\n  x:\n    steps:\n      - with:\n          tags: latest\n');
+  w('d.yaml', 'name: d\non:\n  schedule:\n    - cron: "0 0 * * 1"\njobs: {}\n');
+  w('e.yml', 'name: e\non:\n  push:\n    tags: [v*]\njobs: {}\n');
+  w('f.yml', 'name: f\n"on":\n  - push\n  - workflow_dispatch\njobs: {}\n');
+  w('g.yml', 'name: g\non:\n  push: {}\njobs:\n  x:\n    steps:\n      - with:\n          tags: latest\n');
+  const { workflows, ci, release } = detect(root, noGit).items;
+  assert.deepEqual(workflows, {
+    status: 'found',
+    source: '.github/workflows',
+    value: {
+      '.github/workflows/a.yml': ['push'],
+      '.github/workflows/b.yml': ['push', 'pull_request'],
+      '.github/workflows/c.yml': ['push', 'pull_request', 'tags', 'workflow_dispatch'],
+      '.github/workflows/d.yaml': ['schedule'],
+      '.github/workflows/e.yml': ['tags'],
+      '.github/workflows/f.yml': ['push', 'workflow_dispatch'],
+      '.github/workflows/g.yml': ['push'],
+    },
+  });
+  // c runs on branch pushes and on tags: it is CI and release. e is release only. g's `tags:` is a step input, not a trigger.
+  assert.deepEqual(ci.value, ['a.yml', 'b.yml', 'c.yml', 'd.yaml', 'f.yml', 'g.yml'].map((f) => `.github/workflows/${f}`));
+  assert.deepEqual(release.value, ['.github/workflows/c.yml', '.github/workflows/e.yml']);
+  assert.equal(detect(makeProject('empty'), noGit).items.workflows.status, 'missing');
+  const both = detect(makeProject('adopt-ci-tags'), noGit).items;
+  assert.deepEqual(both.ci.value, ['.github/workflows/ci.yml']);
+  assert.deepEqual(both.release.value, ['.github/workflows/ci.yml']);
+});
+
+test('a configured planPath whose file is missing: plan is missing and its value is the planPath', () => {
+  assert.deepEqual(detect(makeProject('adopt-planpath-missing'), noGit).items.plan, { status: 'missing', value: 'plans/p.md', source: null });
+  assert.deepEqual(detect(makeProject('empty'), noGit).items.plan, { status: 'missing', value: null, source: null });
 });
 
 test('plan', () => {

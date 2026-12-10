@@ -131,14 +131,15 @@ function detect(projectDir, git = defaultGit) {
     else items.check = missing();
   }
 
-  // ci, release
-  const wf = files('.github/workflows').filter((f) => /\.ya?ml$/i.test(f));
-  const isRelease = (f) => /release|publish/i.test(f) || /^\s*tags\s*:/m.test(read(`.github/workflows/${f}`) ?? '');
+  // ci, release, workflows: one file can be CI, release, or both (it runs on branch pushes and on tags).
   const rel = (f) => `.github/workflows/${f}`;
-  const ci = wf.filter((f) => !isRelease(f)).map(rel);
-  const release = wf.filter(isRelease).map(rel);
+  const wf = files('.github/workflows').filter((f) => /\.ya?ml$/i.test(f)).map((f) => [f, triggers(read(rel(f)) ?? '')]);
+  const releaseName = (f) => /release|publish/i.test(f);
+  const release = wf.filter(([f, t]) => releaseName(f) || t.includes('tags')).map(([f]) => rel(f));
+  const ci = wf.filter(([f, t]) => !releaseName(f) && (!t.includes('tags') || t.includes('push') || t.includes('pull_request'))).map(([f]) => rel(f));
   items.ci = ci.length ? found(ci, '.github/workflows') : missing();
   items.release = release.length ? found(release, '.github/workflows') : missing();
+  items.workflows = wf.length ? found(Object.fromEntries(wf.map(([f, t]) => [rel(f), t])), '.github/workflows') : missing();
 
   // dependabot, dockerfile
   const dep = ['.github/dependabot.yml', '.github/dependabot.yaml'].find(exists);
@@ -152,7 +153,8 @@ function detect(projectDir, git = defaultGit) {
   const planFile = path.resolve(root, planPath);
   const inside = path.relative(root, planFile);
   const planText = inside.startsWith('..') || path.isAbsolute(inside) ? null : read(inside);
-  if (planText === null) items.plan = missing();
+  // A configured planPath whose file is missing is kept as the value: render creates the plan there.
+  if (planText === null) items.plan = missing(typeof config.planPath === 'string' && config.planPath.trim() ? config.planPath : null);
   else {
     const problems = [];
     if (!/^###\s+M\d+/m.test(planText)) problems.push('no ### M<n> heading');
@@ -231,9 +233,55 @@ function detect(projectDir, git = defaultGit) {
   }
 
   // fixed key order
-  const order = ['stack', 'runtime', 'packageManager', 'commands', 'check', 'ci', 'release', 'dependabot', 'dockerfile', 'plan', 'ruleFiles',
+  const order = ['stack', 'runtime', 'packageManager', 'commands', 'check', 'ci', 'release', 'workflows', 'dependabot', 'dockerfile', 'plan', 'ruleFiles',
     'defaultBranch', 'remote', 'repoVisibility', 'tags', 'licence', 'changelog', 'readme', 'security', 'hook', 'tests', 'config', 'setupAnswers'];
   return { items: Object.fromEntries(order.map((k) => [k, items[k]])) };
+}
+
+// The triggers of one workflow, read line by line from its `on:` key (no YAML parser), in EVENTS order.
+// `push` means pushes to branches; a push block whose only filters are tag filters gives `tags` alone.
+const EVENTS = ['push', 'pull_request', 'tags', 'schedule', 'workflow_dispatch'];
+const indent = (l) => /^ */.exec(l)[0].length;
+const keysOf = (s) => [...s.matchAll(/([\w-]+)\s*:/g)].map((m) => m[1]);
+function triggers(text) {
+  const lines = text.replace(/\r\n/g, '\n').split('\n').map((l) => l.replace(/\s+#.*$/, '').replace(/\s+$/, ''));
+  const i = lines.findIndex((l) => /^(on|"on"|'on')\s*:/.test(l));
+  if (i < 0) return [];
+  const got = new Set();
+  const add = (name, filters) => {
+    if (name !== 'push') { if (EVENTS.includes(name) && name !== 'tags') got.add(name); return; }
+    const tags = filters.some((k) => k === 'tags' || k === 'tags-ignore');
+    if (tags) got.add('tags');
+    if (!tags || filters.some((k) => k !== 'tags' && k !== 'tags-ignore')) got.add('push');
+  };
+  const rest = lines[i].replace(/^[^:]*:/, '').trim();
+  if (rest) {
+    for (const n of rest.replace(/[[\]{}]/g, '').split(',')) add(n.trim().split(/[\s:]/)[0], []);
+    return EVENTS.filter((e) => got.has(e));
+  }
+  const block = [];
+  for (const l of lines.slice(i + 1)) {
+    if (!l.trim()) continue;
+    if (indent(l) === 0) break;
+    block.push(l);
+  }
+  const base = block.length ? indent(block[0]) : 0;
+  block.forEach((l, j) => {
+    if (indent(l) !== base) return;
+    const item = /^\s*-\s*([\w-]+)/.exec(l);
+    if (item) return add(item[1], []);
+    const m = /^\s*([\w-]+)\s*:\s*(.*)$/.exec(l);
+    if (!m) return;
+    let filters = keysOf(m[2]);
+    if (!m[2]) {
+      const end = block.findIndex((x, k) => k > j && indent(x) <= base);
+      const sub = block.slice(j + 1, end < 0 ? block.length : end);
+      const level = sub.length ? indent(sub[0]) : 0;
+      filters = sub.filter((x) => indent(x) === level).flatMap((x) => keysOf(x).slice(0, 1));
+    }
+    add(m[1], filters);
+  });
+  return EVENTS.filter((e) => got.has(e));
 }
 
 // Protocol and URL with userinfo, query string and fragment removed; an unparseable URL is not echoed.

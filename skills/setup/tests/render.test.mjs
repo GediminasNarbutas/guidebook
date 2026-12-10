@@ -511,3 +511,97 @@ test('go mod init names the module path: GitHub remote owner, else a placeholder
   spawnSync('git', ['remote', 'add', 'origin', 'https://example.com/me/demo.git'], { cwd: other });
   assert.match(find(plan(answers('go'), other, undefined, D), 'docs/PLAN.md').content, /go mod init <module path>/);
 });
+
+// The invariant: no path twice, no create for a path on disk, no second file of a kind the project has.
+const KIND_NAMES = ['empty', 'node', 'python', 'go', 'docker', 'other', 'adopt-node', 'adopt-custom', 'adopt-ci-tags', 'adopt-planpath-missing', 'plan-conflict'];
+const PRESET_NAMES = ['node', 'python', 'go', 'docker', 'other'];
+function assertInvariant(list, dir, label) {
+  const seen = new Set();
+  for (const e of list) {
+    const key = e.path.toLowerCase();
+    assert.ok(!seen.has(key), `${label}: ${e.path} is listed twice`);
+    seen.add(key);
+    if (e.action === 'create') assert.ok(!fs.existsSync(path.join(dir, e.path)), `${label}: ${e.path} exists on disk but reads create`);
+  }
+}
+
+test('every fixture kind and every preset: no path twice and no create for a path that exists', () => {
+  for (const kind of KIND_NAMES) {
+    for (const preset of PRESET_NAMES) {
+      const dir = makeProject(kind);
+      for (const mode of ['new', 'adopt']) assertInvariant(plan(answers(preset, { mode }), dir, undefined, D), dir, `${kind} ${preset} ${mode}`);
+    }
+  }
+});
+
+test('a row whose own path exists reads exists or propose, even when the kind lookup misses it', () => {
+  const d = { exists: (p) => ['docs/PLAN.md', 'CLAUDE.md', 'scripts/check.mjs'].includes(p), hasTests: true, found: {} };
+  const list = plan(answers('node'), makeProject('empty'), d, D);
+  assert.equal(find(list, 'docs/PLAN.md').action, 'exists');
+  assert.equal(find(list, 'CLAUDE.md').action, 'propose');
+  assert.equal(find(list, 'scripts/check.mjs').action, 'exists');
+});
+
+test('adopt-ci-tags: one workflow is CI and release, one exists row, no release.yml', () => {
+  const dir = makeProject('adopt-ci-tags');
+  const list = plan(answers('node', { mode: 'adopt' }), dir, undefined, D);
+  assert.deepEqual(list.filter((e) => e.path.startsWith('.github/workflows/')).map((e) => [e.path, e.action]), [['.github/workflows/ci.yml', 'exists']]);
+  assert.doesNotMatch(find(list, 'docs/PLAN.md').content, /Confirm `/);
+});
+
+test('planPath configured and missing: the plan is created at planPath, never at an existing docs/PLAN.md', () => {
+  const dir = makeProject('adopt-planpath-missing');
+  const list = plan(answers('node', { mode: 'adopt' }), dir, undefined, D);
+  assert.equal(find(list, 'plans/p.md')?.action, 'create');
+  assert.match(find(list, 'plans/p.md').content, /### M0 Setup/);
+  assert.ok(!find(list, 'docs/PLAN.md'));
+  put(dir, 'docs/PLAN.md', '# Old\n');
+  const again = plan(answers('node', { mode: 'adopt' }), dir, undefined, D);
+  assert.equal(find(again, 'plans/p.md')?.action, 'create');
+  assert.notEqual(find(again, 'docs/PLAN.md')?.action, 'create');
+  assertInvariant(again, dir, 'planPath with docs/PLAN.md');
+  for (const bad of ['../out.md', path.join(os.tmpdir(), 'abs.md'), '/abs/p.md', '.guidebook/config.json']) {
+    const p = makeProject('empty');
+    put(p, '.guidebook/config.json', JSON.stringify({ planPath: bad }));
+    assert.throws(() => plan(answers('node', { mode: 'adopt' }), p, undefined, D), /planPath/, bad);
+  }
+});
+
+test('several CI workflows: the one that runs on push, else ciWorkflow, else an error listing the candidates', () => {
+  const dir = makeProject('empty');
+  put(dir, '.github/workflows/codeql.yml', 'name: codeql\non:\n  schedule:\n    - cron: "0 0 * * 1"\n');
+  put(dir, '.github/workflows/test.yml', 'name: test\non:\n  push:\n    branches: [main]\n');
+  const list = plan(answers('node'), dir, undefined, D);
+  assert.equal(find(list, '.github/workflows/test.yml')?.action, 'exists');
+  assert.ok(!find(list, '.github/workflows/codeql.yml'));
+  assert.match(find(list, '.github/workflows/release.yml').content, /actions\/workflows\/test\.yml\/runs/);
+  put(dir, '.github/workflows/lint.yml', 'name: lint\non: [push, pull_request]\n');
+  assert.throws(() => plan(answers('node'), dir, undefined, D), (err) => /ciWorkflow/.test(err.message) && /lint\.yml/.test(err.message) && /test\.yml/.test(err.message) && !/codeql/.test(err.message));
+  const picked = plan(answers('node', { ciWorkflow: 'lint.yml' }), dir, undefined, D);
+  assert.match(find(picked, '.github/workflows/release.yml').content, /actions\/workflows\/lint\.yml\/runs/);
+  assert.equal(find(picked, '.github/workflows/lint.yml')?.action, 'exists');
+  assert.ok(plan(answers('node', { ciWorkflow: '.github/workflows/test.yml' }), dir, undefined, D));
+  assert.throws(() => plan(answers('node', { ciWorkflow: 'nope.yml' }), dir, undefined, D), /ciWorkflow/);
+  const none = makeProject('empty');
+  put(none, '.github/workflows/codeql.yml', 'name: codeql\non:\n  schedule:\n    - cron: "0 0 * * 1"\n');
+  assert.throws(() => plan(answers('node'), none, undefined, D), /codeql\.yml/);
+  assert.match(find(plan(answers('node', { ciWorkflow: 'codeql.yml' }), none, undefined, D), '.github/workflows/release.yml').content, /workflows\/codeql\.yml\/runs/);
+});
+
+test('the CI file name check accepts .yml and .yaml in any case', () => {
+  const dir = makeProject('empty');
+  put(dir, '.github/workflows/Test.YML', 'name: x\non: push\n');
+  assert.match(find(plan(answers('node'), dir, undefined, D), '.github/workflows/release.yml').content, /workflows\/Test\.YML\/runs/);
+});
+
+test('a check with zero steps: a plan task says so, the script says the same and still exits 0', () => {
+  const dir = makeProject('empty');
+  const list = plan(answers('other'), dir, undefined, D);
+  const TASK = "Add the project's check commands to `scripts/check.mjs`: none are configured.";
+  assert.ok(find(list, 'docs/PLAN.md').content.includes(`- [ ] ${TASK}`));
+  assert.ok(!find(plan(answers('node'), makeProject('empty'), undefined, D), 'docs/PLAN.md').content.includes(TASK));
+  write(list, dir);
+  const r = spawnSync(process.execPath, ['scripts/check.mjs'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes("check: Add the project's check commands to scripts/check.mjs: none are configured."), r.stdout);
+});

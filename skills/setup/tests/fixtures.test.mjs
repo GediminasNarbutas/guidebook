@@ -22,6 +22,8 @@ const FILES = {
     'package.json', '.github/workflows/test.yml', '.github/workflows/publish.yml', '.github/dependabot.yaml',
     '.github/SECURITY.md', 'changelog.md', '.guidebook/config.json', 'docs/plans/app.plan.md',
   ],
+  'adopt-ci-tags': ['package.json', 'package-lock.json', '.github/workflows/ci.yml'],
+  'adopt-planpath-missing': ['package.json', 'package-lock.json', '.guidebook/config.json'],
   'plan-conflict': ['docs/PLAN.md'],
 };
 
@@ -86,7 +88,9 @@ const Q = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import
 test('answers keys are the question ids plus fact ids, and values fit the options', () => {
   for (const p of ['node', 'python', 'go', 'docker', 'other']) {
     const a = answers(p);
-    assert.deepEqual(Object.keys(a).sort(), [...Q.questions.map((q) => q.id), ...Q.facts.map((f) => f.id)].sort());
+    // A fact with neither values nor a default (ciWorkflow) is set only when render asks for it.
+    const always = Q.facts.filter((f) => 'values' in f || 'default' in f).map((f) => f.id);
+    assert.deepEqual(Object.keys(a).sort(), [...Q.questions.map((q) => q.id), ...always].sort());
     assert.ok(['new', 'adopt'].includes(a.mode));
     for (const q of Q.questions) {
       if (q.type === 'choice') assert.ok(q.options.includes(a[q.id]), `${p}.${q.id}=${a[q.id]}`);

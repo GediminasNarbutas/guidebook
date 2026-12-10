@@ -7,7 +7,7 @@ process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 
 const steps = {{steps}};
 
-if (steps.length === 0) console.log('check: no steps configured');
+if (steps.length === 0) console.log("check: Add the project's check commands to scripts/check.mjs: none are configured.");
 for (const [name, command] of steps) {
   console.log(`check: ${name}: ${command}`);
   const r = spawnSync(command, { shell: true, stdio: 'inherit' });

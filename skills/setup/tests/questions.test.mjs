@@ -132,3 +132,9 @@ test('the fresh node default runs the generated test script; python and go keep 
 test('no prompt asks for a token, password or api key', () => {
   for (const x of load().questions) assert.ok(!/token|password|api key/i.test(x.prompt), x.id);
 });
+
+test('ciWorkflow is a fact without a default', () => {
+  const f = load().facts.find((x) => x.id === 'ciWorkflow');
+  assert.ok(f, 'ciWorkflow fact missing');
+  assert.ok(!('default' in f));
+});

@@ -29,7 +29,7 @@ Read `S/questions.json`. Keep the answers in a JSON file outside the project (sc
 7. Write every answer to `A` as it comes. Keys are the question ids.
 
 ## 4 Preview
-1. Run `node "S/render.mjs" P A` without `--write`. It prints a list of `path`, `content`, `action`. An `error` field means fix the answer and run again.
+1. Run `node "S/render.mjs" P A` without `--write`. It prints a list of `path`, `content`, `action`. An `error` field means fix the answer and run again. An error naming `ciWorkflow` lists the candidate workflows: ask the owner which one is CI and write it to `A` as `ciWorkflow`.
 2. Show one table: path and action. `create` is a new file, `exists` is kept (its path is the one detect found, for example a CI file with another name), `propose` is a change to a file that exists.
 3. Show the proposed `.guidebook/config.json`: `autonomy`, `planPath` when it is not `docs/PLAN.md`, `check`, `targets`, `access`. Keep the other keys of an existing file.
 4. Show the plan tasks and decisions, and the `CLAUDE.md` block.
