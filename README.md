@@ -46,7 +46,7 @@ After you approve the same kind of command 10 times in a row, and at every 10 af
 - "Not now": nothing changes; the next offer comes 10 approvals later.
 - "Never suggest for this": that kind of command is not offered again. Only a small file in the project's git folder changes, never a permission setting.
 
-A denied prompt, or one left unanswered for 10 minutes, starts the count again. Commands that reach outside the folder or are outward steps (push, pull request, merge, tag, release, deploy) are never counted or offered. The count lives per machine and per project in `<git folder>/guidebook/approvals.json`, not committed.
+A denied prompt, or one left unanswered for 10 minutes, starts the count again. Commands that reach outside the folder, use the network (curl, ssh, scp, git fetch, pull or push, npm publish, docker push, any `gh`) or are outward steps (push, pull request, merge, tag, release, deploy) are never counted or offered. A command that looks like it holds a secret (a word with `=`, `token`, `password`, a long random string) is not recorded either. The count is of approved prompts as Claude Code reports them, not proof that each was your own click. The count lives per machine and per project in `<git folder>/guidebook/approvals.json`, not committed.
 
 Switch it off or change the number with `approvalSuggest` in `.guidebook/config.json`: a whole number, default 10, `0` is off (nothing is recorded).
 

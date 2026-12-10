@@ -96,7 +96,7 @@ skills/
   workflow/            SKILL.md: resume, gate, blocker, subagent briefing
   model-routing/       SKILL.md: routing table, fallback, escalation
   ask-first/           SKILL.md: when and how to ask, where answers are recorded
-  autonomy/            SKILL.md, guard.mjs, tests
+  autonomy/            SKILL.md, guard.mjs, approvals.mjs, tests
   ecc-map/             SKILL.md: action -> ECC skill or agent
   context-keeper/      SKILL.md, position.mjs, tests
   ponytail/            SKILL.md (vendored), LICENSE
@@ -110,6 +110,7 @@ docs/specs, docs/plans
 One file, one source. Each rule is one or two lines, points to the skill holding the detail, and carries a tag: `all` (main session and subagents) or `main`.
 
 - SessionStart (startup, resume, clear, compact): `inject.mjs` injects the rules plus the position block from `position.mjs`. Rules target 7,000 characters; a test fails if rules plus the largest position block exceed 9,500.
+- PermissionRequest and PostToolUse (same matcher as PreToolUse): `approvals.mjs request` and `approvals.mjs done` count repeated approvals of one command kind and print a suggestion at every multiple of `approvalSuggest`; they only record, never decide a prompt. Design: `docs/plans/approvals.plan.md`.
 - SubagentStart: `inject.mjs` injects only the `all` rules (target 2,000 characters). If SubagentStart cannot add context, the fallback is the briefing template in `guidebook:workflow`.
 - Two modes. Full: the project has a plan file or `.guidebook/`. Light: anything else; only rules 2, 8, 9, 10, 11, 12, 15, 16 are injected, plus one line saying no plan was found.
 - Process precedence: in full mode guidebook's plan, agents and gate are the process. Other process plugins are used for technique inside it, not to replace it.

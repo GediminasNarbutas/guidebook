@@ -249,6 +249,7 @@ test('a hostile state file is cleaned on read', () => {
   assert.equal(st.counts.b, undefined);
   assert.deepEqual(st.pending, {});
   assert.deepEqual(st.muted, ['m']);
+  assert.ok(!Object.hasOwn(st.counts, '__proto__'));
   assert.equal(Object.getPrototypeOf(JSON.parse('{}')).polluted, undefined);
 });
 
@@ -335,4 +336,140 @@ test('the entry point exits 0 on garbage and writes the state file with the real
   assert.equal(m.status, 0);
   assert.deepEqual(state(dir).muted, [KEY]);
   assert.ok(!readFileSync(stateFile(dir), 'utf8').includes('\r'));
+});
+
+// ---- gate findings: HIGH 1 outside-folder and outward commands are never counted
+const notCounted = (dir, raw, label) => {
+  assert.equal(handle('request', raw, { now }), '', label);
+  assert.equal(done(dir, raw), '', label);
+  assert.ok(!existsSync(stateFile(dir)), `recorded: ${label}`);
+};
+
+test('network and outward commands are never counted', () => {
+  const dir = project();
+  const cmds = ['npm publish', 'curl https://example.com/x', 'ssh user@devbox ls', 'scp a.txt user@devbox:/tmp', 'rm -rf ../other', 'git pull',
+    'wget https://x.y/z', 'sftp user@devbox', 'rsync -a src/ user@devbox:/srv', 'ftp host', 'nc host 80', 'ls && curl x',
+    'git fetch', 'git -c a=b fetch origin', 'git clone https://x/y', 'git ls-remote origin', 'git remote -v',
+    'pnpm publish', 'yarn publish', 'npm --silent publish', 'docker push img', 'docker pull img', 'docker login', 'gh pr list', 'gh --version'];
+  for (const c of cmds) notCounted(dir, bash(dir, c, { permission_suggestions: sugg('x *') }), c);
+  for (const c of ['Invoke-WebRequest https://x', 'iwr https://x', 'Invoke-RestMethod https://x', 'irm https://x', 'Get-Content ..\\other\\x']) {
+    notCounted(dir, ev(dir, 'PowerShell', { command: c }, { permission_suggestions: sugg('x *', 'PowerShell') }), c);
+  }
+});
+
+test('commands naming a path outside the project folder are never counted', () => {
+  const dir = project();
+  const elsewhere = join(tmpdir(), 'gb-elsewhere', 'x.txt');
+  const cmds = ['cat ~/.ssh/config', 'ls ~', 'cat $HOME/x', 'cat /etc/hosts', 'ls C:\\Windows', 'cp a ../../x', 'cd .. && ls', 'ls ../',
+    `cat ${elsewhere}`, `echo hi >${elsewhere}`, 'cat --file=../x'];
+  for (const c of cmds) notCounted(dir, bash(dir, c, { permission_suggestions: sugg('x *') }), c);
+});
+
+test('commands that stay inside the project folder are still counted', () => {
+  const dir = project({ approvalSuggest: 1 });
+  const inside = join(dir, 'src', 'a.js');
+  for (const c of ['npm test --silent', 'ls src/..', 'cat ./src/a.js', 'rsync -a src/ dist/', 'git status', 'grep -r ghost src', `cat ${inside}`]) {
+    const raw = bash(dir, c, { permission_suggestions: sugg('x *') });
+    assert.notEqual(approve(dir, raw), '', c);
+  }
+});
+
+test('an Edit, Write, MultiEdit or NotebookEdit outside the project folder is never counted', () => {
+  const dir = project();
+  const out = [join(dir, '..', 'x.txt'), join(tmpdir(), 'gb-elsewhere', 'y.txt')];
+  for (const tool of ['Edit', 'Write', 'MultiEdit']) {
+    for (const f of out) notCounted(dir, ev(dir, tool, { file_path: f }), `${tool} ${f}`);
+  }
+  notCounted(dir, ev(dir, 'NotebookEdit', { notebook_path: out[0] }), 'NotebookEdit');
+  const inside = ev(dir, 'Edit', { file_path: join(dir, 'src', 'a.js') });
+  handle('request', inside, { now });
+  assert.ok(existsSync(stateFile(dir)));
+});
+
+// ---- MEDIUM 2 paste line
+test('the paste line is offered only for a key that came unchanged from the suggestion', () => {
+  const dir = project({ approvalSuggest: 1 });
+  const text = (raw) => JSON.parse(approve(dir, raw)).hookSpecificOutput.additionalContext;
+  assert.ok(text(bash(dir, 'npm test x', { permission_suggestions: sugg('npm test *') })).includes('permissions.allow'));
+  const changed = text(bash(dir, 'npm test y', { permission_suggestions: sugg('npm test *; ls') }));
+  assert.match(changed, /no line to paste/i);
+  assert.ok(!changed.includes('permissions.allow'));
+  const fallback = text(bash(dir, 'npm run build'));
+  assert.match(fallback, /no line to paste/i);
+  assert.ok(!fallback.includes('permissions.allow'));
+});
+
+// ---- MEDIUM 3 secrets
+test('a key that looks like a secret is never recorded, suggested or fallback', () => {
+  const dir = project();
+  const hits = ['tool --password hunter2', 'run FOO=bar *', 'npm --token abc *', 'deploy BEARER xyz', 'x my_api_key', 'x APIKEY', 'x Authorization',
+    'x secret', 'x passwd', `cmd ${'a1'.repeat(15)} *`, 'cmd 0123456789abcdef0123456789abcdef *'];
+  for (const r of hits) notCounted(dir, bash(dir, 'x', { permission_suggestions: sugg(r) }), r);
+  notCounted(dir, bash(dir, 'mytool --token abc'), 'fallback token');
+  notCounted(dir, bash(dir, 'mytool Password1'), 'fallback password');
+});
+
+test('a plain key is still recorded and fallback keys drop words with =', () => {
+  const dir = project();
+  handle('request', bash(dir, 'x', { permission_suggestions: sugg('node --test skills/autonomy/tests') }), { now });
+  handle('request', ev(dir, 'Edit', { file_path: join(dir, 'src', 'components', 'forms', 'inputs', 'a.js') }), { now });
+  handle('request', bash(dir, 'FOO=bar npm test --silent'), { now });
+  assert.deepEqual(Object.keys(state(dir).pending).sort(),
+    ['Bash(node --test skills/autonomy/tests)', 'Bash(npm test *)', 'Edit src/components/forms/inputs']);
+});
+
+// ---- MEDIUM 5, LOW 6 to 11
+test('a state file over 1 MB reads as empty', () => {
+  const dir = project();
+  mkdirSync(join(dir, '.git', 'guidebook'), { recursive: true });
+  writeFileSync(stateFile(dir), JSON.stringify({ counts: { [KEY]: 5 }, pending: {}, muted: ['m'], pad: 'x'.repeat(1_100_000) }));
+  approve(dir, npm(dir));
+  assert.equal(state(dir).counts[KEY], 1);
+  assert.deepEqual(state(dir).muted, []);
+});
+
+test('a pending entry dated in the future is dropped on read', () => {
+  const dir = project();
+  const raw = npm(dir);
+  handle('request', raw, { now });
+  const st = state(dir);
+  st.pending[KEY].at = clock + 1e9;
+  writeFileSync(stateFile(dir), JSON.stringify(st));
+  assert.equal(done(dir, raw), '');
+  assert.equal(state(dir).counts[KEY], undefined);
+});
+
+test('over 200 mutes the oldest are dropped, not the newest', () => {
+  const dir = project();
+  mkdirSync(join(dir, '.git', 'guidebook'), { recursive: true });
+  const old = Array.from({ length: 200 }, (_, i) => `Bash(m${i} *)`);
+  writeFileSync(stateFile(dir), JSON.stringify({ counts: {}, pending: {}, muted: old }));
+  handle('mute', '', { arg: KEY, cwd: dir });
+  const muted = state(dir).muted;
+  assert.equal(muted.length, 200);
+  assert.ok(muted.includes(KEY));
+  assert.ok(!muted.includes('Bash(m0 *)'));
+  assert.ok(muted.includes('Bash(m199 *)'));
+});
+
+test('a failed rename leaves no temp file behind', () => {
+  const dir = project();
+  mkdirSync(stateFile(dir), { recursive: true }); // a folder where the file belongs: the rename fails
+  assert.equal(handle('request', npm(dir), { now }), '');
+  assert.deepEqual(readdirSync(join(dir, '.git', 'guidebook')).filter((f) => f.endsWith('.tmp')), []);
+});
+
+test('stdin over 1 MB is ignored and exits 0', () => {
+  const dir = project();
+  const raw = bash(dir, 'npm test --silent', { permission_suggestions: sugg('npm test *'), pad: 'x'.repeat(1_100_000) });
+  const r = spawnSync(process.execPath, [SCRIPT, 'request'], { cwd: dir, input: raw, encoding: 'utf8', maxBuffer: 1 << 26 });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+  assert.ok(!existsSync(stateFile(dir)));
+});
+
+test('the git call uses the safe arguments from setup/detect.mjs', () => {
+  const src = readFileSync(SCRIPT, 'utf8');
+  assert.match(src, /import \{[^}]*SAFE_GIT_ARGS[^}]*\} from '\.\.\/setup\/detect\.mjs'/);
+  assert.match(src, /\.\.\.SAFE_GIT_ARGS, 'rev-parse'/);
 });
