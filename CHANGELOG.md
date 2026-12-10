@@ -6,6 +6,7 @@
 - Generated CI, tag-driven release, Dependabot, Dockerfile skeletons for Node and Python, and SECURITY.md.
 - Config keys `check`, `targets` and `access`.
 - The light-mode line and `guidebook:ask-first` now point to `guidebook:setup`.
+- Rule 16, Permission prompts: for a command that stays inside the project folder, the agent asks the owner to choose "always allow" once. It never approves a prompt or edits permission settings itself.
 
 ## 0.2.0 - 2026-12-10
 

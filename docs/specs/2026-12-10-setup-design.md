@@ -91,7 +91,7 @@ flowchart LR
 | `gh auth status`: logged in; token scope `repo` | continue | show the login command; owner runs it |
 | Token scope `workflow`, for an HTTPS remote | continue | warn only: git may push with another credential than `gh` |
 | `gh auth status` shows no scopes (fine-grained token or `GH_TOKEN`) | warn: cannot be checked; the first push will tell | - |
-| Remote reachable over its own protocol (`git ls-remote`) | continue | report; switching protocol is proposed in Preview |
+| Remote protocol, read locally. Pre-flight never contacts the remote; the first push proves it is reachable | continue | report |
 | `docker` present, when an image is wanted | continue | image step becomes a plan task |
 | `claude plugin list` shows `guidebook` and `ecc` enabled; `ECC_GATEGUARD` is not `off` | continue | stop |
 
@@ -130,17 +130,22 @@ Preset defaults, shown as the recommended answers when detection finds nothing:
 | Go | asked | `go mod download` | `go vet ./...` | none | `go test ./...` | `go build ./...` | `govulncheck` | `_test.go` |
 | Docker-only, other | asked | asked | asked | asked | asked | asked | none; a plan task | none |
 
-Security by access:
+A new project with no stack files uses each preset's `fresh` defaults and gets a starter `package.json` or `pyproject.toml` (ruff in the dev group); the lockfile or `go.mod` is an M0 plan task the skill runs in Verify. A pinned uv and pip-audit version come from `pins.json`.
 
-| Scan | Private | Public |
-|---|---|---|
-| Dependency audit for the stack | yes | yes |
-| Dependabot, grouped | yes | yes |
-| Secret scan (gitleaks) | yes | yes |
-| CodeQL | no | yes |
-| Image scan (Trivy), when an image is wanted and a Dockerfile exists or is generated | no | yes |
-| `SECURITY.md` | yes | yes |
-| A security milestone in the plan | no | yes |
+Security follows two separate answers: `access` (who can reach the running app) and `repoVisibility` (the GitHub repository). Both are always asked.
+
+| Scan | Default when |
+|---|---|
+| Dependency audit for the stack | always |
+| Dependabot, grouped | always |
+| Secret scan (gitleaks) | always |
+| CodeQL | the repository is public |
+| Image scan (Trivy), when an image is wanted and a Dockerfile exists or is generated | access is public |
+| A security milestone in the plan | access is public |
+
+`SECURITY.md` is always created when missing; its wording and the "choose a licence" task follow the repository's visibility.
+
+Answers are checked before anything is rendered: control characters, backticks and HTML comment markers are refused, and a value that looks like a credential stops the run without being echoed.
 
 ### 4 Preview
 
@@ -148,7 +153,7 @@ One table: every file to create, every existing file setup proposes to change (w
 
 ### 5 Write
 
-`render.mjs` creates files that do not exist and refuses any path that does. Four files are changed by the skill itself with the edit tools, so every change is visible and gated:
+`render.mjs` creates files that do not exist, in a new and in an existing project alike, and refuses any path that exists or is reached through a link. Four files are changed by the skill itself with the edit tools, so every change is visible and gated:
 
 - `.guidebook/config.json`: the autonomy guard asks the owner on every write. `render.mjs` never touches it.
 - `.guidebook/setup.json`: `render.mjs` creates it on the first run; on a re-run the skill updates it after Preview approval.
@@ -159,14 +164,14 @@ One table: every file to create, every existing file setup proposes to change (w
 |---|---|---|
 | `.guidebook/config.json` | created | created or merged |
 | `.guidebook/setup.json` (answers, no secrets) | created | created; updated by the skill on a re-run |
-| `docs/PLAN.md` | M0 Setup, then milestones for deployment and, if public, security and a "choose a licence" task; answers recorded under `## Decisions` | existing plan kept; `planPath` points to it; setup tasks and decisions appended only on approval |
+| `docs/PLAN.md` | M0 Setup, then milestones for deployment and, if public, security and a "choose a licence" task; answers recorded under `## Decisions` | created if missing; an existing plan is kept, `planPath` points to it, setup tasks and decisions appended only on approval |
 | `README.md` section "Develop": tools, start, check, release | created | proposed if missing |
-| One passing test stub for the preset, when the project has no tests | created | not touched |
+| One passing test stub for the preset, when the project has no tests | created | created |
 | `docs/OPEN-QUESTIONS.md` | created | created if missing |
 | Check script (`scripts/check.mjs`) and `check` entry in config | created | existing check command reused |
 | `.githooks/pre-push`, if chosen | created; the owner switches it on with `git config core.hooksPath .githooks`, setup confirms with `git config --get core.hooksPath` | existing kept |
 | `SECURITY.md`, private and public, no email address | created | existing kept |
-| `.github/workflows/ci.yml` | created | existing kept; gaps listed as proposals |
+| `.github/workflows/ci.yml` | created | created if missing; existing kept, gaps listed as plan tasks |
 | `.github/workflows/release.yml` | created | same |
 | `.github/dependabot.yml` | created | same |
 | `Dockerfile`, `.dockerignore`, if an image is wanted | Node or Python skeleton: multi-stage, digest-pinned base, non-root, healthcheck | existing kept |
@@ -177,7 +182,7 @@ Generated workflows:
 
 - Actions pinned by SHA, concurrency cancel, `persist-credentials: false`, job timeouts. Never `pull_request_target`.
 - CI runs on `pull_request` and on push to the default branch, and calls the one check command. Top-level `permissions: contents: read`.
-- Release triggers on a `vX.Y.Z` tag. Its first job queries the check runs for the tag's commit and fails unless each completed as success, skipped or neutral, and fails if the changelog lacks the version's section. Only the publish job holds `contents: write` and `packages: write`. It builds and pushes the image to GHCR with version and commit tags and creates the GitHub release with the image digest in its notes.
+- Release triggers on a `vX.Y.Z` tag. Its first job fails unless the tag's commit is on the default branch, the CI workflow has a successful run for it, every check run on it completed as success, skipped or neutral, and the changelog has the version's section. The image is built only when a Dockerfile exists. Only the publish job holds `contents: write` and `packages: write`. It builds and pushes the image to GHCR with version and commit tags and creates the GitHub release with the image digest in its notes.
 - Tag protection is part of GitHub hardening, a plan task.
 
 New config keys, all optional, added to core's project contract table in the same commit:

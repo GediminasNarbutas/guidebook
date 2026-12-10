@@ -40,6 +40,16 @@ The autonomy setting itself can only change with the owner's approval. Only the 
 
 Never edit that file yourself to raise the level. Any edit or shell write to it makes the guard ask "Changing the autonomy setting needs your approval." at every level.
 
+## Permission prompts
+
+Claude Code's own permission prompt is separate from the guard hook. For a command that reads and writes only inside the project folder and contacts no remote:
+
+1. When the prompt appears or is about to, ask the owner once to choose "always allow" in the prompt. They may instead save the allow rule in the project's `.claude/settings.local.json` themselves. The app then remembers it for this project.
+2. Examples the owner types or picks, not something you write: `Bash(npm test)` (a project test command) and `Bash(git status)` (a local git command).
+3. Never approve a prompt yourself. Never edit `.claude/settings.json`, `.claude/settings.local.json` or user settings, change the permission mode, or disable a hook. The saved answer is the owner's own action.
+4. A command that reaches outside the folder, contacts the network or a remote, or is an outward step (push, PR, merge, tag, release, deploy) is never part of an "always" answer. It follows the levels above.
+5. When a subagent is stopped by a prompt, the main session tells the owner which agent waits and for what command.
+
 ## Known limits
 
 - Shell aliases, functions and scripts that push internally (`./release.sh`, `npm run deploy`) cannot be seen. Deploy commands are covered by the standing rule on outward actions, not by the hook.

@@ -108,6 +108,7 @@ Roles: Opus.
 ## Decisions
 
 - 2026-12-10, owner: "update agentic ruleset so it would not stop implementation task until goal is achieved, if needed pass to bug analysis, fix, review, monitor tests and CI/CD for failures/passes - only stop when user input is required, no alternative solution can be found, foundational changes needed, etc." Recorded as rule 15.
+- 2026-12-10, owner: "If script is executed in local scope / folder ask for confirm all/always and save it; add this to ruleset too". Answers: confirmation = "Claude Code permission prompts"; local scope = "Any command that stays in the folder". Recorded as rule 16.
 
 ## Risks
 
