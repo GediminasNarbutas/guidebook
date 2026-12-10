@@ -50,7 +50,7 @@ Roles: Sonnet (`guidebook:implementer`) for the first and third tasks; Haiku (`g
 
 - [x] `guidebook:gate-reviewer` on the whole diff from `9ad1322` to HEAD. Fix HIGH and CRITICAL through the failure loop; list the rest in `docs/specs/approvals-runtime-check.md`.
 - [x] `ecc:security-reviewer` on `skills/autonomy/approvals.mjs` and `hooks/hooks.json`: command text reaching the agent's context through the key (prompt injection), the state file path, secrets in the state file, any path by which the hook or the mute command could decide a prompt or change permission settings, behaviour under a hostile or huge state file. Fix HIGH and CRITICAL.
-- [ ] Runtime check in a real session, plugin loaded from this folder, scratch project with `approvalSuggest` set to 3 by the owner. Record expected against actual in `docs/specs/approvals-runtime-check.md`: PermissionRequest fires and its stdin has `permission_suggestions`; three approvals of one command give the suggestion with the four buttons and the exact rule line; a denial resets the count; "Never suggest for this" runs the mute command and the sixth approval is silent; `approvalSuggest` 0 is silent; whether PostToolUse fires for an approved command that exits non-zero; the same run in the desktop app's Code tab; no change to any `.claude/settings*.json` file by the agent or the hook.
+- [x] Runtime check in a real session, plugin loaded from this folder, scratch project with `approvalSuggest` set to 3 by the owner. Record expected against actual in `docs/specs/approvals-runtime-check.md`: PermissionRequest fires and its stdin has `permission_suggestions`; three approvals of one command give the suggestion with the four buttons and the exact rule line; a denial resets the count; "Never suggest for this" runs the mute command and the sixth approval is silent; `approvalSuggest` 0 is silent; whether PostToolUse fires for an approved command that exits non-zero; the same run in the desktop app's Code tab; no change to any `.claude/settings*.json` file by the agent or the hook.
 
 Acceptance: no HIGH or CRITICAL finding open; the runtime check recorded with no mismatch, or each mismatch fixed and re-run; `npm test` and `claude plugin validate .` pass.
 Roles: Opus (main session, `guidebook:gate-reviewer`, `ecc:security-reviewer`); fixes by Sonnet (`guidebook:implementer`).
@@ -72,6 +72,7 @@ Roles: Opus main session; the owner approves push, pull request, merge and tag.
 2. 2026-12-10, owner, state: "Per machine, per project (Recommended)". In the project's git common dir, not committed, shared by its worktrees.
 3. 2026-12-10, owner, switch: "Config key, default on, 10 (Recommended)". `approvalSuggest` in `.guidebook/config.json`: a number, default 10, 0 switches it off; the guard asks before that file changes.
 4. 2026-12-10, owner, when: "Own branch, 0.3.1 first (Recommended)".
+6. 2026-12-10, owner, after the runtime check (three cases seen live, others covered by unit tests only, see `docs/specs/approvals-runtime-check.md`): "Yes, release".
 5. 2026-12-10, owner, first ask: "Keep both". Rule 16 keeps the first-time ask for "always allow" and adds the offer at every multiple of `approvalSuggest`.
 
 Planner decisions (2026-12-10, not the owner's):
