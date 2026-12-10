@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 - 2026-12-10
+
+- Rule 15, Finish the goal: a task is not stopped until its goal is met and proven, locally and in CI/CD. A failure goes to bug analysis, fix, review and another run.
+- The three-failure rule no longer stops the work; it sends the issue to bug analysis for a different approach.
+- Stop conditions: the owner's input, no alternative left, or a change to the design or the plan's foundations.
+
 ## 0.1.1 - 2026-12-10
 
 - CI runs on Node 26 with `actions/setup-node` v7.2.0.

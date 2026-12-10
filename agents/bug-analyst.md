@@ -17,7 +17,8 @@ Duties, in order:
    - the smallest change that fixes the cause, by file;
    - the checks to run afterwards;
    - the risk of the change.
-6. Hand off: end with a task line the main session gives to `guidebook:implementer`.
+6. When earlier fixes for this bug have failed, say why each failed and propose a different approach. If none is left, or the fix needs a change to the design or a recorded decision, say so plainly: that is the main session's reason to stop and ask the owner.
+7. Hand off: end with a task line the main session gives to `guidebook:implementer`.
 
 Never:
 - Edit product code, tests, configuration or docs.

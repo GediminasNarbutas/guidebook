@@ -1,6 +1,6 @@
 ---
 name: workflow
-description: Load when starting or resuming work, closing a milestone, briefing a subagent, committing, hitting repeated failures, or deciding whether to interrupt the owner. Holds the resume procedure, the gate, the blocker rule, the briefing template and the git conventions.
+description: Load when starting or resuming work, closing a milestone, briefing a subagent, committing, hitting repeated failures, or deciding whether to interrupt the owner. Holds the resume procedure, the gate, the failure loop, the stop conditions, the briefing template and the git conventions.
 ---
 
 # Workflow
@@ -27,13 +27,15 @@ A milestone closes only when:
 
 Then commit `mN: <summary>`. Tagging a milestone is a step the owner approves, and any push follows `guidebook:autonomy`. Resume never depends on a tag.
 
-## Three failures
-The same issue fails three times in a row:
-1. Stop.
-2. Write the blocker into the plan under "Blockers": what failed, what was tried.
-3. Commit as `wip(mN): blocked - <reason>`.
-4. Report to the owner.
-A failure caused by a shortage of memory, CPU, disk or ports does not count. Wait, then retry the same step.
+## Until the goal is met
+A task is done when its goal is met and proven, not when the code is written. Run this loop without checking in with the owner:
+1. Implement. Run the checks.
+2. A check fails: fix it. A trivial cause goes straight back to `guidebook:implementer`. Anything else goes to `guidebook:bug-analyst` for the root cause and a fix plan, then to `guidebook:implementer`, then to a reviewer that did not write the fix.
+3. After a push, watch CI/CD to its result. A red run goes back to step 2. Green local checks do not close a task while CI is running or red.
+4. The same fix fails three times: stop repeating it. Ask `guidebook:bug-analyst` for a different approach and use a stronger model for the fix (`guidebook:model-routing`).
+5. Repeat until green everywhere, then verify at runtime and move to the next task.
+
+A failure caused by a shortage of memory, CPU, disk or ports is not a failed fix. Wait, then retry the same step.
 
 ## Instructions follow behaviour
 When a procedure or behaviour changes, every document that describes it changes in the same commit: agent files, skills, README, examples, comments. Grep for the old wording before committing. Docs describe the current state only; history lives in git and the changelog.
@@ -67,7 +69,14 @@ Interrupt the owner only for:
 - an unclear licence or terms question;
 - a destructive action outside the repository;
 - an ambiguous requirement;
-- an outward action the autonomy setting does not allow.
+- an outward action the autonomy setting does not allow;
+- no alternative left: bug analysis has run and every approach it named has failed;
+- a foundational change: the fix needs a change to the approved design, the architecture, a recorded decision or the plan's goals.
 How to ask: `guidebook:ask-first`.
 
-Do not stop for anything else. While a background job runs, do the next independent step. A wait always has a wake-up: a notification, a monitor or a scheduled check.
+Stopping on one of the last two:
+1. Write the blocker into the plan under "Blockers": what failed, what was tried, the options left.
+2. Commit as `wip(mN): blocked - <reason>`.
+3. Report to the owner with the options.
+
+Do not stop for anything else. A failing test, a red CI run or a review finding is the next step of the loop, not a reason to report. While a background job runs, do the next independent step. A wait always has a wake-up: a notification, a monitor or a scheduled check.
