@@ -249,7 +249,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     <div class="chk"><h3><code>docker</code>, if an image is wanted</h3>
       <div class="row ok"><i>PASS</i>Present: continue</div>
       <div class="row no"><i>FAIL</i>Image step becomes a plan task</div>
-      <div class="row no"><i>WARN</i>Installed but the daemon is not running: CI can still build the image</div></div>
+      <div class="row no"><i>WARN</i>Installed but the daemon is not running, or did not answer in time: CI can still build the image</div></div>
     <div class="chk"><h3>Plugins</h3>
       <div class="row ok"><i>PASS</i><code>guidebook</code> and <code>ecc</code> enabled; <code>ECC_GATEGUARD</code> not <code>off</code></div>
       <div class="row no"><i>FAIL</i>Stop</div></div>
@@ -408,12 +408,13 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
 </section>
 
 <section>
-  <h2>Four things I need you to approve</h2>
+  <h2>Approved proposals</h2>
+  <p>The owner approved these four on 2026-12-10.</p>
   <div class="props">
     <div class="prop"><b>P1 · Domain rules</b><p>A project may keep rules about its own domain (content, data safety, scraping limits). Process rules are guidebook's.</p><p class="why">Why: a kept rule that loosens autonomy, GateGuard or checks is refused.</p></div>
-    <div class="prop"><b>P2 · Tag-only release</b><p>A release starts only from a <code>vX.Y.Z</code> tag you approve.</p><p class="why">Why: no automatic release on a version bump.</p></div>
+    <div class="prop"><b>P2 · Tag-only release</b><p>A release starts only from a <code>vX.Y.Z</code> tag the owner approves.</p><p class="why">Why: no automatic release on a version bump.</p></div>
     <div class="prop"><b>P3 · Image for services and websites</b><p>An image is offered only for service and website projects. Dockerfile skeletons ship for Node and Python.</p><p class="why">Why: other stacks keep their own Dockerfile or get a plan task.</p></div>
-    <div class="prop"><b>P4 · Secret scan on private repos</b><p>The secret scan runs on private repositories too.</p><p class="why">Shown in the security table above: yes for both private and public.</p></div>
+    <div class="prop"><b>P4 · Secret scan on private repos</b><p>The secret scan runs on private repositories too.</p><p class="why">Approved: yes for both private and public, as the security table above shows.</p></div>
   </div>
 </section>
 
@@ -494,8 +495,8 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
 
 <section>
   <div class="ask-box">
-    <h2>What your approval covers</h2>
-    <p>The flow, the pre-flight checks, the questions, what is written, the release, and proposals P1 to P4.</p>
+    <h2>Approved proposals</h2>
+    <p>On 2026-12-10 the owner approved the flow, the pre-flight checks, the questions, what is written, the release, and proposals P1 to P4.</p>
   </div>
 </section>
 

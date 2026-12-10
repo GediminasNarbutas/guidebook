@@ -322,4 +322,4 @@ Not checked: the release workflow (no tag was pushed), a local `docker build` (t
 
 Open, MEDIUM or lower:
 
-- A Node `startCommand` with a quoted value in a leading `VAR="a b" npm start` is not caught by the package manager refusal (the `exec`, `corepack` and plain `VAR=value` forms are).
+none

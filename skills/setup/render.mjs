@@ -203,8 +203,9 @@ const scansOf = (a) => (Array.isArray(a.scans) ? a.scans : [
   ...(a.access === 'public' ? DEFAULT_SCANS.publicAccess : []),
 ]);
 // A start command that begins with a package manager, after any `exec` or VAR=value prefixes.
-const NEEDS_PM = /^(?:(?:exec|[A-Za-z_]\w*=\S*)\s+)*(?:npm|npx|yarn|pnpm|corepack)(?:\s|$)/;
-const dockerfileWanted =(a) => a.image === 'yes' && PINNED_RUNTIME[a.preset]?.test(str(a.runtime).trim()) === true;
+const PM_PREFIX = '(?:(?:exec|env|[A-Za-z_]\\w*=(?:"[^"]*"|\'[^\']*\'|\\S*))\\s+)*';
+const NEEDS_PM = new RegExp(`^${PM_PREFIX}(?:(?:ba|da)?sh\\s+-c\\s+["']?\\s*${PM_PREFIX})?(?:npm|npx|yarn|pnpm|corepack)(?:\\s|$|["'])`);
+const dockerfileWanted = (a) => a.image === 'yes' && PINNED_RUNTIME[a.preset]?.test(str(a.runtime).trim()) === true;
 // An image is built only when a Dockerfile is rendered or already there.
 const imageBuilt = (a, d) => a.image === 'yes' && (dockerfileWanted(a) || at(d, 'dockerfile'));
 

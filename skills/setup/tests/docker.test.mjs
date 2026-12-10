@@ -144,7 +144,7 @@ test('the node runtime stage removes npm, npx and corepack before USER; python d
 });
 
 test('a node image start command that needs a package manager is refused, naming startCommand', () => {
-  for (const cmd of ['npm start', 'npx serve', 'yarn start', 'pnpm start', '  npm run serve', 'exec npm start', 'corepack enable', 'NODE_ENV=production npm start', 'A=1 B=2 exec pnpm start']) {
+  for (const cmd of ['npm start', 'npx serve', 'yarn start', 'pnpm start', '  npm run serve', 'exec npm start', 'corepack enable', 'NODE_ENV=production npm start', 'A=1 B=2 exec pnpm start', 'env npm start', 'sh -c "npm start"', "bash -c 'npm start'", 'VAR="a b" npm start']) {
     assert.throws(() => render('node', { runtime: '26', startCommand: cmd }), /startCommand.*node server\.mjs/, cmd);
   }
   // The project's own Dockerfile is kept, so the answer is accepted.

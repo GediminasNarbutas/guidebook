@@ -116,14 +116,14 @@ Roles: Sonnet (`guidebook:implementer`) for `SKILL.md`, `adopt.md` and the point
 - [x] `guidebook:gate-reviewer` on the whole diff from base commit `ac1dc85` to HEAD. Fix HIGH and CRITICAL through the failure loop; list the rest in `docs/specs/setup-runtime-check.md`.
 - [x] `ecc:security-reviewer` on the generated workflows (render every preset, both access values, into a temp folder and review the output) and on `skills/setup/preflight.mjs`, `detect.mjs` and `render.mjs`: injection through answers, path traversal, token permissions, secrets in output. Fix HIGH and CRITICAL.
 - [x] Adoption dry runs, detect and preview only: copy project-b and project-c to a temp folder outside both repositories; run `node skills/setup/detect.mjs <copy>` and `node skills/setup/render.mjs <copy> <answersFile>` without `--write`; run the same on `makeProject('adopt-node')` for the project-a facts. Record per project in `docs/specs/setup-runtime-check.md`: items found, files proposed, files left alone, and `git status --porcelain` of the original before and after (must be identical). Nothing is written to the originals; the dev VM is not touched.
-- [x] Runtime check in a real session with the plugin loaded from this folder. Run `guidebook:setup` in a scratch project for the Node preset and for the Python preset; push them to the private repositories `guidebook-setup-check-node` and `guidebook-setup-check-python`, which are left in place for the owner to delete; watch CI to green on every target OS. Record expected against actual in `docs/specs/setup-runtime-check.md`: pre-flight results, questions asked, preview table, files written, guard prompts raised (config write, repository creation, first push, pull request), the hook command printed and confirmed, a second run that asks nothing new, CI run links.
+- [ ] Runtime check in a real session with the plugin loaded from this folder. Run `guidebook:setup` in a scratch project for the Node preset and for the Python preset; push them to the private repositories `guidebook-setup-check-node` and `guidebook-setup-check-python`, which are left in place for the owner to delete; watch CI to green on every target OS. Record expected against actual in `docs/specs/setup-runtime-check.md`: pre-flight results, questions asked, preview table, files written, guard prompts raised (config write, repository creation, first push, pull request), the hook command printed and confirmed, a second run that asks nothing new, CI run links.
 
 Acceptance: no HIGH or CRITICAL finding open; both runtime checks recorded with no mismatch and CI green; three dry runs recorded with the originals unchanged; `npm test` and `claude plugin validate .` pass.
 Roles: Opus (main session, `guidebook:gate-reviewer`, `ecc:security-reviewer`); fixes by Sonnet (`guidebook:implementer`), root causes by `guidebook:bug-analyst`.
 
 ### M6 Release and install (each outward step asks first)
 
-- [ ] Version `0.3.0` in `.claude-plugin/plugin.json` and `package.json`; set the release date on the `## 0.3.0` heading in `CHANGELOG.md`. Done: `claude plugin validate .` and `npm test` pass.
+- [x] Version `0.3.0` in `.claude-plugin/plugin.json` and `package.json`; set the release date on the `## 0.3.0` heading in `CHANGELOG.md`. Done: `claude plugin validate .` and `npm test` pass.
 - [ ] Push `feat/project-setup` and open a ready pull request to `main`; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.
 - [ ] Merge the pull request after the owner approves; watch CI on `main` to green.
 - [ ] Tag `guidebook--v0.3.0` on `main` and push the tag, only after CI is green on `main`.
@@ -144,6 +144,7 @@ Roles: Haiku (`guidebook:chore-runner`) for the version task; Opus main session 
 7. 2026-12-10, owner, `SECURITY.md`: "No email address". Created when missing, existing kept. Public: use GitHub private vulnerability reporting. Private: report to the repository owner directly, not in an issue.
 8. 2026-12-10, owner, licence: "No licence file". The first commit is README only; a public project gets a "choose a licence" plan task.
 9. 2026-12-10, owner, after the gate and security reviews: "Approve all four". (1) In an existing project setup also creates missing files (plan, changelog, CI, release workflow, Dependabot, one test stub) and never overwrites. (2) A new Python project gets ruff as a dev dependency. (3) Pre-flight never contacts the git remote; the first push proves it works. (4) Repository visibility and app access are two separate questions.
+10. 2026-12-10, owner, on the runtime check's four gaps (questions answered by the session, hook command not shown, second run only a re-render, real-session check for Node only): "Re-run with me answering". The box stays open until that run is recorded.
 
 Planner decisions (main session, 2026-12-10, not the owner's):
 

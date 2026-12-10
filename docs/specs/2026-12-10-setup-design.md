@@ -94,7 +94,7 @@ flowchart LR
 | Token scope `workflow`, for an HTTPS remote | continue | warn only: git may push with another credential than `gh` |
 | `gh auth status` shows no scopes (fine-grained token or `GH_TOKEN`) | warn: cannot be checked; the first push will tell | - |
 | Remote protocol, read locally. Pre-flight never contacts the remote; the first push proves it is reachable | continue | report |
-| `docker` present, when an image is wanted | continue | image step becomes a plan task; installed but the daemon is not running: warn, CI can still build the image |
+| `docker` present, when an image is wanted | continue | image step becomes a plan task; installed but the daemon is not running, or did not answer in time: warn, CI can still build the image |
 | `claude plugin list` shows `guidebook` and `ecc` enabled; `ECC_GATEGUARD` is not `off` | continue | stop |
 
 Pre-flight never changes anything and never asks for a secret. The image is pushed by CI with the workflow's own token, so no package scope is needed locally.
