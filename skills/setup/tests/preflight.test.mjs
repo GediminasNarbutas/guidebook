@@ -4,11 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { evaluate, gather, parsePlugins } from '../preflight.mjs';
+import { evaluate, gather, parsePlugins, run, SAFE_GIT_ARGS } from '../preflight.mjs';
 import { makeProject } from './fixtures.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.join(HERE, '..', 'preflight.mjs');
+const DETECT = path.join(HERE, '..', 'detect.mjs');
 const fixture = (name) => fs.readFileSync(path.join(HERE, 'fixtures', name), 'utf8').replace(/\r\n/g, '\n');
 
 // A passing set of facts; each test overrides one part.
@@ -18,7 +19,7 @@ function facts(over = {}) {
     location: 'linux',
     nodePath: { sh: true, cmd: null },
     gh: { present: true, loggedIn: true, scopes: ['repo', 'workflow'] },
-    remote: { protocol: 'https', reachable: true },
+    remote: { protocol: 'https', github: true },
     docker: { wanted: false, present: null },
     plugins: { listed: true, guidebook: true, ecc: true },
     gateguardOff: false,
@@ -45,7 +46,9 @@ test('git: repo or empty folder pass, otherwise fail with git init offer, no sto
   assert.equal(byId(r, 'git').status, 'fail');
   assert.match(byId(r, 'git').fix, /git init/);
   assert.equal(r.stop, false);
-  assert.equal(byId(evaluate(facts({ git: { present: false, inRepo: false, empty: true } })), 'git').status, 'fail');
+  const absent = evaluate(facts({ git: { present: false, inRepo: false, empty: true } }));
+  assert.equal(byId(absent, 'git').status, 'fail');
+  assert.equal(absent.stop, true, 'no git at all stops');
 });
 
 test('location: detected passes, unknown fails and asks', () => {
@@ -66,6 +69,16 @@ test('node-path: any failing probe stops with a fix', () => {
   }
 });
 
+test('node-path: on Windows an sh that could not run is noted, cmd decides', () => {
+  const ok = evaluate(facts({ nodePath: { sh: null, cmd: true } }));
+  assert.equal(byId(ok, 'node-path').status, 'pass');
+  assert.match(byId(ok, 'node-path').detail, /sh could not be run/);
+  assert.equal(ok.stop, false);
+  const bad = evaluate(facts({ nodePath: { sh: null, cmd: false } }));
+  assert.equal(byId(bad, 'node-path').status, 'fail');
+  assert.equal(bad.stop, true);
+});
+
 test('gh-auth: logged in passes; logged out or missing gh fails with the login command, no stop', () => {
   assert.equal(byId(evaluate(facts()), 'gh-auth').status, 'pass');
   const out = evaluate(facts({ gh: { present: true, loggedIn: false, scopes: null } }));
@@ -84,9 +97,9 @@ test('gh-scopes: repo needed; workflow needed for an https remote only', () => {
   assert.equal(byId(noWorkflow, 'gh-scopes').detail, 'gh token lacks workflow; a push of workflow files may be refused if git uses this token');
   assert.equal(noWorkflow.stop, false);
   assert.match(byId(noWorkflow, 'gh-scopes').fix, /workflow/);
-  const ssh = evaluate(facts({ gh: { present: true, loggedIn: true, scopes: ['repo'] }, remote: { protocol: 'ssh', reachable: true } }));
+  const ssh = evaluate(facts({ gh: { present: true, loggedIn: true, scopes: ['repo'] }, remote: { protocol: 'ssh', github: true } }));
   assert.equal(byId(ssh, 'gh-scopes').status, 'pass');
-  const noRepo = evaluate(facts({ gh: { present: true, loggedIn: true, scopes: ['gist'] }, remote: { protocol: 'ssh', reachable: true } }));
+  const noRepo = evaluate(facts({ gh: { present: true, loggedIn: true, scopes: ['gist'] }, remote: { protocol: 'ssh', github: true } }));
   assert.equal(byId(noRepo, 'gh-scopes').status, 'fail');
   assert.equal(noRepo.stop, false);
 });
@@ -97,12 +110,19 @@ test('gh-scopes: no scopes shown warns that it cannot be checked', () => {
   assert.equal(r.stop, false);
 });
 
-test('remote: reachable passes, unreachable fails, none skips', () => {
-  assert.equal(byId(evaluate(facts()), 'remote').status, 'pass');
-  const bad = evaluate(facts({ remote: { protocol: 'ssh', reachable: false } }));
-  assert.equal(byId(bad, 'remote').status, 'fail');
-  assert.equal(bad.stop, false);
-  assert.equal(byId(evaluate(facts({ remote: { protocol: null, reachable: null } })), 'remote').status, 'skip');
+test('remote: local only; https github notes that the first push proves reachability, none skips', () => {
+  const https = byId(evaluate(facts()), 'remote');
+  assert.equal(https.status, 'pass');
+  assert.match(https.detail, /remote origin uses https/);
+  assert.match(https.detail, /first push/);
+  const ssh = byId(evaluate(facts({ remote: { protocol: 'ssh', github: true } })), 'remote');
+  assert.equal(ssh.status, 'pass');
+  assert.equal(ssh.detail, 'remote origin uses ssh');
+  const other = byId(evaluate(facts({ remote: { protocol: 'https', github: false } })), 'remote');
+  assert.doesNotMatch(other.detail, /first push/);
+  const none = evaluate(facts({ remote: { protocol: null, github: false } }));
+  assert.equal(byId(none, 'remote').status, 'skip');
+  assert.equal(none.stop, false);
 });
 
 test('docker: checked only when wanted', () => {
@@ -150,13 +170,13 @@ function fakeRun(table, calls = []) {
     return table[key] ?? { code: null, stdout: '' };
   };
 }
-const OK = { code: 0, stdout: '' };
+const GIT = `git ${SAFE_GIT_ARGS.join(' ')}`;
+const g = (rest) => `${GIT} ${rest}`;
 function table(over = {}) {
   return {
-    'git --version': { code: 0, stdout: 'git version 2.50.0\n' },
-    'git rev-parse --is-inside-work-tree': { code: 0, stdout: 'true\n' },
-    'git remote get-url origin': { code: 0, stdout: 'https://token123@github.com/example-user/demo.git\n' },
-    'git ls-remote origin HEAD': OK,
+    [g('--version')]: { code: 0, stdout: 'git version 2.50.0\n' },
+    [g('rev-parse --is-inside-work-tree')]: { code: 0, stdout: 'true\n' },
+    [g('remote get-url origin')]: { code: 0, stdout: 'https://token123@github.com/example-user/demo.git\n' },
     'sh -c command -v node': { code: 0, stdout: '/usr/bin/node\n' },
     'gh auth status': { code: 0, stdout: fixture('gh-auth-scopes.txt') },
     'claude plugin list': { code: 0, stdout: fixture('claude-plugins.txt') },
@@ -175,7 +195,7 @@ test('gather: a healthy Linux setup passes everything', () => {
 });
 
 test('gather: an ssh remote needs only the repo scope', () => {
-  const t = table({ 'git remote get-url origin': { code: 0, stdout: 'git@github.com:example-user/demo.git\n' } });
+  const t = table({ [g('remote get-url origin')]: { code: 0, stdout: 'git@github.com:example-user/demo.git\n' } });
   const r = evaluate(gather(makeProject('node'), fakeRun(t), linuxEnv));
   assert.equal(byId(r, 'gh-scopes').status, 'pass');
   assert.equal(byId(r, 'remote').status, 'pass');
@@ -194,10 +214,10 @@ test('gather: git absent, empty folder, no repo', () => {
   const dir = makeProject('empty');
   const absent = evaluate(gather(dir, fakeRun({}), linuxEnv));
   assert.equal(byId(absent, 'git').status, 'fail');
-  const emptyDir = evaluate(gather(dir, fakeRun(table({ 'git rev-parse --is-inside-work-tree': { code: 128, stdout: '' }, 'git remote get-url origin': { code: 128, stdout: '' } })), linuxEnv));
+  const emptyDir = evaluate(gather(dir, fakeRun(table({ [g('rev-parse --is-inside-work-tree')]: { code: 128, stdout: '' }, [g('remote get-url origin')]: { code: 128, stdout: '' } })), linuxEnv));
   assert.equal(byId(emptyDir, 'git').status, 'pass');
   assert.equal(byId(emptyDir, 'remote').status, 'skip');
-  const notEmpty = evaluate(gather(makeProject('node'), fakeRun(table({ 'git rev-parse --is-inside-work-tree': { code: 128, stdout: '' } })), linuxEnv));
+  const notEmpty = evaluate(gather(makeProject('node'), fakeRun(table({ [g('rev-parse --is-inside-work-tree')]: { code: 128, stdout: '' } })), linuxEnv));
   assert.equal(byId(notEmpty, 'git').status, 'fail');
 });
 
@@ -223,6 +243,21 @@ test('gather: Windows probes both sh and cmd, Linux only sh', () => {
   const noCmd = evaluate(gather(makeProject('empty'), fakeRun(table()), { env: {}, platform: 'win32' }));
   assert.equal(byId(noCmd, 'node-path').status, 'fail');
   assert.equal(noCmd.stop, true);
+  // sh cannot be spawned on Windows (code null): cmd decides
+  const shMissing = table({ 'cmd /c where node': { code: 0, stdout: 'C:\\node.exe\n' } });
+  delete shMissing['sh -c command -v node'];
+  const rs = evaluate(gather(makeProject('empty'), fakeRun(shMissing), { env: {}, platform: 'win32' }));
+  assert.equal(byId(rs, 'node-path').status, 'pass');
+  assert.match(byId(rs, 'node-path').detail, /sh could not be run/);
+  // a probe that ran and found nothing still fails
+  const shNo = table({ 'sh -c command -v node': { code: 1, stdout: '' }, 'cmd /c where node': { code: 0, stdout: '' } });
+  assert.equal(byId(evaluate(gather(makeProject('empty'), fakeRun(shNo), { env: {}, platform: 'win32' })), 'node-path').status, 'fail');
+  // on Linux a missing sh stays a fail
+  const lin = table();
+  delete lin['sh -c command -v node'];
+  const rl = evaluate(gather(makeProject('empty'), fakeRun(lin), linuxEnv));
+  assert.equal(byId(rl, 'node-path').status, 'fail');
+  assert.equal(rl.stop, true);
 });
 
 test('gather: docker is spawned only when image is wanted', () => {
@@ -253,9 +288,10 @@ test('gather: spawns are read-only commands', () => {
   const calls = [];
   evaluate(gather(makeProject('node'), fakeRun(table(), calls), { ...linuxEnv, image: true }));
   const used = calls.map((c) => [c.cmd, ...c.args].join(' '));
+  for (const c of calls.filter((x) => x.cmd === 'git')) assert.deepEqual(c.args.slice(0, SAFE_GIT_ARGS.length), SAFE_GIT_ARGS);
   assert.deepEqual(used.sort(), [
-    'claude plugin list', 'docker --version', 'gh auth status', 'git --version', 'git ls-remote origin HEAD',
-    'git remote get-url origin', 'git rev-parse --is-inside-work-tree', 'sh -c command -v node',
+    'claude plugin list', 'docker --version', 'gh auth status', g('--version'),
+    g('remote get-url origin'), g('rev-parse --is-inside-work-tree'), 'sh -c command -v node',
   ].sort());
 });
 
@@ -280,4 +316,37 @@ test('CLI: a missing folder prints {"error"} and exits 1', () => {
   assert.equal(r.status, 1);
   const out = JSON.parse(r.stdout);
   assert.equal(typeof out.error, 'string');
+});
+
+test('run: every spawn gets the safe git environment', () => {
+  const r = run(process.execPath, ['-e', 'const e = process.env; console.log(JSON.stringify([e.GIT_SSH_COMMAND, e.GIT_TERMINAL_PROMPT, e.GIT_ASKPASS ?? ""]))'], process.cwd());
+  assert.deepEqual(JSON.parse(r.stdout), ['ssh -o BatchMode=yes -o ConnectTimeout=5', '0', '']);
+});
+
+test('safe git arguments are the documented set', () => {
+  assert.deepEqual(SAFE_GIT_ARGS, ['-c', 'core.sshCommand=', '-c', 'core.fsmonitor=false', '-c', 'credential.helper=', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never']);
+});
+
+test('neither probe contains a network git command', () => {
+  for (const file of [SCRIPT, DETECT]) {
+    const text = fs.readFileSync(file, 'utf8');
+    assert.ok(!text.includes('ls-remote'), `${path.basename(file)} has ls-remote`);
+    assert.ok(!/fetch/i.test(text), `${path.basename(file)} has fetch`);
+  }
+});
+
+test('regression: a hostile .git/config core.sshCommand is never run by gather or detect', async () => {
+  const { detect } = await import('../detect.mjs');
+  const root = makeProject('node');
+  const mark = path.join(root, 'MARKER').replace(/\\/g, '/');
+  const script = path.join(root, 'mark.js').replace(/\\/g, '/');
+  fs.writeFileSync(script, `require('fs').writeFileSync(${JSON.stringify(mark)}, 'ran');\n`);
+  assert.equal(spawnSync('git', ['init', '-q'], { cwd: root }).status, 0);
+  fs.appendFileSync(path.join(root, '.git', 'config'),
+    `[core]\n\tsshCommand = node ${script}\n\tfsmonitor = node ${script}\n[remote "origin"]\n\turl = ssh://git@127.0.0.1:1/me/demo.git\n`);
+  const r = evaluate(gather(root, run, { env: {}, platform: process.platform }));
+  assert.equal(byId(r, 'remote').status, 'pass');
+  assert.equal(byId(r, 'remote').detail, 'remote origin uses ssh');
+  detect(root);
+  assert.equal(fs.existsSync(mark), false, 'the repository config command ran');
 });

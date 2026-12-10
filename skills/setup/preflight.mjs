@@ -11,6 +11,12 @@ import { fileURLToPath } from 'node:url';
 
 const STOP_IDS = new Set(['node-path', 'plugins', 'gateguard']);
 
+// Placed before every git subcommand: the inspected repository's own config must not run anything.
+export const SAFE_GIT_ARGS = [
+  '-c', 'core.sshCommand=', '-c', 'core.fsmonitor=false', '-c', 'credential.helper=',
+  '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never',
+];
+
 // run(cmd, args, cwd) -> { code: number|null, stdout: string }; code null when the program did not run.
 export function run(cmd, args, cwd) {
   const r = spawnSync(cmd, args, {
@@ -18,7 +24,12 @@ export function run(cmd, args, cwd) {
     timeout: 10000,
     windowsHide: true,
     encoding: 'utf8',
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    env: {
+      ...process.env,
+      GIT_SSH_COMMAND: 'ssh -o BatchMode=yes -o ConnectTimeout=5',
+      GIT_TERMINAL_PROMPT: '0',
+      GIT_ASKPASS: '',
+    },
   });
   if (r.error || r.status === null) return { code: null, stdout: '' };
   return { code: r.status, stdout: `${r.stdout || ''}${r.stderr || ''}` };
@@ -67,16 +78,19 @@ export function gather(projectDir, runner = run, opts = {}) {
   const env = opts.env ?? process.env;
   const platform = opts.platform ?? process.platform;
   const sh = (cmd, args) => runner(cmd, args, projectDir);
+  const gitRun = (...args) => sh('git', [...SAFE_GIT_ARGS, ...args]);
 
-  const gitVersion = sh('git', ['--version']);
+  const gitVersion = gitRun('--version');
   const git = { present: gitVersion.code === 0, inRepo: false, empty: false };
   if (git.present) {
-    git.inRepo = sh('git', ['rev-parse', '--is-inside-work-tree']).code === 0;
+    git.inRepo = gitRun('rev-parse', '--is-inside-work-tree').code === 0;
     try { git.empty = fs.readdirSync(projectDir).length === 0; } catch { git.empty = false; }
   }
 
+  // sh: true or false when it ran; null when it could not be spawned on Windows (cmd then decides).
+  const shRun = sh('sh', ['-c', 'command -v node']);
   const nodePath = {
-    sh: sh('sh', ['-c', 'command -v node']).code === 0,
+    sh: shRun.code === null && platform === 'win32' ? null : shRun.code === 0,
     cmd: platform === 'win32' ? sh('cmd', ['/c', 'where', 'node']).code === 0 : null,
   };
 
@@ -85,12 +99,14 @@ export function gather(projectDir, runner = run, opts = {}) {
     ? { present: false, loggedIn: false, scopes: null }
     : { present: true, ...parseGh(ghRun.stdout), loggedIn: ghRun.code === 0 && parseGh(ghRun.stdout).loggedIn };
 
-  const remote = { protocol: null, reachable: null };
+  // Local only: the remote URL is read, the remote is never contacted.
+  const remote = { protocol: null, github: false };
   if (git.present && git.inRepo) {
-    const url = sh('git', ['remote', 'get-url', 'origin']);
+    const url = gitRun('remote', 'get-url', 'origin');
     if (url.code === 0 && url.stdout.trim()) {
-      remote.protocol = protocolOf(url.stdout.trim());
-      remote.reachable = sh('git', ['ls-remote', 'origin', 'HEAD']).code === 0;
+      const raw = url.stdout.trim();
+      remote.protocol = protocolOf(raw);
+      remote.github = /^(https?:\/\/([^/@]*@)?|ssh:\/\/([^/@]*@)?|[^/\s@]+@)github\.com([:/]|$)/i.test(raw);
     }
   }
 
@@ -127,8 +143,9 @@ export function evaluate(f) {
 
   const probes = [['sh', f.nodePath.sh], ['cmd', f.nodePath.cmd]].filter(([, ok]) => ok !== null);
   const missing = probes.filter(([, ok]) => !ok).map(([name]) => name);
+  const shNote = f.nodePath.sh === null ? ' (sh could not be run; cmd decided)' : '';
   checks.push(missing.length === 0
-    ? check('node-path', 'pass', 'node is on PATH in a non-interactive shell')
+    ? check('node-path', 'pass', `node is on PATH in a non-interactive shell${shNote}`)
     : check('node-path', 'fail', `node not found in a non-interactive shell (${missing.join(', ')})`,
       'Hooks would not run. Put node on the PATH that non-interactive shells use (for example in ~/.profile or the system PATH), then run setup again.'));
 
@@ -153,8 +170,11 @@ export function evaluate(f) {
   }
 
   if (f.remote.protocol === null) checks.push(check('remote', 'skip', 'no remote yet'));
-  else if (f.remote.reachable) checks.push(check('remote', 'pass', `remote reachable over ${f.remote.protocol}`));
-  else checks.push(check('remote', 'fail', `remote not reachable over ${f.remote.protocol}`, 'Check access; setup proposes switching protocol in Preview.'));
+  else {
+    const proof = f.remote.protocol === 'https' && f.remote.github ? '; reachability is proven by the first push' : '';
+    const uses = f.remote.protocol === 'https' || f.remote.protocol === 'ssh' ? f.remote.protocol : 'another protocol';
+    checks.push(check('remote', 'pass', `remote origin uses ${uses}${proof}`));
+  }
 
   if (!f.docker.wanted) checks.push(check('docker', 'skip', 'no image wanted'));
   else if (f.docker.present) checks.push(check('docker', 'pass', 'docker is present'));
@@ -170,7 +190,7 @@ export function evaluate(f) {
     ? check('gateguard', 'fail', 'ECC_GATEGUARD is off', 'Unset ECC_GATEGUARD or set it to on, then run setup again.')
     : check('gateguard', 'pass', 'ECC_GATEGUARD is not off'));
 
-  return { checks, stop: checks.some((c) => c.status === 'fail' && STOP_IDS.has(c.id)) };
+  return { checks, stop: !f.git.present || checks.some((c) => c.status === 'fail' && STOP_IDS.has(c.id)) };
 }
 
 function main(argv) {

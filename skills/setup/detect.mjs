@@ -14,11 +14,24 @@ const LOCKFILES = [
   ['uv.lock', 'uv'], ['poetry.lock', 'poetry'], ['go.sum', 'go'],
 ];
 
+const MAX_READ = 256 * 1024;
+
+// Placed before every git subcommand: the inspected repository's own config must not run anything.
+export const SAFE_GIT_ARGS = [
+  '-c', 'core.sshCommand=', '-c', 'core.fsmonitor=false', '-c', 'credential.helper=',
+  '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never',
+];
+
 export function defaultGit(root, args) {
   try {
-    return execFileSync('git', args, {
+    return execFileSync('git', [...SAFE_GIT_ARGS, ...args], {
       cwd: root, timeout: 5000, encoding: 'utf8', windowsHide: true,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, stdio: ['ignore', 'pipe', 'ignore'],
+      env: {
+        ...process.env,
+        GIT_SSH_COMMAND: 'ssh -o BatchMode=yes -o ConnectTimeout=5',
+        GIT_TERMINAL_PROMPT: '0',
+        GIT_ASKPASS: '',
+      }, stdio: ['ignore', 'pipe', 'ignore'],
     });
   } catch {
     return null;
@@ -33,7 +46,24 @@ function detect(projectDir, git = defaultGit) {
   const root = path.resolve(projectDir);
   const p = (rel) => path.join(root, rel);
   const exists = (rel) => fs.existsSync(p(rel));
-  const read = (rel) => { try { return fs.readFileSync(p(rel), 'utf8'); } catch { return null; } };
+  // Reads only a regular file (never a link), at most the first 256 KB; a link is remembered.
+  const linked = [];
+  const read = (rel) => {
+    let fd;
+    try {
+      const st = fs.lstatSync(p(rel));
+      if (st.isSymbolicLink()) { if (!linked.includes(rel)) linked.push(rel); return null; }
+      if (!st.isFile()) return null;
+      fd = fs.openSync(p(rel), 'r');
+      const buf = Buffer.alloc(Math.min(st.size, MAX_READ));
+      const n = fs.readSync(fd, buf, 0, buf.length, 0);
+      return buf.subarray(0, n).toString('utf8');
+    } catch {
+      return null;
+    } finally {
+      if (fd !== undefined) fs.closeSync(fd);
+    }
+  };
   const readJson = (rel) => { const t = read(rel); if (t === null) return { text: null }; try { return { text: t, data: JSON.parse(t) }; } catch { return { text: t, bad: true }; } };
   const list = (rel) => { try { return fs.readdirSync(p(rel), { withFileTypes: true }); } catch { return []; } };
   const files = (rel) => list(rel).filter((e) => e.isFile()).map((e) => e.name).sort();
@@ -116,7 +146,9 @@ function detect(projectDir, git = defaultGit) {
   items.dockerfile = exists('Dockerfile') ? found('Dockerfile', 'Dockerfile') : missing();
 
   // plan
-  const planPath = readConfig(root).planPath;
+  // readConfig would follow a link and read without a limit, so only its default is used.
+  const planPath = typeof config.planPath === 'string' && config.planPath.trim()
+    ? config.planPath : readConfig(path.join(root, '.no-config')).planPath;
   const planFile = path.resolve(root, planPath);
   const inside = path.relative(root, planFile);
   const planText = inside.startsWith('..') || path.isAbsolute(inside) ? null : read(inside);
@@ -143,6 +175,7 @@ function detect(projectDir, git = defaultGit) {
   }
   const url = gitOut('remote', 'get-url', 'origin');
   items.remote = url ? found(parseRemote(url), 'git remote origin') : missing();
+  items.repoVisibility = missing(); // the skill asks the owner; detect never calls gh
   const tags = (gitOut('tag', '--list', '--sort=-v:refname') ?? '').split(/\r?\n/).filter(Boolean);
   items.tags = tags.length ? found({ count: tags.length, latest: tags[0] }, 'git tag') : missing();
 
@@ -155,7 +188,7 @@ function detect(projectDir, git = defaultGit) {
 
   // hook
   items.hook = exists('.githooks/pre-push')
-    ? found({ file: '.githooks/pre-push', hooksPath: gitOut('config', '--get', 'core.hooksPath') || null }, '.githooks/pre-push')
+    ? found({ file: '.githooks/pre-push', hooksPath: gitOut('config', '--local', '--get', 'core.hooksPath') || null }, '.githooks/pre-push')
     : missing();
 
   // tests
@@ -182,14 +215,25 @@ function detect(projectDir, git = defaultGit) {
   else if (setup.bad || !isObject(setup.data)) items.setupAnswers = conflict(null, '.guidebook/setup.json', ['not a JSON object']);
   else items.setupAnswers = found(setup.data, '.guidebook/setup.json');
 
+  // a link in a read file is a conflict, whatever item the file feeds
+  const feeds = {
+    '.nvmrc': ['runtime'], '.node-version': ['runtime'], '.python-version': ['runtime'], 'go.mod': ['runtime'],
+    'pyproject.toml': ['runtime'], 'package.json': ['runtime', 'commands', 'check'],
+    '.guidebook/config.json': ['config', 'check'], '.guidebook/setup.json': ['setupAnswers'], [inside]: ['plan'],
+  };
+  for (const rel of linked) {
+    for (const key of feeds[rel] ?? []) items[key] = conflict(null, rel, [`${rel} is a symbolic link`]);
+  }
+
   // fixed key order
   const order = ['stack', 'runtime', 'packageManager', 'commands', 'check', 'ci', 'release', 'dependabot', 'dockerfile', 'plan', 'ruleFiles',
-    'defaultBranch', 'remote', 'tags', 'licence', 'changelog', 'readme', 'hook', 'tests', 'config', 'setupAnswers'];
+    'defaultBranch', 'remote', 'repoVisibility', 'tags', 'licence', 'changelog', 'readme', 'hook', 'tests', 'config', 'setupAnswers'];
   return { items: Object.fromEntries(order.map((k) => [k, items[k]])) };
 }
 
-// Protocol and URL with any credentials removed; an unparseable URL is not echoed.
-function parseRemote(raw) {
+// Protocol and URL with userinfo, query string and fragment removed; an unparseable URL is not echoed.
+function parseRemote(text) {
+  const raw = text.split(/[?#]/)[0];
   const m = /^([a-z][a-z0-9+.-]*):\/\/(?:[^/]*@)?(.*)$/i.exec(raw);
   if (m) return { protocol: m[1].toLowerCase(), url: `${m[1].toLowerCase()}://${m[2]}` };
   if (/^[^\s/@:]+@[^\s/:]+:\S+$/.test(raw)) return { protocol: 'ssh', url: raw };

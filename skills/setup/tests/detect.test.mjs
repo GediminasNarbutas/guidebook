@@ -5,13 +5,13 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { makeProject, write } from './fixtures.mjs';
-import { detect } from '../detect.mjs';
+import { detect, SAFE_GIT_ARGS } from '../detect.mjs';
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'detect.mjs');
 const KINDS = ['empty', 'node', 'python', 'go', 'docker', 'other', 'adopt-node', 'plan-conflict'];
 const ITEMS = [
   'stack', 'runtime', 'packageManager', 'commands', 'check', 'ci', 'release', 'dependabot', 'dockerfile', 'plan',
-  'ruleFiles', 'defaultBranch', 'remote', 'tags', 'licence', 'changelog', 'readme', 'hook', 'tests', 'config', 'setupAnswers',
+  'ruleFiles', 'defaultBranch', 'remote', 'repoVisibility', 'tags', 'licence', 'changelog', 'readme', 'hook', 'tests', 'config', 'setupAnswers',
 ];
 const noGit = () => null;
 const fakeGit = (table) => (root, args) => {
@@ -191,7 +191,7 @@ test('git facts through the injected git function', () => {
     'symbolic-ref --short refs/remotes/origin/HEAD': 'origin/main\n',
     'remote get-url origin': 'https://user:secret@github.com/me/demo.git\n',
     'tag --list --sort=-v:refname': 'v1.2.0\nv1.1.0\nv1.0.0\n',
-    'config --get core.hooksPath': '.githooks\n',
+    'config --local --get core.hooksPath': '.githooks\n',
   });
   const items = detect(root, git).items;
   assert.deepEqual(items.defaultBranch, { status: 'found', value: 'main', source: 'git origin/HEAD' });
@@ -247,7 +247,7 @@ test('hook', () => {
   const adopt = makeProject('adopt-node');
   const noPath = detect(adopt, noGit).items.hook;
   assert.deepEqual(noPath, { status: 'found', value: { file: '.githooks/pre-push', hooksPath: null }, source: '.githooks/pre-push' });
-  const set = detect(adopt, fakeGit({ 'config --get core.hooksPath': '.githooks\n' })).items.hook;
+  const set = detect(adopt, fakeGit({ 'config --local --get core.hooksPath': '.githooks\n' })).items.hook;
   assert.equal(set.value.hooksPath, '.githooks');
   assert.equal(detect(makeProject('node'), noGit).items.hook.status, 'missing');
 });
@@ -308,4 +308,65 @@ test('CLI error contract: {"error"} and exit 1', () => {
     const parsed = JSON.parse(r.stdout);
     assert.equal(typeof parsed.error, 'string');
   }
+});
+
+test('repoVisibility is always missing with a null value; detect never calls gh', () => {
+  for (const kind of KINDS) {
+    assert.deepEqual(detect(makeProject(kind), noGit).items.repoVisibility, { status: 'missing', value: null, source: null }, kind);
+  }
+  const text = fs.readFileSync(SCRIPT, 'utf8');
+  assert.ok(!/['"]gh['"]/.test(text), 'detect.mjs spawns no gh');
+});
+
+test('remote URL loses userinfo, query string and fragment', () => {
+  const root = makeProject('node');
+  const url = detect(root, fakeGit({ 'remote get-url origin': 'https://u:p@host/owner/repo.git?token=abc#x\n' })).items.remote;
+  assert.deepEqual(url.value, { protocol: 'https', url: 'https://host/owner/repo.git' });
+  const text = JSON.stringify(url);
+  for (const v of ['token', 'abc', '#', '?', 'u:p']) assert.ok(!text.includes(v), v);
+  const scp = detect(root, fakeGit({ 'remote get-url origin': 'git@host:owner/repo.git?x=1\n' })).items.remote;
+  assert.deepEqual(scp.value, { protocol: 'ssh', url: 'git@host:owner/repo.git' });
+});
+
+test('the safe git arguments are exported and cover the documented set', () => {
+  assert.deepEqual(SAFE_GIT_ARGS, ['-c', 'core.sshCommand=', '-c', 'core.fsmonitor=false', '-c', 'credential.helper=', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never']);
+});
+
+// A symbolic link where the platform allows one (a junction is only for folders, so a file symlink may need rights).
+function tryLink(target, link) {
+  try { fs.symlinkSync(target, link, 'file'); return true; } catch { return false; }
+}
+
+test('a symbolic link in a read file is a conflict and is not read', (t) => {
+  const root = makeProject('empty');
+  const outside = path.join(makeProject('empty'), 'secret.txt');
+  fs.writeFileSync(outside, '99.9\n');
+  if (!tryLink(outside, path.join(root, '.nvmrc'))) return t.skip('cannot create a file symbolic link on this platform or account');
+  const { runtime } = detect(root, noGit).items;
+  assert.equal(runtime.status, 'conflict');
+  assert.deepEqual(runtime.problems, ['.nvmrc is a symbolic link']);
+  assert.ok(!JSON.stringify(runtime).includes('99.9'));
+  const root2 = makeProject('node');
+  rm(root2, 'package.json');
+  if (!tryLink(outside, path.join(root2, 'package.json'))) return t.skip('cannot create a file symbolic link');
+  assert.equal(detect(root2, noGit).items.commands.status, 'conflict');
+});
+
+test('a read file is limited to its first 256 KB', () => {
+  const root = makeProject('empty');
+  write(root, '.nvmrc', `${'x'.repeat(300 * 1024)}\n`);
+  const v = detect(root, noGit).items.runtime.value;
+  assert.equal(v.length, 256 * 1024);
+});
+
+test('regression: no repository config command runs (detect on a real repo)', () => {
+  const root = makeProject('node');
+  const mark = path.join(root, 'MARKER').replace(/\\/g, '/');
+  const script = path.join(root, 'mark.js').replace(/\\/g, '/');
+  fs.writeFileSync(script, `require('fs').writeFileSync(${JSON.stringify(mark)}, 'ran');\n`);
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  fs.appendFileSync(path.join(root, '.git', 'config'), `[core]\n\tsshCommand = node ${script}\n[remote "origin"]\n\turl = ssh://git@127.0.0.1:1/me/demo.git\n`);
+  const out = JSON.parse(execFileSync(process.execPath, [SCRIPT, root], { encoding: 'utf8' }));
+  assert.equal(out.items.remote.value.protocol, 'ssh');
+  assert.equal(fs.existsSync(mark), false);
 });
