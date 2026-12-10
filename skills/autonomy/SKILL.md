@@ -45,7 +45,7 @@ Never edit that file yourself to raise the level. Any edit or shell write to it 
 Claude Code's own permission prompt is separate from the guard hook. For a command that reads and writes only inside the project folder and contacts no remote:
 
 1. When the prompt appears or is about to, ask the owner once to choose "always allow" in the prompt. They may instead save the allow rule in the project's `.claude/settings.local.json` themselves. The app then remembers it for this project.
-2. Examples the owner types or picks, not something you write: `Bash(npm test)` (a project test command) and `Bash(git status)` (a local git command).
+2. Examples the owner types or picks, not something you write: `Bash(node --test)` (an exact test command) and `Bash(git status)` (a local git command). An allow rule for a script runner (`npm run`, `make`, a project script) covers whatever that script later becomes, so the owner saves one only for scripts they review.
 3. Never approve a prompt yourself. Never edit `.claude/settings.json`, `.claude/settings.local.json` or user settings, change the permission mode, or disable a hook. The saved answer is the owner's own action.
 4. A command that reaches outside the folder, contacts the network or a remote, or is an outward step (push, PR, merge, tag, release, deploy) is never part of an "always" answer. It follows the levels above.
 5. When a subagent is stopped by a prompt, the main session tells the owner which agent waits and for what command.

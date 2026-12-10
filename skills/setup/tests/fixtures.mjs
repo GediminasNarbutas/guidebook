@@ -41,6 +41,18 @@ const KINDS = {
     'CLAUDE.md': '# Rules\n\nUse npm run verify.\n',
     '.claude/rules/workflow.md': '# Workflow\n\nSmall commits.\n',
   }),
+  // Own file names everywhere: detect finds them, render must not create a second copy of any.
+  'adopt-custom': () => ({
+    'package.json': json({ name: 'custom', version: '1.0.0', private: true, scripts: { lint: 'eslint .', test: 'node --test' } }),
+    'package-lock.json': json({ name: 'custom', lockfileVersion: 3 }),
+    '.github/workflows/test.yml': 'name: test\non:\n  push:\n    branches: [main]\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm test\n',
+    '.github/workflows/publish.yml': 'name: publish\non:\n  push:\n    tags: ["v*"]\njobs:\n  publish:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo publish\n',
+    '.github/dependabot.yaml': 'version: 2\nupdates: []\n',
+    '.github/SECURITY.md': '# Security\n\nMail the owner.\n',
+    'changelog.md': '# Changelog\n',
+    '.guidebook/config.json': json({ planPath: 'docs/plans/app.plan.md' }),
+    'docs/plans/app.plan.md': '# Plan\n\n### M0 Start\n\n- [ ] First task\n',
+  }),
   'plan-conflict': () => ({ 'docs/PLAN.md': '# Plan\n\nSome notes without milestones.\n' }),
 };
 

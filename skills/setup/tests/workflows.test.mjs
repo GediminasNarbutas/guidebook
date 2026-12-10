@@ -65,7 +65,7 @@ test('workflows are structurally sound, pinned, least-privilege and bounded', ()
       assert.doesNotMatch(text, /pull_request_target/, label);
       assert.match(text, /^permissions:\n {2}contents: read\n(?! )/m, label);
       assert.equal(text.match(/^permissions:/gm).length, 1, label);
-      assert.match(text, new RegExp(`^concurrency:\\n(?: {2}.*\\n)*? {2}cancel-in-progress: ${p.endsWith('ci.yml')}\\n`, 'm'), `${label} ${p}`);
+      assert.match(text, new RegExp(`^concurrency:\\n(?: {2}.*\\n)*? {2}cancel-in-progress: ${p.endsWith('ci.yml') ? "\\\$\\{\\{ github\\.event_name == 'pull_request' \\}\\}" : 'false'}\\n`, 'm'), `${label} ${p}`);
       for (const line of text.split('\n')) {
         const m = /^\s*(?:- )?uses: (\S+)$/.exec(line);
         if (!m) continue;
@@ -292,4 +292,11 @@ test('yaml-check finds the faults it claims to', () => {
   assert.ok(yamlProblems('name: {{x}}\non:\npermissions:\njobs:\n').some((p) => /\{\{/.test(p)));
   assert.ok(yamlProblems('name: x\non:\npermissions:\njobs:\n  oops\n').some((p) => /not a comment/.test(p)));
   assert.deepEqual(yamlProblems('name: x\non:\npermissions:\n  contents: read\njobs:\n  a:\n    name: ${{ matrix.os }}\n'), []);
+});
+
+test('CI cancels only pull request runs; the expression is template-authored, an answer may not carry one', () => {
+  const ci = file(render('node'), '.github/workflows/ci.yml');
+  assert.match(ci, /^ {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
+  assert.deepEqual(yamlProblems(ci), []);
+  assert.throws(() => plan(answers('node', { cmdLint: 'x ${{ github.event_name }}' }), makeProject('empty'), undefined, D), /expression/i);
 });

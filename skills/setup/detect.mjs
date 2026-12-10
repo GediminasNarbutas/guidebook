@@ -186,6 +186,11 @@ function detect(projectDir, git = defaultGit) {
     items[key] = f ? found(f, f) : missing();
   }
 
+  // SECURITY.md: at the root, in .github or in docs, any case, regular files only
+  const sec = ['.', '.github', 'docs'].map((d) => [d, files(d).find((f) => /^security\.md$/i.test(f))]).find(([, f]) => f);
+  const secPath = sec ? (sec[0] === '.' ? sec[1] : `${sec[0]}/${sec[1]}`) : null;
+  items.security = secPath ? found(secPath, secPath) : missing();
+
   // hook
   items.hook = exists('.githooks/pre-push')
     ? found({ file: '.githooks/pre-push', hooksPath: gitOut('config', '--local', '--get', 'core.hooksPath') || null }, '.githooks/pre-push')
@@ -227,7 +232,7 @@ function detect(projectDir, git = defaultGit) {
 
   // fixed key order
   const order = ['stack', 'runtime', 'packageManager', 'commands', 'check', 'ci', 'release', 'dependabot', 'dockerfile', 'plan', 'ruleFiles',
-    'defaultBranch', 'remote', 'repoVisibility', 'tags', 'licence', 'changelog', 'readme', 'hook', 'tests', 'config', 'setupAnswers'];
+    'defaultBranch', 'remote', 'repoVisibility', 'tags', 'licence', 'changelog', 'readme', 'security', 'hook', 'tests', 'config', 'setupAnswers'];
   return { items: Object.fromEntries(order.map((k) => [k, items[k]])) };
 }
 

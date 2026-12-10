@@ -18,6 +18,10 @@ const FILES = {
     'package.json', 'package-lock.json', '.nvmrc', '.githooks/pre-push',
     '.github/workflows/ci.yml', 'CLAUDE.md', '.claude/rules/workflow.md',
   ],
+  'adopt-custom': [
+    'package.json', '.github/workflows/test.yml', '.github/workflows/publish.yml', '.github/dependabot.yaml',
+    '.github/SECURITY.md', 'changelog.md', '.guidebook/config.json', 'docs/plans/app.plan.md',
+  ],
   'plan-conflict': ['docs/PLAN.md'],
 };
 

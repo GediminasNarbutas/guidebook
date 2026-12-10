@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { detect, defaultGit } from './detect.mjs';
 
 const TEMPLATES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'templates');
 const SPEC = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'questions.json'), 'utf8'));
@@ -19,10 +20,22 @@ const CHECK = 'node scripts/check.mjs';
 const SKIP_DIRS = new Set(['node_modules', '.git', '.venv', 'venv', 'vendor', 'dist']);
 const TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?$|_test\.go$|(^|\/)test_[^/]*\.py$|_test\.py$)/;
 
-// What exists in the project. One small function so detect output can replace it later.
-export function detectBasic(projectDir) {
+// What exists in the project: the full detect() of detect.mjs, run here and never read from a file.
+// Only the remote needs git; every other git question is answered "unknown" so render stays fast.
+// A caller (a test) may pass its own object instead: { exists(rel), hasTests, found?: { kind: path }, owner? }.
+const FOUND_KEYS = ['plan', 'ci', 'release', 'dependabot', 'dockerfile', 'changelog', 'readme', 'security'];
+const GITHUB_REMOTE = /^(?:[a-z+]+:\/\/)?(?:git@)?github\.com[:/]([A-Za-z0-9._-]+)\//i;
+export function scan(projectDir) {
   const root = path.resolve(projectDir);
   const exists = (rel) => fs.existsSync(path.join(root, ...rel.split('/')));
+  const { items } = detect(root, (dir, args) => (args[0] === 'remote' ? defaultGit(dir, args) : null));
+  const found = {};
+  for (const k of FOUND_KEYS) {
+    const it = items[k];
+    const v = it.status === 'missing' ? null : Array.isArray(it.value) ? it.value[0] : (it.value ?? it.source);
+    found[k] = typeof v === 'string' && v ? v.replace(/\\/g, '/') : null;
+  }
+  const owner = items.remote.status === 'found' ? GITHUB_REMOTE.exec(items.remote.value.url ?? '')?.[1] ?? null : null;
   let seen = 0;
   const walk = (dir, rel, depth) => {
     if (depth > 6 || seen > 5000) return false;
@@ -37,7 +50,7 @@ export function detectBasic(projectDir) {
     }
     return false;
   };
-  return { exists, hasTests: walk(root, '', 0) };
+  return { exists, hasTests: walk(root, '', 0), found, owner };
 }
 
 // {{key}} substitution only, in one pass: values are never read as templates.
@@ -72,18 +85,38 @@ function tools(a) {
   return { node: `Node ${rt}, npm`, python: `Python ${rt}, uv`, go: `Go ${rt}` }[a.preset] ?? 'see the commands in CLAUDE.md';
 }
 
+// Where a file kind lives in the project, or null. Detect's path wins; a caller's own object falls back to the fixed path.
+const FIXED = { plan: 'docs/PLAN.md', ci: '.github/workflows/ci.yml', release: '.github/workflows/release.yml', dependabot: '.github/dependabot.yml', dockerfile: 'Dockerfile', changelog: 'CHANGELOG.md', readme: 'README.md', security: 'SECURITY.md' };
+const at = (d, kind) => d.found?.[kind] ?? (d.found ? null : d.exists(FIXED[kind]) ? FIXED[kind] : null);
+const CI_FILE = /^[A-Za-z0-9._-]+\.ya?ml$/;
+// The file name of the CI workflow the release query asks about: the detected one, else the one setup renders.
+function ciFileOf(d) {
+  const p = at(d, 'ci');
+  if (!p) return 'ci.yml';
+  const name = p.split('/').pop();
+  if (!CI_FILE.test(name)) throw new Error('the CI workflow file name must match [A-Za-z0-9._-]+.yml or .yaml: rename it, then run setup again');
+  return name;
+}
+const NAME_PART = /^[A-Za-z0-9._-]+$/;
+// The module path for `go mod init`: the GitHub owner from the remote and the repository name, else a placeholder the skill asks about.
+function modulePath(a, d) {
+  const repo = oneLine(a.repoName);
+  return typeof d.owner === 'string' && NAME_PART.test(d.owner) && NAME_PART.test(repo) ? `github.com/${d.owner}/${repo}` : '<module path>';
+}
+
 // Tasks M0 lists for setup.
 const LOCK_TASKS = [
-  ['node', 'package-lock.json', 'Run `npm install --package-lock-only` and commit the lockfile.'],
-  ['python', 'uv.lock', 'Run `uv lock` and commit `uv.lock`.'],
-  ['go', 'go.mod', 'Run `go mod init` and commit `go.mod`.'],
+  ['node', 'package-lock.json', () => 'Run `npm install --package-lock-only` and commit the lockfile.'],
+  ['python', 'uv.lock', () => 'Run `uv lock` and commit `uv.lock`.'],
+  ['go', 'go.mod', (a, d) => `Run \`go mod init ${modulePath(a, d)}\` and commit \`go.mod\`.`],
 ];
 function setupTasks(a, d) {
-  const tasks = LOCK_TASKS.filter(([preset, file]) => a.preset === preset && !d.exists(file)).map(([, , task]) => task);
+  const tasks = LOCK_TASKS.filter(([preset, file]) => a.preset === preset && !d.exists(file)).map(([, , task]) => task(a, d));
+  if (at(d, 'ci') && !at(d, 'release')) tasks.push(`Confirm \`${ciFileOf(d)}\` runs on pushes to the default branch; the release workflow requires a successful run for the tagged commit.`);
   tasks.push('Harden the GitHub repository: ruleset on the default branch, tag protection for `v*`, and private vulnerability reporting where it applies.');
   if (a.repoVisibility === 'public') tasks.push('Choose a licence and add the LICENSE file.');
   if (['docker', 'other'].includes(a.preset)) tasks.push('Add a dependency audit for this stack to CI.');
-  if (a.image === 'yes' && !dockerfileWanted(a) && !d.exists('Dockerfile')) tasks.push('Write the Dockerfile for the container image: multi-stage, base image pinned by digest, non-root user, a healthcheck and the start command. Setup only generates one for Node 26 and Python 3.12; then add the image scan job to CI.');
+  if (a.image === 'yes' && !dockerfileWanted(a) && !at(d, 'dockerfile')) tasks.push('Write the Dockerfile for the container image: multi-stage, base image pinned by digest, non-root user, a healthcheck and the start command. Setup only generates one for Node 26 and Python 3.12; then add the image scan job to CI.');
   return tasks;
 }
 
@@ -94,7 +127,7 @@ const scansOf = (a) => (Array.isArray(a.scans) ? a.scans : [
 ]);
 const dockerfileWanted = (a) => a.image === 'yes' && PINNED_RUNTIME[a.preset]?.test(str(a.runtime).trim()) === true;
 // An image is built only when a Dockerfile is rendered or already there.
-const imageBuilt = (a, d) => a.image === 'yes' && (dockerfileWanted(a) || d.exists('Dockerfile'));
+const imageBuilt = (a, d) => a.image === 'yes' && (dockerfileWanted(a) || at(d, 'dockerfile'));
 
 const ECOSYSTEM = { node: ['npm', 'npm'], python: ['uv', 'python'], go: ['gomod', 'go-modules'] };
 const dependabotEntry = ([eco, group]) => `  - package-ecosystem: ${eco}\n    directory: /\n    schedule:\n      interval: weekly\n    groups:\n      ${group}:\n        patterns:\n          - "*"`;
@@ -114,6 +147,7 @@ function workflowValues(a, d) {
     cmdInstallLine: str(a.cmdInstall).trim(),
     codeqlLanguages: `${{ node: 'javascript-typescript, ', python: 'python, ', go: 'go, ' }[a.preset] ?? ''}actions`,
     imageName: str(a.imageName).trim(),
+    ciFile: at(d, 'release') ? 'ci.yml' : ciFileOf(d),
   };
   const f = (name) => fillLines(part(name), base).replace(/\n+$/, '');
   const jobs = [];
@@ -121,7 +155,7 @@ function workflowValues(a, d) {
   if (scans.includes('audit') && ECOSYSTEM[a.preset]) jobs.push(f(`ci.job.audit.${a.preset}.tmpl`));
   if (scans.includes('codeql')) jobs.push(f('ci.job.codeql.tmpl'));
   if (scans.includes('imageScan') && image) jobs.push(f('ci.job.trivy.tmpl'));
-  const ecosystems = [ECOSYSTEM[a.preset], dockerfileWanted(a) || d.exists('Dockerfile') ? ['docker', 'docker-images'] : null].filter(Boolean).map(dependabotEntry);
+  const ecosystems = [ECOSYSTEM[a.preset], dockerfileWanted(a) || at(d, 'dockerfile') ? ['docker', 'docker-images'] : null].filter(Boolean).map(dependabotEntry);
   const port = str(a.port).trim();
   const endpoint = str(a.healthEndpoint).trim();
   const url = `http://127.0.0.1:${port}${endpoint}`;
@@ -207,21 +241,21 @@ const PYPROJECT = (a) => {
 // `propose` entries return content with action `propose` when the file exists. `raw` gives content directly.
 const STUB = { node: ['tests/smoke.test.mjs', 'stub.node.tmpl'], python: ['tests/test_smoke.py', 'stub.python.tmpl'], go: ['internal/smoke/smoke_test.go', 'stub.go.tmpl'] };
 export const MANIFEST = [
-  { path: 'docs/PLAN.md', parts: ['plan.md.tmpl'], when: () => true },
+  { kind: 'plan', path: 'docs/PLAN.md', parts: ['plan.md.tmpl'], when: () => true },
   { path: 'docs/OPEN-QUESTIONS.md', parts: ['open-questions.md.tmpl'], when: () => true },
-  { path: 'CHANGELOG.md', parts: ['changelog.md.tmpl'], when: () => true },
+  { kind: 'changelog', path: 'CHANGELOG.md', parts: ['changelog.md.tmpl'], when: () => true },
   { path: 'scripts/check.mjs', parts: ['check.mjs.tmpl'], when: (a) => !str(a.check).trim() },
   { path: '.githooks/pre-push', parts: ['pre-push.tmpl'], when: (a) => a.prePushHook === 'yes' },
   { path: '.guidebook/setup.json', raw: SETUP_JSON, when: () => true },
   { path: 'package.json', raw: PACKAGE_JSON, when: (a, d) => a.preset === 'node' && !d.exists('package.json') },
   { path: 'pyproject.toml', raw: PYPROJECT, when: (a, d) => a.preset === 'python' && !d.exists('pyproject.toml') },
-  { path: 'README.md', parts: ['# {{name}}\n\n{{useCase}}\n\n', 'readme-develop.md.tmpl'], proposeParts: ['readme-develop.md.tmpl'], propose: true, when: () => true },
+  { kind: 'readme', path: 'README.md', parts: ['# {{name}}\n\n{{useCase}}\n\n', 'readme-develop.md.tmpl'], proposeParts: ['readme-develop.md.tmpl'], propose: true, when: () => true },
   { path: 'CLAUDE.md', parts: ['claude-block.md.tmpl'], propose: true, when: () => true },
-  { path: 'SECURITY.md', parts: ['security.md.tmpl'], when: () => true },
-  { path: '.github/workflows/ci.yml', parts: ['ci.base.yml.tmpl'], lines: true, when: () => true },
-  { path: '.github/workflows/release.yml', parts: ['release.yml.tmpl'], lines: true, when: () => true },
-  { path: '.github/dependabot.yml', parts: ['dependabot.yml.tmpl'], lines: true, when: (a) => scansOf(a).includes('dependabot') },
-  { path: 'Dockerfile', parts: (a) => [`Dockerfile.${a.preset}.tmpl`], when: (a) => dockerfileWanted(a) },
+  { kind: 'security', path: 'SECURITY.md', parts: ['security.md.tmpl'], when: () => true },
+  { kind: 'ci', path: '.github/workflows/ci.yml', parts: ['ci.base.yml.tmpl'], lines: true, when: () => true },
+  { kind: 'release', path: '.github/workflows/release.yml', parts: ['release.yml.tmpl'], lines: true, when: () => true },
+  { kind: 'dependabot', path: '.github/dependabot.yml', parts: ['dependabot.yml.tmpl'], lines: true, when: (a) => scansOf(a).includes('dependabot') },
+  { kind: 'dockerfile', path: 'Dockerfile', parts: (a) => [`Dockerfile.${a.preset}.tmpl`], when: (a) => dockerfileWanted(a) },
   { path: '.dockerignore', parts: ['dockerignore.tmpl'], when: (a) => dockerfileWanted(a) },
   ...Object.values(STUB).map(([p, t]) => ({ path: p, parts: [t], when: (a, d) => STUB[a.preset]?.[0] === p && !d.hasTests })),
 ];
@@ -300,7 +334,7 @@ function check(a) {
   }
 }
 
-export function plan(answers, projectDir, detected = detectBasic(projectDir), opts = {}) {
+export function plan(answers, projectDir, detected = scan(projectDir), opts = {}) {
   check(answers);
   const date = opts.date ?? today();
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) throw new Error(`invalid date, expected YYYY-MM-DD: ${date}`);
@@ -308,13 +342,17 @@ export function plan(answers, projectDir, detected = detectBasic(projectDir), op
   const out = [];
   for (const e of MANIFEST) {
     if (!e.when(answers, detected)) continue;
-    safePath(e.path, projectDir);
-    const exists = detected.exists(e.path);
-    const action = !exists ? 'create' : e.propose ? 'propose' : 'exists';
+    // A kind the project already has, at whatever path, is never created again: the row shows that path.
+    const there = e.kind ? at(detected, e.kind) : detected.exists(e.path) ? e.path : null;
+    const rowPath = there ?? e.path;
+    safePath(rowPath, projectDir);
+    const action = !there ? 'create' : e.propose ? 'propose' : 'exists';
+    // An existing release workflow: nothing to render, and the template needs a CI file of its own.
+    if (e.kind === 'release' && there) { out.push({ path: rowPath, content: '', action }); continue; }
     const parts = typeof e.parts === 'function' ? e.parts(answers) : e.parts;
     const fillIt = e.lines ? fillLines : fill;
     const content = e.raw ? e.raw(answers) : (action === 'propose' && e.proposeParts ? e.proposeParts : parts).map((p) => fillIt(part(p), v)).join('');
-    out.push({ path: e.path, content, action });
+    out.push({ path: rowPath, content, action });
   }
   return out;
 }

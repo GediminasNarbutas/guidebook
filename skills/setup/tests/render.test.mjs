@@ -326,7 +326,7 @@ test('a new empty python project: pyproject.toml with the dev group, no uv.lock,
 test('a new empty go project renders no go.mod and lists the go mod init task', () => {
   const list = plan(answers('go'), makeProject('empty'), undefined, D);
   assert.ok(!paths(list).some((p) => /go\.(mod|sum)$/.test(p)));
-  assert.match(find(list, 'docs/PLAN.md').content, /- \[ \] Run `go mod init` and commit `go\.mod`\./);
+  assert.match(find(list, 'docs/PLAN.md').content, /- \[ \] Run `go mod init <module path>` and commit `go\.mod`\./);
   assert.doesNotMatch(find(plan(answers('go'), makeProject('go'), undefined, D), 'docs/PLAN.md').content, /go mod init/);
 });
 
@@ -426,4 +426,88 @@ test('write stays inside the real project folder when the project itself is reac
   t.after(() => fs.rmSync(via, { recursive: true, force: true }));
   assert.ok(write(plan(answers('node'), via, undefined, D), via).includes('docs/PLAN.md'));
   assert.ok(fs.existsSync(path.join(real, 'docs', 'PLAN.md')));
+});
+
+// Own file names: render must follow detect, never the fixed paths.
+const NOT_CREATED = ['docs/PLAN.md', '.github/workflows/ci.yml', '.github/workflows/release.yml', '.github/dependabot.yml', 'CHANGELOG.md', 'SECURITY.md'];
+
+test('adopt-custom: plan, CI, release, dependabot, changelog and security are exists at their detected paths, never create', () => {
+  const dir = makeProject('adopt-custom');
+  const list = plan(answers('node', { mode: 'adopt', image: 'yes', imageName: 'demo', port: '3000', startCommand: 'node s.js', healthEndpoint: '/health', runtime: '26' }), dir, undefined, D);
+  for (const p of ['docs/plans/app.plan.md', '.github/workflows/test.yml', '.github/workflows/publish.yml', '.github/dependabot.yaml', '.github/SECURITY.md', 'changelog.md']) {
+    assert.equal(find(list, p)?.action, 'exists', p);
+  }
+  for (const p of NOT_CREATED) assert.ok(!find(list, p), `${p} must not be listed`);
+  assert.ok(!created(list).some((p) => /plan|ci\.yml|release|dependabot|changelog|security/i.test(p)), created(list).join(', '));
+  assert.equal(find(list, '.github/workflows/publish.yml').content, '', 'no release workflow is rendered');
+});
+
+test('adopt-custom through the CLI: valid JSON, nothing in the kinds is create', () => {
+  const dir = makeProject('adopt-custom');
+  const answersFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gb-setup-answers-')), 'a.json');
+  fs.writeFileSync(answersFile, JSON.stringify(answers('node', { mode: 'adopt' })));
+  const r = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'render.mjs'), dir, answersFile], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const list = JSON.parse(r.stdout);
+  for (const p of NOT_CREATED) assert.ok(!list.some((e) => e.path === p), p);
+  assert.ok(!list.some((e) => e.action === 'create' && /plan|ci\.yml|release|dependabot|changelog|security/i.test(e.path)));
+  fs.rmSync(path.dirname(answersFile), { recursive: true, force: true });
+});
+
+test('case and place of CHANGELOG, README and SECURITY.md do not matter', () => {
+  const cases = [
+    [['CHANGELOG.md'], 'CHANGELOG.md'], [['changelog.md'], 'changelog.md'], [['CHANGELOG'], 'CHANGELOG'],
+    [['README.md'], 'README.md'], [['readme.md'], 'readme.md'], [['README'], 'README'],
+    [['SECURITY.md'], 'SECURITY.md'], [['security.md'], 'security.md'], [['.github/SECURITY.md'], '.github/SECURITY.md'], [['docs/security.md'], 'docs/security.md'],
+  ];
+  for (const [[file], shown] of cases) {
+    const dir = makeProject('empty');
+    put(dir, file, 'mine\n');
+    const list = plan(answers('node'), dir, undefined, D);
+    const row = find(list, shown);
+    assert.ok(row && row.action !== 'create', `${file}: ${row?.action}`);
+    const kind = /^readme/i.test(file) ? /^readme/i : /^changelog/i.test(file) ? /^changelog/i : /security/i;
+    assert.ok(!list.some((e) => e.action === 'create' && kind.test(path.basename(e.path))), file);
+  }
+});
+
+test('release is rendered against the detected CI file, and the plan asks to confirm it', () => {
+  const dir = makeProject('empty');
+  put(dir, '.github/workflows/test.yml', 'name: test\non: push\n');
+  const list = plan(answers('node'), dir, undefined, D);
+  assert.equal(find(list, '.github/workflows/test.yml').action, 'exists');
+  assert.ok(!find(list, '.github/workflows/ci.yml'));
+  const release = find(list, '.github/workflows/release.yml');
+  assert.equal(release.action, 'create');
+  assert.match(release.content, /actions\/workflows\/test\.yml\/runs/);
+  assert.doesNotMatch(release.content, /workflows\/ci\.yml/);
+  assert.match(find(list, 'docs/PLAN.md').content, /- \[ \] Confirm `test\.yml` runs on pushes to the default branch; the release workflow requires a successful run for the tagged commit\./);
+  const fresh = plan(answers('node'), makeProject('empty'), undefined, D);
+  assert.match(find(fresh, '.github/workflows/release.yml').content, /workflows\/ci\.yml\/runs/);
+  assert.doesNotMatch(find(fresh, 'docs/PLAN.md').content, /Confirm `/);
+  const own = makeProject('adopt-custom');
+  assert.doesNotMatch(find(plan(answers('node'), own, undefined, D), 'docs/plans/app.plan.md').content, /Confirm `/);
+});
+
+test('a CI file name outside [A-Za-z0-9._-]+.ya?ml is refused for the release query', () => {
+  const dir = makeProject('empty');
+  put(dir, '.github/workflows/my ci.yml', 'name: x\non: push\n');
+  assert.throws(() => plan(answers('node'), dir, undefined, D), /CI workflow file name/);
+});
+
+test('go mod init names the module path: GitHub remote owner, else a placeholder', () => {
+  const task = (d, over) => find(plan(answers('go', over), makeProject('empty'), d, D), 'docs/PLAN.md').content;
+  const base = { exists: () => false, hasTests: false };
+  assert.match(task({ ...base, owner: 'me' }), /Run `go mod init github\.com\/me\/demo` and commit `go\.mod`\./);
+  assert.match(task({ ...base, owner: null }), /Run `go mod init <module path>` and commit/);
+  assert.match(task({ ...base, owner: 'me' }, { repoName: 'bad name' }), /go mod init <module path>/);
+  assert.match(task({ ...base, owner: 'a b' }), /go mod init <module path>/);
+  const dir = makeProject('empty');
+  spawnSync('git', ['init', '-q'], { cwd: dir });
+  spawnSync('git', ['remote', 'add', 'origin', 'git@github.com:octo-cat/demo.git'], { cwd: dir });
+  assert.match(find(plan(answers('go'), dir, undefined, D), 'docs/PLAN.md').content, /go mod init github\.com\/octo-cat\/demo`/);
+  const other = makeProject('empty');
+  spawnSync('git', ['init', '-q'], { cwd: other });
+  spawnSync('git', ['remote', 'add', 'origin', 'https://example.com/me/demo.git'], { cwd: other });
+  assert.match(find(plan(answers('go'), other, undefined, D), 'docs/PLAN.md').content, /go mod init <module path>/);
 });

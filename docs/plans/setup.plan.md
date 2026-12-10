@@ -143,6 +143,7 @@ Roles: Haiku (`guidebook:chore-runner`) for the version task; Opus main session 
 6. 2026-12-10, owner, pre-push hook: "You run one command". Setup prints `git config core.hooksPath .githooks`, the owner runs it, setup confirms with `git config --get core.hooksPath`. The guard is not changed.
 7. 2026-12-10, owner, `SECURITY.md`: "No email address". Created when missing, existing kept. Public: use GitHub private vulnerability reporting. Private: report to the repository owner directly, not in an issue.
 8. 2026-12-10, owner, licence: "No licence file". The first commit is README only; a public project gets a "choose a licence" plan task.
+9. 2026-12-10, owner, after the gate and security reviews: "Approve all four". (1) In an existing project setup also creates missing files (plan, changelog, CI, release workflow, Dependabot, one test stub) and never overwrites. (2) A new Python project gets ruff as a dev dependency. (3) Pre-flight never contacts the git remote; the first push proves it works. (4) Repository visibility and app access are two separate questions.
 
 Planner decisions (main session, 2026-12-10, not the owner's):
 

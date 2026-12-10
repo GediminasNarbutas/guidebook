@@ -30,7 +30,7 @@ Read `S/questions.json`. Keep the answers in a JSON file outside the project (sc
 
 ## 4 Preview
 1. Run `node "S/render.mjs" P A` without `--write`. It prints a list of `path`, `content`, `action`. An `error` field means fix the answer and run again.
-2. Show one table: path and action. `create` is a new file, `exists` is kept, `propose` is a change to a file that exists.
+2. Show one table: path and action. `create` is a new file, `exists` is kept (its path is the one detect found, for example a CI file with another name), `propose` is a change to a file that exists.
 3. Show the proposed `.guidebook/config.json`: `autonomy`, `planPath` when it is not `docs/PLAN.md`, `check`, `targets`, `access`. Keep the other keys of an existing file.
 4. Show the plan tasks and decisions, and the `CLAUDE.md` block.
 5. Nothing is written before the owner approves. A change request goes back to step 3.
@@ -45,7 +45,7 @@ Read `S/questions.json`. Keep the answers in a JSON file outside the project (sc
 3. Pre-push hook chosen: print `git config core.hooksPath .githooks` for the owner to run. Never run it. Then run `git config --get core.hooksPath` and confirm it prints `.githooks`.
 
 ## 6 Verify
-1. Do the lockfile tasks the plan lists (`npm install --package-lock-only`, `uv lock`, `go mod init`). Run the `check` command locally. A `check` command that came from the project's own files is shown to the owner and approved before its first run. Red: the failure loop of `guidebook:workflow`.
+1. Do the lockfile tasks the plan lists (`npm install --package-lock-only`, `uv lock`, `go mod init <path>`; when the path reads `<module path>`, ask the owner for it). Run the `check` command locally. A `check` command that came from the project's own files is shown to the owner and approved before its first run. Red: the failure loop of `guidebook:workflow`.
 2. New repository, after asking the owner: `gh repo create` with the answered name and visibility. The first commit holds the README only, no licence file. Push it to the default branch; the guard asks.
 3. Commit the setup files on `chore/guidebook-setup`. Stage a new hook with `git add --chmod=+x .githooks/pre-push`.
 4. Push and open a ready pull request, as the level in `guidebook:autonomy` allows. When it asks, the owner decides. Watch CI on every target OS to its result.

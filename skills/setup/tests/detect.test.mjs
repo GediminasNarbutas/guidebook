@@ -8,10 +8,10 @@ import { makeProject, write } from './fixtures.mjs';
 import { detect, SAFE_GIT_ARGS } from '../detect.mjs';
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'detect.mjs');
-const KINDS = ['empty', 'node', 'python', 'go', 'docker', 'other', 'adopt-node', 'plan-conflict'];
+const KINDS = ['empty', 'node', 'python', 'go', 'docker', 'other', 'adopt-node', 'adopt-custom', 'plan-conflict'];
 const ITEMS = [
   'stack', 'runtime', 'packageManager', 'commands', 'check', 'ci', 'release', 'dependabot', 'dockerfile', 'plan',
-  'ruleFiles', 'defaultBranch', 'remote', 'repoVisibility', 'tags', 'licence', 'changelog', 'readme', 'hook', 'tests', 'config', 'setupAnswers',
+  'ruleFiles', 'defaultBranch', 'remote', 'repoVisibility', 'tags', 'licence', 'changelog', 'readme', 'security', 'hook', 'tests', 'config', 'setupAnswers',
 ];
 const noGit = () => null;
 const fakeGit = (table) => (root, args) => {
@@ -369,4 +369,13 @@ test('regression: no repository config command runs (detect on a real repo)', ()
   const out = JSON.parse(execFileSync(process.execPath, [SCRIPT, root], { encoding: 'utf8' }));
   assert.equal(out.items.remote.value.protocol, 'ssh');
   assert.equal(fs.existsSync(mark), false);
+});
+
+test('security: SECURITY.md at the root, in .github or in docs, any case, regular files only', () => {
+  const sec = (rel) => { const r = makeProject('empty'); if (rel) write(r, rel, 'x'); return detect(r, noGit).items.security; };
+  assert.equal(sec(null).status, 'missing');
+  for (const rel of ['SECURITY.md', 'security.md', '.github/SECURITY.md', 'docs/Security.md']) assert.deepEqual(sec(rel), { status: 'found', value: rel, source: rel }, rel);
+  const dir = makeProject('empty');
+  fs.mkdirSync(path.join(dir, 'SECURITY.md'));
+  assert.equal(detect(dir, noGit).items.security.status, 'missing', 'a folder is not a file');
 });
