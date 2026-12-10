@@ -123,7 +123,7 @@ Rules:
 5. `main` Gate before a milestone is closed: tasks ticked, checks green, runtime verification done, reviewer reports no HIGH or CRITICAL, docs updated. A failed check goes through the loop in rule 15.
 6. `all` Runtime verification: a feature is done only after the real app was driven and results compared with expectations, with screenshots where there is a UI.
 7. `all` Instructions follow behaviour: when behaviour changes, every document describing it changes in the same commit. Docs describe only the current state.
-8. `all` Git: Conventional Commits, feature branches, never push to find out whether tests pass, never force-push, never bypass a check.
+8. `all` Git: Conventional Commits, feature branches, never push to find out whether tests pass, never force-push, never bypass a check, no AI attribution in commits, pull requests, comments or notes.
 9. `all` Autonomy: outward actions follow the project's `autonomy` setting and are gated by a hook.
 10. `all` GateGuard: answer its facts and retry; never disable it. Subagent prompts quote their task verbatim.
 11. `main` Communication: tables, diagrams and short blocks over prose. Markdown plans hold no filler; the visual version is generated from them.

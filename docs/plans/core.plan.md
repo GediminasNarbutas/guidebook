@@ -110,6 +110,7 @@ Roles: Opus.
 - 2026-12-10, owner: "update agentic ruleset so it would not stop implementation task until goal is achieved, if needed pass to bug analysis, fix, review, monitor tests and CI/CD for failures/passes - only stop when user input is required, no alternative solution can be found, foundational changes needed, etc." Recorded as rule 15.
 - 2026-12-10, owner: "If script is executed in local scope / folder ask for confirm all/always and save it; add this to ruleset too". Answers: confirmation = "Claude Code permission prompts"; local scope = "Any command that stays in the folder". Recorded as rule 16.
 - 2026-12-10, owner: "add to guidebook that every prompt for execution approval must have a short intro/header of what it will do, instead of sometimes giving just a plain script context". Recorded in rule 16, `guidebook:autonomy` and the subagent brief.
+- 2026-12-10, owner: "remove all of the markings and notes 'Co-Authored-By: Claude' and etc. - from here, and from all comments, notes, pushes, etc. - add this to the ruleset". Recorded in rule 8 and `guidebook:workflow`.
 
 ## Risks
 

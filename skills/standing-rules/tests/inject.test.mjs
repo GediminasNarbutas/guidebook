@@ -32,6 +32,12 @@ test('rule 16 asks for a description of what each command does', () => {
   assert.match(r16, /what it does/);
 });
 
+test('rule 8 forbids AI attribution in commits and pull requests', () => {
+  const r8 = rules.find((r) => r.n === 8).line;
+  assert.match(r8, /No AI attribution/);
+  assert.match(r8, /Co-Authored-By/);
+});
+
 test('every rule has a valid tag set', () => {
   for (const r of rules) {
     assert.ok(['all', 'main'].includes(r.scope), `rule ${r.n} scope ${r.scope}`);
