@@ -3,7 +3,8 @@
 | key | value |
 |---|---|
 | date | 2026-12-10 |
-| guidebook commit | 2321023 (feat/project-setup) |
+| guidebook commit | 2321023 (feat/project-setup), for the adoption dry runs |
+| runtime check | ran at ddccb95; its fixes landed in 6b5969b |
 
 ## Adoption dry runs
 
@@ -270,7 +271,7 @@ No original repository: the fixture is not a git repository. Not applicable.
 
 ### Fixture cleanup
 
-- 538 folders named `gb-setup-adopt-node-*` remain in the OS temp folder, from this and earlier runs. `makeProject` removes its folders at process exit, which did not happen here. Not deleted: the task names only the scratch folder.
+- 538 folders named `gb-setup-adopt-node-*` remain in the OS temp folder, from this and earlier runs. `makeProject` removes its folders at process exit, which did not happen here. Not deleted: the task names only the scratch folder. Commit fe4ddc0 added `after(cleanup)` so new runs leave no folders; the old folders were not deleted.
 
 ## Runtime check
 
@@ -284,16 +285,28 @@ Date 2026-12-10, Windows 11, guidebook at `ddccb95` plus the fixes of this secti
 | Write | files created, nothing overwritten | as expected | as expected |
 | Lockfile task | lockfile created | `npm install --package-lock-only` | `uv lock` |
 | Local check | passes, one test runs | passed | passed (ruff and one test) |
-| Config write | guard asks | written with the write tool; no guard prompt was seen | same |
+| Config write | guard asks | the guard returns `ask` for a write to `.guidebook/config.json` (confirmed by running `skills/autonomy/guard.mjs` directly with the same input from both folders: decision `ask`, reason "Changing the autonomy setting needs your approval."); the session cannot see whether the app showed the owner a prompt or resolved it under the session's permission mode | same |
+| Questions asked | owner answers | none; the session chose preset defaults (a deviation from the skill, which asks the owner) | same |
+| Preview paths | every path listed | 16 paths: docs/PLAN.md, docs/OPEN-QUESTIONS.md, CHANGELOG.md, scripts/check.mjs, .githooks/pre-push, .guidebook/setup.json, package.json, README.md, CLAUDE.md, SECURITY.md, .github/workflows/ci.yml, .github/workflows/release.yml, .github/dependabot.yml, Dockerfile, .dockerignore, tests/smoke.test.mjs; `.gitignore` on the second render after the fix | same 16 paths with `pyproject.toml` and `tests/test_smoke.py` in place of `package.json` and `tests/smoke.test.mjs`; `.gitignore` on the second render after the fix |
+| Second run | no change to existing files | a re-render with `--write` after the `.gitignore` fix created only `.gitignore` and changed no existing file | same |
+| Hook command | printed to the owner, owner runs it | not printed to the owner and not confirmed in this run (not checked) | same |
+| Guard decisions seen | per autonomy level | `gh repo create` ran with no block; first push of `main` blocked from the guidebook folder ("Pushing to the default branch is always blocked..."), allowed after the project folder was added to the session; setup-branch push and `gh pr create` ran with no block; whether the owner saw prompts is not visible to the session | same |
 | `gh repo create` | private repository | created | created |
 | First push of `main` | guard asks | blocked from the guidebook folder, passed once the project was added to the session | same |
 | Setup branch, pull request | ready pull request | pull request 1 | pull request 1 |
 | CI: check on ubuntu and windows | pass | pass | pass |
 | CI: dependency audit, secret scan | pass | pass | pass |
 | CI: image scan | pass | failed, then pass after the fix | failed, then pass after the fix |
-| Real session with the plugin from this folder | full mode, 16 rules, setup skill loads | confirmed with `claude -p --plugin-dir` | not repeated |
+| Real session with the plugin from this folder | full mode, 16 rules, setup skill loads | confirmed with `claude -p --plugin-dir` | not repeated (a gap) |
 
 Repositories, private, left for the owner to delete: `guidebook-setup-check-node`, `guidebook-setup-check-python`.
+
+CI runs:
+
+| Preset | Image scan failed | All green |
+|---|---|---|
+| Node | https://github.com/GediminasNarbutas/guidebook-setup-check-node/actions/runs/48544469627 | https://github.com/GediminasNarbutas/guidebook-setup-check-node/actions/runs/48548498312 |
+| Python | https://github.com/GediminasNarbutas/guidebook-setup-check-python/actions/runs/48544578028 | https://github.com/GediminasNarbutas/guidebook-setup-check-python/actions/runs/48548501792 |
 
 Findings and what was done:
 
@@ -307,4 +320,6 @@ Findings and what was done:
 
 Not checked: the release workflow (no tag was pushed), a local `docker build` (the daemon was not running; CI built both images), the pre-push hook switched on by the owner, an adopt run pushed to GitHub, the Go, docker and other presets on GitHub, macOS, the dev VM.
 
-Open, MEDIUM or lower, from the gate reviews: none recorded as open at `fe4ddc0`; later commits were not reviewed again.
+Open, MEDIUM or lower:
+
+- A Node `startCommand` with a quoted value in a leading `VAR="a b" npm start` is not caught by the package manager refusal (the `exec`, `corepack` and plain `VAR=value` forms are).

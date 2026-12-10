@@ -144,9 +144,16 @@ test('the node runtime stage removes npm, npx and corepack before USER; python d
 });
 
 test('a node image start command that needs a package manager is refused, naming startCommand', () => {
-  for (const cmd of ['npm start', 'npx serve', 'yarn start', 'pnpm start', '  npm run serve']) {
+  for (const cmd of ['npm start', 'npx serve', 'yarn start', 'pnpm start', '  npm run serve', 'exec npm start', 'corepack enable', 'NODE_ENV=production npm start', 'A=1 B=2 exec pnpm start']) {
     assert.throws(() => render('node', { runtime: '26', startCommand: cmd }), /startCommand.*node server\.mjs/, cmd);
   }
+  // The project's own Dockerfile is kept, so the answer is accepted.
+  for (const cmd of ['npm start', 'exec npm start', 'corepack enable', 'NODE_ENV=production npm start']) {
+    const list = plan(answers('node', { ...IMAGE, runtime: '26', startCommand: cmd }), makeProject('docker'), undefined, D);
+    assert.equal(find(list, 'Dockerfile').action, 'exists', cmd);
+  }
+  // No skeleton is rendered (runtime not pinned): accepted too.
+  assert.doesNotThrow(() => render('node', { runtime: '22', startCommand: 'npm start' }));
   for (const cmd of ['node server.mjs', 'node npm-helper.js']) assert.doesNotThrow(() => render('node', { runtime: '26', startCommand: cmd }), cmd);
   assert.doesNotThrow(() => render('python', { runtime: '3.12', startCommand: 'npm start' }));
   assert.doesNotThrow(() => render('node', { runtime: '26', image: 'no', startCommand: 'npm start' }));

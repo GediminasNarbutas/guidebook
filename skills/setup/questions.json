@@ -39,7 +39,7 @@
     },
     { "id": "image", "group": "Release", "type": "choice", "prompt": "Should a container image be built and released?", "options": ["yes", "no"], "when": { "id": "type", "in": ["service", "website"] } },
     { "id": "imageName", "group": "Release", "type": "text", "prompt": "What is the image name?", "when": { "id": "image", "in": ["yes"] } },
-    { "id": "startCommand", "group": "Release", "type": "text", "prompt": "Which command starts the service in the image?", "when": { "id": "image", "in": ["yes"] } },
+    { "id": "startCommand", "group": "Release", "type": "text", "prompt": "Which command starts the service in the image? For the generated Node image give the direct command, for example node server.mjs; npm is not in the runtime image.", "when": { "id": "image", "in": ["yes"] } },
     { "id": "port", "group": "Release", "type": "text", "prompt": "Which port does the service listen on?", "when": { "id": "image", "in": ["yes"] } },
     { "id": "deployTarget", "group": "Deployment", "type": "text", "prompt": "Where is the project deployed? Recorded only." },
     { "id": "deployTrigger", "group": "Deployment", "type": "text", "prompt": "What triggers a deployment? Recorded only." },

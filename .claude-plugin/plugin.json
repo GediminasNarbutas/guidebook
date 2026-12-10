@@ -1,6 +1,6 @@
 {
   "name": "guidebook",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Shared agent rules, model routing, workflow gates and an autonomy guard for every project.",
   "author": {
     "name": "GediminasNarbutas"

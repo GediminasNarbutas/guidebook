@@ -202,7 +202,9 @@ const scansOf = (a) => (Array.isArray(a.scans) ? a.scans : [
   ...(a.repoVisibility === 'public' ? DEFAULT_SCANS.publicRepo : []),
   ...(a.access === 'public' ? DEFAULT_SCANS.publicAccess : []),
 ]);
-const dockerfileWanted = (a) => a.image === 'yes' && PINNED_RUNTIME[a.preset]?.test(str(a.runtime).trim()) === true;
+// A start command that begins with a package manager, after any `exec` or VAR=value prefixes.
+const NEEDS_PM = /^(?:(?:exec|[A-Za-z_]\w*=\S*)\s+)*(?:npm|npx|yarn|pnpm|corepack)(?:\s|$)/;
+const dockerfileWanted =(a) => a.image === 'yes' && PINNED_RUNTIME[a.preset]?.test(str(a.runtime).trim()) === true;
 // An image is built only when a Dockerfile is rendered or already there.
 const imageBuilt = (a, d) => a.image === 'yes' && (dockerfileWanted(a) || at(d, 'dockerfile'));
 
@@ -408,7 +410,6 @@ function check(a) {
     if (PINNED_RUNTIME[a.preset]) {
       if (!port) throw new Error('port is required for an image');
       if (!str(a.startCommand).trim()) throw new Error('startCommand is required for an image');
-      if (a.preset === 'node' && /^(npm|npx|yarn|pnpm)(\s|$)/.test(str(a.startCommand).trim())) throw new Error('startCommand must be the direct command, for example node server.mjs: the image has no npm, npx, yarn or pnpm');
       if (!/^\/[\w.~/-]*$/.test(str(a.healthEndpoint).trim())) throw new Error('healthEndpoint must be a path such as /health');
     }
   }
@@ -421,6 +422,10 @@ export function plan(answers, projectDir, scanned = scan(projectDir), opts = {})
   const date = opts.date ?? today();
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) throw new Error(`invalid date, expected YYYY-MM-DD: ${date}`);
   const detected = { ...resolveWorkflows(answers, scanned), gitignore: readGitignore(projectDir) };
+  // Only the generated Node image lacks the package managers; the project's own Dockerfile may use them.
+  if (dockerfileWanted(answers) && answers.preset === 'node' && !at(detected, 'dockerfile') && NEEDS_PM.test(str(answers.startCommand).trim())) {
+    throw new Error('startCommand must be the direct command, for example node server.mjs: the generated image has no npm, npx, yarn, pnpm or corepack');
+  }
   const v = values(answers, detected, date);
   const out = [];
   const listed = new Set();

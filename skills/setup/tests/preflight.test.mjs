@@ -278,11 +278,12 @@ test('gather: docker is spawned only when image is wanted', () => {
 
 test('gather: docker installed but the daemon not running warns', () => {
   const opts = { ...linuxEnv, image: true };
-  for (const info of [{ code: 1, stdout: 'Cannot connect to the Docker daemon' }, { code: null, stdout: '' }]) {
+  const details = ['docker is installed but the daemon is not running', 'docker did not answer in time'];
+  for (const [i, info] of [{ code: 1, stdout: 'Cannot connect to the Docker daemon' }, { code: null, stdout: '' }].entries()) {
     const r = evaluate(gather(makeProject('empty'), fakeRun(table({ 'docker info': info })), opts));
     const d = byId(r, 'docker');
     assert.equal(d.status, 'warn');
-    assert.equal(d.detail, 'docker is installed but the daemon is not running');
+    assert.equal(d.detail, details[i]);
     assert.equal(d.fix, 'start Docker, or let CI build the image');
     assert.equal(r.stop, false);
   }

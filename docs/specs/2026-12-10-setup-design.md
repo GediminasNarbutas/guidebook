@@ -30,6 +30,7 @@ One skill, `guidebook:setup`, takes a new or existing project to the point where
 - 2026-12-10, owner: release depth "CI + tags + image".
 
 - 2026-12-10, owner: "approved with P1 to P4, include security.md for both public and private".
+- 2026-12-10, owner, after the gate and security reviews: "Approve all four". (1) In an existing project setup also creates missing files (plan, changelog, CI, release workflow, Dependabot, one test stub) and never overwrites. (2) A new Python project gets ruff as a dev dependency. (3) Pre-flight never contacts the git remote; the first push proves it works. (4) Repository visibility and app access are two separate questions.
 
 Approved proposals:
 
@@ -52,6 +53,7 @@ Planner decisions (main session, 2026-12-10, not the owner's):
 - The Release group gains `startCommand` and `port`, shown only when an image is wanted; `healthEndpoint` is required for the Node and Python skeletons.
 - The stale-pin test fails, not warns, at six months.
 - The runtime check covers the Node and Python presets.
+- Decided during the gate, not by the owner: the owner names the CI and release workflow; `.gitignore` is generated; runtime images take security updates and drop npm.
 
 ## Sources
 
@@ -92,7 +94,7 @@ flowchart LR
 | Token scope `workflow`, for an HTTPS remote | continue | warn only: git may push with another credential than `gh` |
 | `gh auth status` shows no scopes (fine-grained token or `GH_TOKEN`) | warn: cannot be checked; the first push will tell | - |
 | Remote protocol, read locally. Pre-flight never contacts the remote; the first push proves it is reachable | continue | report |
-| `docker` present, when an image is wanted | continue | image step becomes a plan task |
+| `docker` present, when an image is wanted | continue | image step becomes a plan task; installed but the daemon is not running: warn, CI can still build the image |
 | `claude plugin list` shows `guidebook` and `ecc` enabled; `ECC_GATEGUARD` is not `off` | continue | stop |
 
 Pre-flight never changes anything and never asks for a secret. The image is pushed by CI with the workflow's own token, so no package scope is needed locally.
@@ -168,13 +170,14 @@ One table: every file to create, every existing file setup proposes to change (w
 | `README.md` section "Develop": tools, start, check, release | created | proposed if missing |
 | One passing test stub for the preset, when the project has no tests | created | created |
 | `docs/OPEN-QUESTIONS.md` | created | created if missing |
+| `.gitignore` | created per preset when missing | existing never changed; a plan task when its main entry (such as `node_modules/` or `.venv`) is missing |
 | Check script (`scripts/check.mjs`) and `check` entry in config | created | existing check command reused |
 | `.githooks/pre-push`, if chosen | created; the owner switches it on with `git config core.hooksPath .githooks`, setup confirms with `git config --get core.hooksPath` | existing kept |
 | `SECURITY.md`, private and public, no email address | created | existing kept |
 | `.github/workflows/ci.yml` | created | created if missing; existing kept, gaps listed as plan tasks |
-| `.github/workflows/release.yml` | created | created if the project has no workflow that releases on tags; it queries the CI workflow the owner named |
+| `.github/workflows/release.yml` | created | created when the owner names no release workflow, unless a file already holds the name `release.yml` or the CI name is taken: then a plan task; it queries the CI workflow the owner named |
 | `.github/dependabot.yml` | created | same |
-| `Dockerfile`, `.dockerignore`, if an image is wanted | Node or Python skeleton: multi-stage, digest-pinned base, non-root, healthcheck | existing kept |
+| `Dockerfile`, `.dockerignore`, if an image is wanted | Node or Python skeleton: multi-stage, digest-pinned base, non-root, healthcheck; the final stage applies security updates newer than the pinned base, and the Node runtime image has no npm, npx or corepack, so a generated Node image's start command is a direct command (`node server.mjs`), not `npm start` | existing kept |
 | `CHANGELOG.md` | created | existing kept |
 | `CLAUDE.md` | marked block: stack, commands, domain rules | marked block added; the rest untouched |
 
@@ -182,7 +185,7 @@ Generated workflows:
 
 - Actions pinned by SHA, concurrency cancel, `persist-credentials: false`, job timeouts. Never `pull_request_target`.
 - CI runs on `pull_request` and on push to the default branch, and calls the one check command. Top-level `permissions: contents: read`.
-- Release triggers on a `vX.Y.Z` tag. Its first job fails unless the tag's commit is on the default branch, the CI workflow has a successful run for it, every check run on it completed as success, skipped or neutral, and the changelog has the version's section. The image is built only when a Dockerfile exists. Only the publish job holds `contents: write` and `packages: write`. It builds and pushes the image to GHCR with version and commit tags and creates the GitHub release with the image digest in its notes.
+- Release triggers on a `vX.Y.Z` tag. It is created when the owner names no release workflow, unless a file already holds the name `release.yml` or the CI name is taken: then a plan task. Its first job fails unless the tag's commit is on the default branch, the CI workflow has a successful run for it, every check run on it completed as success, skipped or neutral, and the changelog has the version's section. The image is built only when a Dockerfile exists. Only the publish job holds `contents: write` and `packages: write`. It builds and pushes the image to GHCR with version and commit tags and creates the GitHub release with the image digest in its notes.
 - Tag protection is part of GitHub hardening, a plan task.
 
 New config keys, all optional, added to core's project contract table in the same commit:
@@ -195,8 +198,8 @@ New config keys, all optional, added to core's project contract table in the sam
 
 ### 6 Verify
 
-1. Run the check command locally. Red: the failure loop of rule 15.
-2. New repository: after asking, `gh repo create` with the chosen name and visibility; one initial commit on the default branch (README only) and its first push, which the guard asks about.
+1. Run the check command locally. Red: the failure loop of rule 15. The session must run in the project folder: the guard blocks a default-branch push in another repository.
+2. New repository: after asking, `gh repo create` with the chosen name and visibility; the remote is added explicitly in the protocol the owner chooses; one initial commit on the default branch (README only) and its first push, which the guard asks about.
 3. Commit the setup files on `chore/guidebook-setup`.
 4. Push and open a ready (not draft) pull request, as the autonomy level allows. Watch CI on every target OS to its result.
 5. Report: what was created, what was left alone, what waits in the plan.

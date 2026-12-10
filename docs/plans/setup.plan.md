@@ -153,6 +153,9 @@ Planner decisions (main session, 2026-12-10, not the owner's):
 - The Release group gains `startCommand` and `port`, shown only when an image is wanted; `healthEndpoint` is required for the Node and Python skeletons.
 - The stale-pin test fails, not warns, at six months.
 - The runtime check covers the Node and Python presets.
+- `.gitignore` is generated per preset when missing; an existing one is never changed.
+- Runtime images take security updates in the final stage and drop npm, npx and corepack; a generated Node image's start command is a direct command.
+- The runtime check was driven by the main session with preset defaults instead of owner answers, and the owner did not see the hook command; both are recorded as deviations in `docs/specs/setup-runtime-check.md`.
 
 Approved proposals, from the design:
 
