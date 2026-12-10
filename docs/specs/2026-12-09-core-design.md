@@ -181,6 +181,9 @@ PreToolUse hook, `guard.mjs`, on Bash, PowerShell and the file-editing tools. An
 | `planPath` | `docs/PLAN.md` | One file. Milestones are `### M<n>` headings; tasks are `- [ ]` / `- [x]` lines. Current milestone is the heading above the first `- [ ]` |
 | `decisionsPath` | `planPath`, section `## Decisions` | Dated, numbered decisions |
 | `questionsPath` | `docs/OPEN-QUESTIONS.md` | Open questions only, one heading `### Q<n>: title` each; numbers are never reused; an answered question moves to the decisions |
+| `check` | none | The one command that runs every local check. Read by the gate, the rule 15 loop and generated CI |
+| `targets` | none | OS list the project must build and pass on (`linux`, `windows`, `macos`). Read by setup and generated CI |
+| `access` | `private` | `private` or `public`. Read by setup |
 
 With no plan file, core creates nothing: answers are given in the reply and the agent offers to run setup.
 

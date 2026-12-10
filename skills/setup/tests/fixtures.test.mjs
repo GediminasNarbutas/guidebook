@@ -1,0 +1,100 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { write, makeProject, answers } from './fixtures.mjs';
+
+const FILES = {
+  empty: [],
+  node: ['package.json', 'package-lock.json'],
+  python: ['pyproject.toml', 'uv.lock', '.python-version'],
+  go: ['go.mod'],
+  docker: ['Dockerfile'],
+  other: ['README.md'],
+  'adopt-node': [
+    'package.json', 'package-lock.json', '.nvmrc', '.githooks/pre-push',
+    '.github/workflows/ci.yml', 'CLAUDE.md', '.claude/rules/workflow.md',
+  ],
+  'plan-conflict': ['docs/PLAN.md'],
+};
+
+test('write creates parent folders', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gb-fx-'));
+  write(root, 'a/b/c.txt', 'x');
+  assert.equal(fs.readFileSync(path.join(root, 'a', 'b', 'c.txt'), 'utf8'), 'x');
+});
+
+for (const [kind, files] of Object.entries(FILES)) {
+  test(`makeProject(${kind}) builds a temp project with its files`, () => {
+    const root = makeProject(kind);
+    assert.ok(root.startsWith(os.tmpdir()));
+    for (const f of files) assert.ok(fs.existsSync(path.join(root, f)), `${kind}: ${f}`);
+    if (kind === 'empty') assert.deepEqual(fs.readdirSync(root), []);
+  });
+}
+
+test('adopt-node carries the project-a facts', () => {
+  const root = makeProject('adopt-node');
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.ok(pkg.workspaces);
+  assert.ok(pkg.scripts.verify);
+  assert.match(fs.readFileSync(path.join(root, '.nvmrc'), 'utf8'), /^26/);
+});
+
+test('plan-conflict plan has no milestone heading', () => {
+  const root = makeProject('plan-conflict');
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'docs', 'PLAN.md'), 'utf8'), /^### M\d/m);
+});
+
+test('makeProject rejects an unknown kind', () => {
+  assert.throws(() => makeProject('nope'), /unknown/);
+});
+
+const IDS = [
+  'type', 'useCase', 'access', 'repoName', 'repoVisibility', 'domainRules', 'devEnv', 'targets',
+  'preset', 'runtime', 'cmdInstall', 'cmdLint', 'cmdTypecheck', 'cmdTest', 'cmdE2e', 'cmdBuild',
+  'ciMatrix', 'e2eInCi', 'scans', 'image', 'imageName', 'startCommand', 'port', 'deployTarget',
+  'deployTrigger', 'deployRollback', 'healthEndpoint', 'mergeStyle', 'prePushHook', 'autonomy',
+  'ruleFiles',
+];
+
+test('answers returns every question id for every preset', () => {
+  for (const p of ['node', 'python', 'go', 'docker', 'other']) {
+    const a = answers(p);
+    assert.deepEqual(Object.keys(a).sort(), [...IDS, 'mode'].sort());
+    assert.equal(a.preset, p);
+  }
+});
+
+test('answers applies overrides', () => {
+  const a = answers('node', { access: 'private', port: '8080' });
+  assert.equal(a.access, 'private');
+  assert.equal(a.port, '8080');
+  assert.equal(a.cmdInstall, 'npm ci');
+  assert.equal(answers('python').cmdInstall, 'uv sync');
+});
+
+const Q = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'questions.json'), 'utf8'));
+
+test('answers keys are the question ids plus mode, and values fit the options', () => {
+  for (const p of ['node', 'python', 'go', 'docker', 'other']) {
+    const a = answers(p);
+    assert.deepEqual(Object.keys(a).sort(), [...Q.questions.map((q) => q.id), 'mode'].sort());
+    assert.ok(['new', 'adopt'].includes(a.mode));
+    for (const q of Q.questions) {
+      if (q.type === 'choice') assert.ok(q.options.includes(a[q.id]), `${p}.${q.id}=${a[q.id]}`);
+      if (q.type === 'list') {
+        assert.ok(Array.isArray(a[q.id]), q.id);
+        for (const v of a[q.id]) assert.ok(q.options.includes(v), `${p}.${q.id} has ${v}`);
+      }
+    }
+  }
+});
+
+test('scans default follows access', () => {
+  const scans = Q.questions.find((q) => q.id === 'scans');
+  assert.deepEqual(answers('node', { access: 'public' }).scans, scans.default.public);
+  assert.deepEqual(answers('node', { access: 'private' }).scans, scans.default.private);
+});

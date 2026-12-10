@@ -11,7 +11,7 @@ The plan file is the record of progress. Position comes from disk, never from me
 1. `git status`, `git log --oneline -15`.
 2. Read the plan. Find the first unchecked task; the heading above it is the current milestone.
 3. Dirty tree: read the diff, then finish or revert the half-done task. Never discard blindly.
-4. Run the project's checks. Confirm the last gate is still green before new work.
+4. Run the project's checks: the `check` command from `.guidebook/config.json` when it is set. Confirm the last gate is still green before new work.
 5. Read the open questions file. Do not start work that waits on an unanswered question.
 
 ## One task at a time
@@ -20,7 +20,7 @@ Pick the first unchecked task. Delegate it (see `guidebook:model-routing`). Veri
 ## The gate (five points, all required)
 A milestone closes only when:
 1. Every task is ticked in the plan.
-2. Lint, typecheck and tests pass.
+2. Lint, typecheck and tests pass: the `check` command when it is set.
 3. The milestone's acceptance checks pass, including runtime verification: the real app was driven, results compared with expectations, screenshots where there is a UI.
 4. `guidebook:gate-reviewer` reports no HIGH or CRITICAL finding.
 5. Docs are updated and the changelog has an entry.
