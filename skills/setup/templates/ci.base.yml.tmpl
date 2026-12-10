@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [{{defaultBranch}}]
+
+# Read-only token everywhere; a job asks for more only if it needs it.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: {{os}}
+    steps:
+      - uses: {{pin:actions/checkout}}
+        with:
+          persist-credentials: false
+{{ciSetup}}
+{{install}}
+      - name: Check
+        run: node scripts/check.mjs
+{{jobs}}

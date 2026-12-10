@@ -1,0 +1,17 @@
+[
+  { "ref": "actions/checkout", "sha": "3d3c42e5aac5ba805825da76410c181273ba90b1", "version": "v7.0.1", "date": "2026-12-10" },
+  { "ref": "actions/setup-node", "sha": "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", "version": "v7.2.0", "date": "2026-12-10" },
+  { "ref": "astral-sh/setup-uv", "sha": "36300bab3f61b84e19f32b6bd26b7897f3c7e951", "version": "v10.4.2", "date": "2026-12-10" },
+  { "ref": "actions/setup-go", "sha": "d8cbb8045d7f43706b9177cceb36c1f91a6644d5", "version": "v7.1.0", "date": "2026-12-10" },
+  { "ref": "github/codeql-action", "sha": "915412ff23e8b7659517e607487dbeae018f2934", "version": "v4.39.5", "date": "2026-12-10" },
+  { "ref": "aquasecurity/trivy-action", "sha": "ed142fd0673e97e23eac54620cfb913e5ce36c25", "version": "v0.36.0", "date": "2026-12-10" },
+  { "ref": "docker/setup-buildx-action", "sha": "f87e5991a6d7451dcb8d9637bfbc97413f497069", "version": "v4.4.1", "date": "2026-12-10" },
+  { "ref": "docker/login-action", "sha": "8aa5831fb8d48d8f76594c7ddde61ae58019f550", "version": "v4.8.0", "date": "2026-12-10" },
+  { "ref": "docker/metadata-action", "sha": "dc802804100637a589fabce1cb79ff13a1411302", "version": "v6.2.0", "date": "2026-12-10" },
+  { "ref": "docker/build-push-action", "sha": "c3c9e263c25d99ce0380d002d59b67737d91b0dc", "version": "v7.4.0", "date": "2026-12-10" },
+  { "ref": "zricethezav/gitleaks", "sha": "sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f", "version": "digest-pinned", "date": "2026-12-10" },
+  { "ref": "node:26-slim", "sha": "sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818", "version": "26-slim", "date": "2026-12-10" },
+  { "ref": "python:3.12-slim", "sha": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016", "version": "3.12-slim", "date": "2026-12-10" },
+  { "ref": "ghcr.io/astral-sh/uv", "sha": "sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af", "version": "0.13.13", "date": "2026-12-10" },
+  { "ref": "pypi:pip-audit", "version": "2.10.1", "date": "2026-12-10" }
+]

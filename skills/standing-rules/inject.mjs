@@ -30,7 +30,7 @@ export function buildContext({ kind, mode, rulesText, position, model }) {
     parts = [
       'Guidebook standing rules (light mode: no plan found in this project)',
       ...render(rules.filter((r) => r.light)),
-      'No plan found in this project. Offer the owner to set one up; do not invent a setup command.',
+      'No plan found in this project. Offer the owner to run guidebook:setup.',
     ];
   } else {
     parts = ['Guidebook standing rules (full mode)', ...render(rules)];

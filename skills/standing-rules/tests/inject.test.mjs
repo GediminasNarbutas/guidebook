@@ -10,7 +10,8 @@ import { positionBlock } from '../../context-keeper/position.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const injectPath = path.join(here, '..', 'inject.mjs');
-const rulesText = fs.readFileSync(path.join(here, '..', 'core.md'), 'utf8');
+// CRLF checkouts (Windows CI) add one char per line; measure sizes as LF
+const rulesText = fs.readFileSync(path.join(here, '..', 'core.md'), 'utf8').replace(/\r\n/g, '\n');
 const SKILLS = ['workflow', 'ask-first', 'model-routing', 'autonomy', 'context-keeper', 'ecc-map', 'ponytail'];
 const rules = parseRules(rulesText);
 const bigPosition = 'P'.repeat(1500);
@@ -20,9 +21,15 @@ test('size cap: core.md at or under 7000 characters', () => {
   assert.ok(rulesText.length <= 7000, `length ${rulesText.length}`);
 });
 
-test('exactly 15 rules numbered 1 to 15', () => {
-  assert.equal(rules.length, 15);
-  assert.deepEqual(rules.map((r) => r.n), Array.from({ length: 15 }, (_, i) => i + 1));
+test('exactly 16 rules numbered 1 to 16', () => {
+  assert.equal(rules.length, 16);
+  assert.deepEqual(rules.map((r) => r.n), Array.from({ length: 16 }, (_, i) => i + 1));
+});
+
+test('rule 16 asks for a description of what each command does', () => {
+  const r16 = rules.find((r) => r.n === 16).line;
+  assert.match(r16, /description/);
+  assert.match(r16, /what it does/);
 });
 
 test('every rule has a valid tag set', () => {
@@ -32,8 +39,8 @@ test('every rule has a valid tag set', () => {
   }
 });
 
-test('light rules are exactly 2, 8, 9, 10, 11, 12, 15', () => {
-  assert.deepEqual(rules.filter((r) => r.light).map((r) => r.n), [2, 8, 9, 10, 11, 12, 15]);
+test('light rules are exactly 2, 8, 9, 10, 11, 12, 15, 16', () => {
+  assert.deepEqual(rules.filter((r) => r.light).map((r) => r.n), [2, 8, 9, 10, 11, 12, 15, 16]);
 });
 
 test('every guidebook pointer names a known skill', () => {
@@ -46,11 +53,11 @@ test('no em dashes in core.md', () => {
   assert.ok(!rulesText.includes('\u2014'));
 });
 
-test('full mode session: header, 15 rules without tags, position', () => {
+test('full mode session: header, 16 rules without tags, position', () => {
   const ctx = buildContext({ kind: 'session', mode: 'full', rulesText, position: 'POS-BLOCK', model: 'claude-opus-4' });
   assert.ok(ctx.startsWith('Guidebook standing rules (full mode)'));
   assert.ok(ctx.includes('POS-BLOCK'));
-  assert.equal([...ctx.matchAll(/^\d+\. /gm)].length, 15);
+  assert.equal([...ctx.matchAll(/^\d+\. /gm)].length, 16);
   assert.doesNotMatch(ctx, /\[(all|main)(,light)?\]/);
   assert.doesNotMatch(ctx, /expect Opus/);
 });
@@ -71,8 +78,8 @@ test('full mode: fable and opus (any case) get no model line', () => {
 test('light mode session: only light rules, setup line, no position', () => {
   const ctx = buildContext({ kind: 'session', mode: 'light', rulesText, position: 'POS-BLOCK', model: 'claude-opus-4' });
   assert.ok(ctx.startsWith('Guidebook standing rules (light mode: no plan found in this project)'));
-  assert.deepEqual([...ctx.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1])), [2, 8, 9, 10, 11, 12, 15]);
-  assert.match(ctx, /No plan found in this project\. Offer the owner to set one up; do not invent a setup command\./);
+  assert.deepEqual([...ctx.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1])), [2, 8, 9, 10, 11, 12, 15, 16]);
+  assert.match(ctx, /No plan found in this project\. Offer the owner to run guidebook:setup\./);
   assert.doesNotMatch(ctx, /run project setup/i);
   assert.ok(!ctx.includes('POS-BLOCK'));
 });
@@ -168,7 +175,7 @@ test('safePosition: a failure inside the position block yields Position: unavail
   assert.equal(out, 'Position: unavailable');
   const ctx = buildContext({ kind: 'session', mode: 'full', rulesText, position: out, model: 'claude-opus-4' });
   assert.match(ctx, /Position: unavailable/);
-  assert.equal([...ctx.matchAll(/^\d+\. /gm)].length, 15);
+  assert.equal([...ctx.matchAll(/^\d+\. /gm)].length, 16);
 });
 
 test('unknown kind: exit 0, empty stdout, note on stderr', () => {
@@ -194,4 +201,9 @@ test('rule wording: subagents report questions, scoped rules, default-branch exc
   assert.match(byN(15), /Stop only when/);
   assert.match(byN(15), /A subagent that cannot continue reports to its caller/);
   assert.doesNotMatch(byN(5), /three failures/i);
+  assert.equal(rules.find((r) => r.n === 16).scope, 'all');
+  assert.equal(rules.find((r) => r.n === 16).light, true);
+  assert.match(byN(16), /always allow/);
+  assert.match(byN(16), /never approve a prompt yourself, edit permission settings/i);
+  assert.match(byN(16), /See guidebook:autonomy\.$/);
 });

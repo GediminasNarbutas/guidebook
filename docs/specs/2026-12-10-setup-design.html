@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guidebook Project Setup Design</title>
+<meta name="claude:search" content="Design for approval of piece 2 of Guidebook: one command, guidebook:setup, takes a new or existing project to working rules, plan, CI, release and image, proven green. Shows the owner's three answers, the seven-step flow, pre-flight checks, questions, security by access, files written, the release strip, four proposals to approve, non-goals and build order.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one reading column, each section = one picture plus a few short facts. Colour groups the kind of thing. */
+:root{
+  --bg:#f4f5f8; --surface:#ffffff; --ink:#161b2e; --muted:#5a6079; --line:#d5d8e3;
+  --accent:#2740c9;
+  --fable:#7a3fd1; --opus:#c2600a; --sonnet:#0b7f86; --haiku:#3c8a2e;
+  --fable-bg:#efe6fb; --opus-bg:#fdeeda; --sonnet-bg:#dcf3f3; --haiku-bg:#e4f3de;
+  --warn:#b3261e; --warn-bg:#fbe6e4;
+  --display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#11141f; --surface:#1a1f30; --ink:#e9ebf5; --muted:#a2a8c0; --line:#323951;
+    --accent:#8fa2ff;
+    --fable:#c09bf5; --opus:#f2a55a; --sonnet:#5fd0d6; --haiku:#8fd47e;
+    --fable-bg:#2c2147; --opus-bg:#3d2a12; --sonnet-bg:#103437; --haiku-bg:#1c3516;
+    --warn:#ff8a80; --warn-bg:#43201d;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#11141f; --surface:#1a1f30; --ink:#e9ebf5; --muted:#a2a8c0; --line:#323951;
+  --accent:#8fa2ff;
+  --fable:#c09bf5; --opus:#f2a55a; --sonnet:#5fd0d6; --haiku:#8fd47e;
+  --fable-bg:#2c2147; --opus-bg:#3d2a12; --sonnet-bg:#103437; --haiku-bg:#1c3516;
+  --warn:#ff8a80; --warn-bg:#43201d;
+}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5}
+main{max-width:920px;margin:0 auto;padding:40px 20px 72px;display:flex;flex-direction:column;gap:44px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:2.3rem;font-weight:700}
+h2{font-size:1.45rem;font-weight:700}
+h3{font-size:1rem;font-weight:500}
+p{margin:0;max-width:65ch}
+.muted{color:var(--muted)}
+header{display:flex;flex-direction:column;gap:12px}
+.status{display:flex;flex-wrap:wrap;gap:8px}
+.pill{font-family:var(--mono);font-size:.78rem;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface)}
+.pill.wait{border-color:var(--opus);color:var(--opus);background:var(--opus-bg)}
+section{display:flex;flex-direction:column;gap:16px}
+.strike{background:var(--warn-bg);border:1px solid var(--warn);color:var(--ink);border-radius:8px;padding:12px 14px;font-size:.95rem}
+.note{background:var(--sonnet-bg);border:1px solid var(--sonnet);color:var(--ink);border-radius:8px;padding:12px 14px;font-size:.95rem}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:.92rem;min-width:420px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:.75rem;font-weight:500;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+tr:last-child td{border-bottom:0}
+td.c{text-align:center}
+.d{display:inline-block;font-family:var(--mono);font-size:.78rem;padding:2px 9px;border-radius:999px;border:1.5px solid}
+.d.allow{color:var(--haiku);background:var(--haiku-bg)}
+.d.ask{color:var(--opus);background:var(--opus-bg)}
+.d.deny{color:var(--warn);background:var(--warn-bg)}
+code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5px;border-radius:4px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.card p{font-size:.9rem;color:var(--muted)}
+.card ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:.93rem}
+.ask-box{border:2px solid var(--accent);border-radius:10px;padding:18px;background:var(--surface);display:flex;flex-direction:column;gap:10px}
+/* three answers */
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ans{border:1.5px solid;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:4px}
+.ans b{font-family:var(--mono);font-size:.75rem;font-weight:500}
+.ans span{font-family:var(--display);font-size:1.15rem;font-weight:700}
+.ans small{font-size:.85rem;color:var(--ink)}
+.t-fable{border-color:var(--fable);background:var(--fable-bg)} .t-fable b{color:var(--fable)}
+.t-sonnet{border-color:var(--sonnet);background:var(--sonnet-bg)} .t-sonnet b{color:var(--sonnet)}
+.t-opus{border-color:var(--opus);background:var(--opus-bg)} .t-opus b{color:var(--opus)}
+.t-haiku{border-color:var(--haiku);background:var(--haiku-bg)} .t-haiku b{color:var(--haiku)}
+/* flow */
+.flow{display:grid;grid-template-columns:repeat(7,1fr);gap:14px;counter-reset:s}
+.step{position:relative;border:1.5px solid;border-top-width:4px;border-radius:8px;padding:10px;font-size:.85rem;display:flex;flex-direction:column;gap:4px;color:var(--ink)}
+.step h3{font-weight:600;font-size:.92rem}
+.step b{font-family:var(--mono);font-size:.72rem;font-weight:500}
+.step:not(:last-child)::after{content:"\2192";position:absolute;right:-13px;top:50%;transform:translateY(-50%);font-weight:700;color:var(--muted);line-height:1}
+.step.you{outline:2px solid var(--accent);outline-offset:2px}
+.endrow{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+.loop{flex:1 1 260px;background:var(--warn-bg);border:1.5px dashed var(--warn);border-radius:8px;padding:10px 14px;font-size:.9rem}
+.done{flex:1 1 260px;background:var(--haiku-bg);border:1.5px solid var(--haiku);border-radius:8px;padding:10px 14px;font-size:.9rem}
+/* grids */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.chk{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--haiku);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;font-size:.88rem}
+.chk .row{display:flex;gap:6px;align-items:flex-start}
+.chk .row i{font-style:normal;font-family:var(--mono);font-size:.7rem;padding:1px 7px;border-radius:999px;border:1.5px solid;flex:none;margin-top:2px}
+.chk .ok i{color:var(--haiku);background:var(--haiku-bg)}
+.chk .no i{color:var(--warn);background:var(--warn-bg)}
+.chk .wr i{color:var(--opus);background:var(--opus-bg)}
+.grp{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;font-size:.88rem}
+.grp h3{font-weight:600}
+.grp p{color:var(--muted);font-size:.85rem}
+.tick{color:var(--haiku);font-weight:700}
+.cross{color:var(--muted)}
+/* release strip */
+.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.strip .step:nth-child(1){border-color:var(--fable);background:var(--fable-bg)}
+.strip .step:nth-child(2){border-color:var(--opus);background:var(--opus-bg)}
+.strip .step:nth-child(3){border-color:var(--sonnet);background:var(--sonnet-bg)}
+.strip .step:nth-child(4){border-color:var(--haiku);background:var(--haiku-bg)}
+.props{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.prop{background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--accent);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.prop b{font-family:var(--mono);font-size:.8rem;color:var(--accent)}
+.prop p{font-size:.9rem}
+.prop .why{color:var(--muted)}
+.mil{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.mil div{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:8px;padding:10px;font-size:.85rem}
+.mil b{display:block;font-family:var(--mono);font-size:.75rem;color:var(--muted);font-weight:500}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:900px){.flow{grid-template-columns:repeat(4,1fr)}.step:nth-child(4)::after{display:none}}
+@media (max-width:700px){
+  .three,.props,.two{grid-template-columns:1fr}
+  .flow{grid-template-columns:1fr 1fr}
+  .step:nth-child(2n)::after{display:none}
+  .strip{grid-template-columns:1fr 1fr}
+  .strip .step:nth-child(2)::after{display:none}
+  .mil{grid-template-columns:1fr 1fr}
+  h1{font-size:1.8rem}
+}
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <div class="status"><span class="pill wait">approved 2026-12-10</span><span class="pill">piece 2 of 5</span><span class="pill">2026-12-10</span></div>
+  <h1>Guidebook project setup</h1>
+  <p>One skill, <code>guidebook:setup</code>, takes a new or existing project to the point where core runs in full mode and CI, release and image files exist and are proven green.</p>
+</header>
+
+<section>
+  <h2>Goals</h2>
+  <div class="grid">
+    <div class="grp" style="border-top-color:var(--fable)"><h3>S1</h3><p>Pre-flight before any question: tools, git and GitHub login, where the work runs, target OS.</p></div>
+    <div class="grp" style="border-top-color:var(--sonnet)"><h3>S2</h3><p>Questions in chat, grouped, with selectable options, from a template file in the plugin.</p></div>
+    <div class="grp" style="border-top-color:var(--opus)"><h3>S3</h3><p>Detect what a project already has. Fill gaps only. Never overwrite without asking.</p></div>
+    <div class="grp" style="border-top-color:var(--haiku)"><h3>S4</h3><p>Write the project contract, the plan, CI, a tag-driven release and an image build.</p></div>
+    <div class="grp" style="border-top-color:var(--warn)"><h3>S5</h3><p>Prove it: checks pass locally and in CI on every target OS before setup reports done (rule 15).</p></div>
+    <div class="grp" style="border-top-color:var(--fable)"><h3>S6</h3><p>Re-runnable: answers are stored; a second run asks only what changed or is missing.</p></div>
+    <div class="grp" style="border-top-color:var(--sonnet)"><h3>S7</h3><p>Stack-neutral: Node, Python, Go and Docker-only projects work; anything else works by naming its commands.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Your three answers</h2>
+  <div class="three">
+    <div class="ans t-fable"><b>QUESTIONS</b><span>In chat</span><small>Grouped, with options to pick.</small></div>
+    <div class="ans t-sonnet"><b>SCOPE</b><span>New and existing</span><small>Both kinds of project.</small></div>
+    <div class="ans t-opus"><b>RELEASE DEPTH</b><span>CI + tags + image</span><small>Deployment goes into the plan.</small></div>
+  </div>
+</section>
+
+<section>
+  <h2>Decisions</h2>
+  <div class="note"><strong>2026-12-10, owner:</strong> "approved with P1 to P4, include security.md for both public and private".</div>
+  <h3>Owner answers to the build plan's questions</h3>
+  <div class="props">
+    <div class="prop"><b>Runtime check repositories</b><p>"Yes, two repos". <code>guidebook-setup-check-node</code> and <code>guidebook-setup-check-python</code>, private, left in place; the owner deletes them.</p></div>
+    <div class="prop"><b>Pre-push hook</b><p>"You run one command". Setup prints <code>git config core.hooksPath .githooks</code>, the owner runs it, setup confirms with <code>git config --get core.hooksPath</code>. The guard is not changed.</p></div>
+    <div class="prop"><b><code>SECURITY.md</code></b><p>"No email address". Created when missing, existing kept. Public: use GitHub private vulnerability reporting. Private: report to the repository owner directly, not in an issue.</p></div>
+    <div class="prop"><b>Licence</b><p>"No licence file". The first commit is README only; a public project gets a "choose a licence" plan task.</p></div>
+    <div class="prop"><b>Approve all four</b><p>After the gate and security reviews: "Approve all four". (1) In an existing project setup also creates missing files (plan, changelog, CI, release workflow, Dependabot, one test stub) and never overwrites. (2) A new Python project gets ruff as a dev dependency. (3) Pre-flight never contacts the git remote; the first push proves it works. (4) Repository visibility and app access are two separate questions.</p></div>
+  </div>
+  <div class="card">
+    <h3>Planner decisions (main session, 2026-12-10, not the owner's)</h3>
+    <ul>
+      <li>The preset defaults table below is adopted; <code>cmdInstall</code> joins the Stack group.</li>
+      <li>The skill updates <code>.guidebook/setup.json</code> with the edit tools after Preview approval; it is the fourth skill-edited file. <code>render.mjs</code> still creates it on the first run.</li>
+      <li>The Release group gains <code>startCommand</code> and <code>port</code>, shown only when an image is wanted; <code>healthEndpoint</code> is required for the Node and Python skeletons.</li>
+      <li>The stale-pin test fails, not warns, at six months.</li>
+      <li>The runtime check covers the Node and Python presets.</li>
+      <li>Decided during the gate, not by the owner: the owner names the CI and release workflow; <code>.gitignore</code> is generated; runtime images take security updates and drop npm.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Sources</h2>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Fact</th><th>project-a</th><th>project-b</th><th>project-c</th><th>Setup takes</th></tr></thead>
+    <tbody>
+      <tr><td>Stack</td><td>TypeScript, npm workspaces, Node 26</td><td>Python 3.12, uv</td><td>Hugo, Go, Docker-only</td><td>Four presets plus "other"</td></tr>
+      <tr><td>One local check command</td><td><code>npm run verify</code></td><td><code>scripts/check.sh</code></td><td>none</td><td>Always one check command, same as CI</td></tr>
+      <tr><td>Pre-push hook</td><td>yes, blocks</td><td>yes</td><td>none</td><td>Offered</td></tr>
+      <tr><td>CI</td><td>SHA pins, read-only token, concurrency cancel, drafts skipped, Windows job on demand</td><td>same, plus gitleaks, CodeQL, pip-audit</td><td>same, plus Trivy, govulncheck</td><td>Shared base; scans by public or private</td></tr>
+      <tr><td>Release</td><td><code>vX.Y.Z</code>, changelog section required, release after green CI</td><td><code>vX.Y.Z</code> by hand</td><td><code>vX.Y.Z</code> by hand</td><td><code>vX.Y.Z</code>, changelog required, release only after green CI</td></tr>
+      <tr><td>Image</td><td>GHCR, sha and version tags, digest pinned</td><td>GHCR, multi-arch, SBOM</td><td>GHCR, version only</td><td>GHCR, version and sha tags, digest in release notes</td></tr>
+      <tr><td>Deploy</td><td>Unraid, pull-based updater with rollback</td><td>Unraid, manual</td><td>Unraid, auto-update with rollback</td><td>Plan milestone, not generated</td></tr>
+      <tr><td>Git login</td><td>SSH key, <code>ssh -T</code></td><td><code>gh</code> for hardening</td><td>tokens, deploy key</td><td>Pre-flight checks both</td></tr>
+      <tr><td>Node missing in non-interactive shells</td><td>reported by pre-push</td><td>-</td><td>-</td><td>Pre-flight check</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2>The flow</h2>
+  <div class="flow">
+    <div class="step t-fable"><b>1</b><h3>Pre-flight</h3>Tools, git, GitHub login. Read-only.</div>
+    <div class="step t-sonnet"><b>2</b><h3>Detect</h3>What the project already has. Read-only.</div>
+    <div class="step t-opus"><b>3</b><h3>Ask</h3>Questions in chat. Known answers are pre-filled.</div>
+    <div class="step t-fable you"><b>4 · YOU</b><h3>Preview</h3>You approve every file and change.</div>
+    <div class="step t-haiku"><b>5</b><h3>Write</h3>New files by script; four files edited by the skill.</div>
+    <div class="step t-sonnet"><b>6</b><h3>Verify locally</h3>Run the one check command.</div>
+    <div class="step t-opus"><b>7</b><h3>Push and watch CI</h3>Every target OS, to its result.</div>
+  </div>
+  <div class="endrow">
+    <div class="loop"><strong>CI red:</strong> back to step 6. Analyse, fix, review, rerun.</div>
+    <div class="done"><strong>CI green: Done.</strong> Plan milestone M1 is ready.</div>
+  </div>
+  <p class="muted">Setup is done only when CI is green or you chose not to push.</p>
+</section>
+
+<section>
+  <h2>Pre-flight checks</h2>
+  <p class="muted">Read-only. It never changes anything and never asks for a secret.</p>
+  <div class="grid">
+    <div class="chk"><h3><code>git</code></h3>
+      <div class="row ok"><i>PASS</i>In a repo or an empty folder: continue</div>
+      <div class="row no"><i>FAIL</i>Offer <code>git init</code></div></div>
+    <div class="chk"><h3>Where the work runs</h3>
+      <div class="row ok"><i>PASS</i>SSH session, WSL, Windows, macOS or Linux detected; you confirm</div>
+      <div class="row no"><i>FAIL</i>Ask you</div></div>
+    <div class="chk"><h3><code>node</code> in a non-interactive shell</h3>
+      <div class="row ok"><i>PASS</i>On PATH, also in <code>sh -c 'command -v node'</code> (on Windows also <code>cmd /c where node</code>): continue</div>
+      <div class="row no"><i>FAIL</i>Stop: hooks would not run. Shows the fix</div></div>
+    <div class="chk"><h3>GitHub login (<code>gh auth status</code>)</h3>
+      <div class="row ok"><i>PASS</i>Logged in, token scope <code>repo</code>: continue</div>
+      <div class="row no"><i>FAIL</i>Shows the login command; you run it</div></div>
+    <div class="chk"><h3>Token scope <code>workflow</code>, for an HTTPS remote</h3>
+      <div class="row ok"><i>PASS</i>Present: continue</div>
+      <div class="row wr"><i>WARN</i>Warn only: git may push with another credential than <code>gh</code></div></div>
+    <div class="chk"><h3>No scopes shown</h3>
+      <div class="row wr"><i>WARN</i>Fine-grained token or <code>GH_TOKEN</code>: cannot be checked. The first push will tell</div></div>
+    <div class="chk"><h3>Remote protocol</h3>
+      <div class="row ok"><i>PASS</i>Read locally: continue. Pre-flight never contacts the remote; the first push proves it is reachable</div>
+      <div class="row no"><i>FAIL</i>Reported</div></div>
+    <div class="chk"><h3><code>docker</code>, if an image is wanted</h3>
+      <div class="row ok"><i>PASS</i>Present: continue</div>
+      <div class="row no"><i>FAIL</i>Image step becomes a plan task</div>
+      <div class="row no"><i>WARN</i>Installed but the daemon is not running, or did not answer in time: CI can still build the image</div></div>
+    <div class="chk"><h3>Plugins</h3>
+      <div class="row ok"><i>PASS</i><code>guidebook</code> and <code>ecc</code> enabled; <code>ECC_GATEGUARD</code> not <code>off</code></div>
+      <div class="row no"><i>FAIL</i>Stop</div></div>
+  </div>
+  <p class="muted">The image is pushed by CI with the workflow's own token, so no package scope is needed on your machine. Setup runs in the main session only, because a subagent cannot ask you. Questions use the question tool, at most four per call, each with a free-text answer.</p>
+</section>
+
+<section>
+  <h2>Detect</h2>
+  <p class="muted">Read-only (<code>detect.mjs</code>). Output is JSON; each item is <code>found</code>, <code>missing</code> or <code>conflict</code>.</p>
+  <div class="card">
+    <ul>
+      <li>Stack and runtime pin, package manager, check commands.</li>
+      <li>Existing workflow files with their triggers and a suggestion of which is CI and which releases. You decide: when a project has workflow files, setup asks which file is CI and which releases, or none.</li>
+      <li>Dependabot, <code>SECURITY.md</code>, Dockerfile.</li>
+      <li>Plan file (at the configured <code>planPath</code>).</li>
+      <li>Agent rule files (<code>CLAUDE.md</code>, <code>.claude/rules</code>, <code>.claude/agents</code>).</li>
+      <li>Default branch, remote, tags, licence.</li>
+    </ul>
+  </div>
+  <div class="strike"><strong>Conflict:</strong> an existing plan with no <code>### M&lt;n&gt;</code> heading or no task line (<code>- [ ]</code> or <code>- [x]</code>) is a <code>conflict</code>. Preview proposes a conversion.</div>
+</section>
+
+<section>
+  <h2>What it asks</h2>
+  <p class="muted">Detected answers show as the recommended option. A group with nothing open is skipped. At most four questions per call.</p>
+  <div class="grid">
+    <div class="grp" style="border-top-color:var(--fable)"><h3>Project</h3><p>Type (app, website, service, game, CLI, library); one-line use case; public or private access; for a new repository its name and visibility.</p></div>
+    <div class="grp" style="border-top-color:var(--opus)"><h3>Project rules</h3><p>Hard rules of this project's domain, free text (P1).</p></div>
+    <div class="grp" style="border-top-color:var(--sonnet)"><h3>Environment</h3><p>Where development runs; target OS list for build and tests.</p></div>
+    <div class="grp" style="border-top-color:var(--haiku)"><h3>Stack</h3><p>Preset (Node, Python with uv, Go, Docker-only, other); runtime version; the install, lint, typecheck, test, e2e and build commands.</p></div>
+    <div class="grp" style="border-top-color:var(--fable)"><h3>CI</h3><p>E2e in CI or local only. The OS matrix is the target OS list; the default branch comes from detect.</p></div>
+    <div class="grp" style="border-top-color:var(--warn)"><h3>Security</h3><p>Follows public or private (table below). You may add or drop a scan.</p></div>
+    <div class="grp" style="border-top-color:var(--opus)"><h3>Release</h3><p>Image yes or no (service and website only, P3); image name; when an image is wanted: start command and port.</p></div>
+    <div class="grp" style="border-top-color:var(--sonnet)"><h3>Deployment</h3><p>Target; trigger; rollback; health endpoint (required for the Node and Python image skeletons). Recorded, not generated.</p></div>
+    <div class="grp" style="border-top-color:var(--haiku)"><h3>Git</h3><p>Merge style (merge commit or squash); pre-push hook yes or no.</p></div>
+    <div class="grp" style="border-top-color:var(--fable)"><h3>Autonomy</h3><p><code>ask</code>, <code>push</code> or <code>merge</code>.</p></div>
+    <div class="grp" style="border-top-color:var(--warn)"><h3>Existing rules (adopt only)</h3><p>Per rule file: keep as a domain rule, or retire because guidebook covers it (P1).</p></div>
+  </div>
+  <h3>Preset defaults</h3>
+  <p class="muted">Shown as the recommended answers when detection finds nothing.</p>
+  <div class="tablewrap">
+  <table style="min-width:720px">
+    <thead><tr><th>Preset</th><th>Runtime</th><th>Install</th><th>Lint</th><th>Typecheck</th><th>Test</th><th>Build</th><th>Audit</th><th>Test stub</th></tr></thead>
+    <tbody>
+      <tr><td>Node</td><td>26</td><td><code>npm ci</code></td><td>detected from <code>package.json</code> scripts</td><td>detected</td><td>detected</td><td>detected</td><td><code>npm audit --audit-level=high</code></td><td><code>node:test</code></td></tr>
+      <tr><td>Python with uv</td><td>3.12</td><td><code>uv sync</code></td><td><code>uv run ruff check .</code></td><td>none</td><td><code>uv run python -m unittest discover -s tests</code></td><td>none</td><td><code>uvx pip-audit</code></td><td>stdlib <code>unittest</code></td></tr>
+      <tr><td>Go</td><td>asked</td><td><code>go mod download</code></td><td><code>go vet ./...</code></td><td>none</td><td><code>go test ./...</code></td><td><code>go build ./...</code></td><td><code>govulncheck</code></td><td><code>_test.go</code></td></tr>
+      <tr><td>Docker-only, other</td><td>asked</td><td>asked</td><td>asked</td><td>asked</td><td>asked</td><td>asked</td><td>none; a plan task</td><td>none</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">A new project with no stack files uses each preset's <code>fresh</code> defaults and gets a starter <code>package.json</code> or <code>pyproject.toml</code> (ruff in the dev group); the lockfile or <code>go.mod</code> is an M0 plan task the skill runs in Verify. A pinned uv and pip-audit version come from <code>pins.json</code>.</p>
+  <h3>Security by access</h3>
+  <p class="muted">Two separate answers, both always asked: <code>access</code> (who can reach the running app) and <code>repoVisibility</code> (the GitHub repository).</p>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Scan</th><th>Default when</th></tr></thead>
+    <tbody>
+      <tr><td>Dependency audit for the stack</td><td>always</td></tr>
+      <tr><td>Dependabot, grouped</td><td>always</td></tr>
+      <tr><td>Secret scan (gitleaks)</td><td>always</td></tr>
+      <tr><td>CodeQL</td><td>the repository is public</td></tr>
+      <tr><td>Image scan (Trivy), when an image is wanted and a Dockerfile exists or is generated</td><td>access is public</td></tr>
+      <tr><td>A security milestone in the plan</td><td>access is public</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted"><code>SECURITY.md</code> is always created when missing; its wording and the "choose a licence" task follow the repository's visibility.</p>
+  <div class="note"><strong>Checked before rendering.</strong> Answers are checked before anything is rendered: control characters, backticks and HTML comment markers are refused, and a value that looks like a credential stops the run without being echoed.</div>
+</section>
+
+<section>
+  <h2>Preview</h2>
+  <p>One table: every file to create, every existing file setup proposes to change (with the diff), every plan task. Nothing is written before you approve it.</p>
+</section>
+
+<section>
+  <h2>What it writes</h2>
+  <div class="note"><strong>Safe by design.</strong> <code>render.mjs</code> creates files that do not exist, in a new and in an existing project alike, and refuses any path that exists or is reached through a link. Four files are changed by the skill itself with the edit tools, so every change is visible and gated:
+    <ul>
+      <li><code>.guidebook/config.json</code>: the autonomy guard asks you on every write. <code>render.mjs</code> never touches it.</li>
+      <li><code>.guidebook/setup.json</code>: <code>render.mjs</code> creates it on the first run; on a re-run the skill updates it after Preview approval.</li>
+      <li>The plan: setup tasks and dated decisions are appended.</li>
+      <li><code>CLAUDE.md</code>: one block between <code>&lt;!-- guidebook:start --&gt;</code> and <code>&lt;!-- guidebook:end --&gt;</code>, replaced whole on a re-run.</li>
+    </ul>
+  </div>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>File</th><th>New project</th><th>Existing project</th></tr></thead>
+    <tbody>
+      <tr><td><code>.guidebook/config.json</code></td><td>created</td><td>created or merged</td></tr>
+      <tr><td><code>.guidebook/setup.json</code> (answers, no secrets)</td><td>created</td><td>created; updated by the skill on a re-run</td></tr>
+      <tr><td><code>docs/PLAN.md</code></td><td>M0 Setup, then milestones for deployment and, if public, security and a "choose a licence" task; answers recorded under <code>## Decisions</code></td><td>created if missing; an existing plan is kept, <code>planPath</code> points to it, setup tasks and decisions appended only on approval</td></tr>
+      <tr><td><code>README.md</code> section "Develop": tools, start, check, release</td><td>created</td><td>proposed if missing</td></tr>
+      <tr><td>One passing test stub for the preset, when no tests</td><td>created</td><td>created</td></tr>
+      <tr><td><code>docs/OPEN-QUESTIONS.md</code></td><td>created</td><td>created if missing</td></tr>
+      <tr><td><code>.gitignore</code></td><td>created per preset when missing</td><td>existing never changed; a plan task when its main entry (such as <code>node_modules/</code> or <code>.venv</code>) is missing</td></tr>
+      <tr><td><code>scripts/check.mjs</code> and <code>check</code> in config</td><td>created</td><td>existing check command reused</td></tr>
+      <tr><td><code>.githooks/pre-push</code>, if chosen</td><td>created; you switch it on with <code>git config core.hooksPath .githooks</code>, setup confirms with <code>git config --get core.hooksPath</code></td><td>existing kept</td></tr>
+      <tr><td><code>SECURITY.md</code>, private and public, no email address</td><td>created</td><td>existing kept</td></tr>
+      <tr><td><code>.github/workflows/ci.yml</code></td><td>created</td><td>created if missing; existing kept, gaps listed as plan tasks</td></tr>
+      <tr><td><code>.github/workflows/release.yml</code></td><td>created</td><td>created when you name no release workflow, unless a file already holds the name <code>release.yml</code> or the CI name is taken: then a plan task; it queries the CI workflow you named</td></tr>
+      <tr><td><code>.github/dependabot.yml</code></td><td>created</td><td>same</td></tr>
+      <tr><td><code>Dockerfile</code>, <code>.dockerignore</code>, if an image is wanted</td><td>Node or Python skeleton: multi-stage, digest-pinned base, non-root, healthcheck; the final stage applies security updates newer than the pinned base, and the Node runtime image has no npm, npx or corepack, so a generated Node image's start command is a direct command (<code>node server.mjs</code>), not <code>npm start</code></td><td>existing kept</td></tr>
+      <tr><td><code>CHANGELOG.md</code></td><td>created</td><td>existing kept</td></tr>
+      <tr><td><code>CLAUDE.md</code></td><td>marked block: stack, commands, domain rules</td><td>marked block added; the rest untouched</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="two">
+    <div class="card">
+      <h3>Generated workflows</h3>
+      <ul>
+        <li>Actions pinned by SHA, concurrency cancel, <code>persist-credentials: false</code>, job timeouts. Never <code>pull_request_target</code>.</li>
+        <li>CI runs on <code>pull_request</code> and on push to the default branch, and calls the one check command. Top-level <code>permissions: contents: read</code>.</li>
+        <li>Release triggers on a <code>vX.Y.Z</code> tag (see Release below). It is created when you name no release workflow, unless a file already holds the name <code>release.yml</code> or the CI name is taken: then a plan task.</li>
+        <li>Tag protection is part of GitHub hardening, a plan task.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Three new optional config keys</h3>
+      <ul>
+        <li><code>check</code>: the one command that runs every local check. Read by the gate and rule 15 loop (<code>guidebook:workflow</code>), generated CI.</li>
+        <li><code>targets</code>: OS list the project must build and pass on. Read by setup, generated CI.</li>
+        <li><code>access</code>: <code>private</code> or <code>public</code>. Read by setup.</li>
+      </ul>
+      <p>Added to core's project contract table in the same commit.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Release</h2>
+  <div class="strip">
+    <div class="step"><b>1 · YOU</b><h3>Approve a tag</h3>You approve tag <code>vX.Y.Z</code>.</div>
+    <div class="step"><b>2</b><h3>Checks</h3>The first job fails unless the tag's commit is on the default branch, the CI workflow has a successful run for it, every check run on it completed as success, skipped or neutral, and the changelog has the version's section.</div>
+    <div class="step"><b>3</b><h3>Image</h3>Built only when a Dockerfile exists. Pushed to GHCR with version and commit tags.</div>
+    <div class="step"><b>4</b><h3>GitHub release</h3>Notes carry the image digest.</div>
+  </div>
+  <p class="muted">Only the publish job holds <code>contents: write</code> and <code>packages: write</code>. Tag protection is a plan task under GitHub hardening.</p>
+</section>
+
+<section>
+  <h2>Verify</h2>
+  <div class="card">
+    <ul>
+      <li>Run the check command locally. Red: the failure loop of rule 15. The session must run in the project folder: the guard blocks a default-branch push in another repository.</li>
+      <li>New repository: after asking, <code>gh repo create</code> with the chosen name and visibility; the remote is added explicitly in the protocol you choose; one initial commit on the default branch (README only) and its first push, which the guard asks about.</li>
+      <li>Commit the setup files on <code>chore/guidebook-setup</code>.</li>
+      <li>Push and open a ready (not draft) pull request, as the autonomy level allows. Watch CI on every target OS to its result.</li>
+      <li>Report: what was created, what was left alone, what waits in the plan.</li>
+    </ul>
+  </div>
+  <p class="muted">Setup is done only when CI is green or you chose not to push.</p>
+</section>
+
+<section>
+  <h2>Approved proposals</h2>
+  <p>The owner approved these four on 2026-12-10.</p>
+  <div class="props">
+    <div class="prop"><b>P1 · Domain rules</b><p>A project may keep rules about its own domain (content, data safety, scraping limits). Process rules are guidebook's.</p><p class="why">Why: a kept rule that loosens autonomy, GateGuard or checks is refused.</p></div>
+    <div class="prop"><b>P2 · Tag-only release</b><p>A release starts only from a <code>vX.Y.Z</code> tag the owner approves.</p><p class="why">Why: no automatic release on a version bump.</p></div>
+    <div class="prop"><b>P3 · Image for services and websites</b><p>An image is offered only for service and website projects. Dockerfile skeletons ship for Node and Python.</p><p class="why">Why: other stacks keep their own Dockerfile or get a plan task.</p></div>
+    <div class="prop"><b>P4 · Secret scan on private repos</b><p>The secret scan runs on private repositories too.</p><p class="why">Approved: yes for both private and public, as the security table above shows.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Layout</h2>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Path in <code>skills/setup/</code></th><th>Holds</th></tr></thead>
+    <tbody>
+      <tr><td><code>SKILL.md</code></td><td>the procedure above</td></tr>
+      <tr><td><code>questions.json</code></td><td>groups, questions, options, defaults</td></tr>
+      <tr><td><code>preflight.mjs</code></td><td>checks, JSON out</td></tr>
+      <tr><td><code>detect.mjs</code></td><td>project facts, JSON out</td></tr>
+      <tr><td><code>render.mjs</code></td><td>answers + templates to new files only; never the config</td></tr>
+      <tr><td><code>templates/</code></td><td>ci, release, dependabot, Dockerfile (Node, Python), plan, check script, hook, test stub, <code>pins.json</code></td></tr>
+      <tr><td><code>tests/</code></td><td>tests</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">No new standing rule. <code>guidebook:ask-first</code> and the light-mode line point to <code>guidebook:setup</code>.</p>
+</section>
+
+<section>
+  <h2>Testing</h2>
+  <div class="card">
+    <ul>
+      <li>Unit: <code>preflight</code>, <code>detect</code> and <code>render</code> against fixture projects for each preset, on Windows and Linux.</li>
+      <li>Every generated workflow parses as YAML and every action is SHA-pinned.</li>
+      <li>Render twice gives the same files; render over an existing file changes nothing.</li>
+      <li>Runtime, at the gate: run setup in a scratch project for the Node and Python presets and push each to its throwaway private repository (<code>guidebook-setup-check-node</code>, <code>guidebook-setup-check-python</code>); CI must go green.</li>
+      <li>Adoption dry run on copies of the three source projects: preview only, nothing written to the originals.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Risks</h2>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+    <tbody>
+      <tr><td>A generated workflow fails on a stack variant</td><td>"other" preset takes commands as given; verify step catches it before done</td></tr>
+      <tr><td>Setup overwrites project work</td><td>Render refuses existing files; changes go through preview and approval</td></tr>
+      <tr><td>Pinned action SHAs in templates go stale</td><td>Dependabot in every project; each template pin carries its date in <code>templates/pins.json</code>, and a test fails for pins older than six months</td></tr>
+      <tr><td>Adoption retires a project rule guidebook does not cover</td><td>Per-file decision by the owner; kept domain rules stay in the project</td></tr>
+      <tr><td>A kept rule weakens guidebook's safeguards</td><td>P1: refused at Preview</td></tr>
+      <tr><td>Questionnaire grows long</td><td>Detection pre-fills; groups with nothing open are skipped</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2>Not in this piece</h2>
+  <div class="two">
+    <div class="card">
+      <ul>
+        <li>Deployment scripts. Deployment is asked about and written into the plan as a milestone.</li>
+        <li>GitHub hardening (rulesets, branch protection). Offered as a plan task.</li>
+        <li>Harness map, plan artifacts, control panel (piece 3). Lessons loop (piece 4). Add-ons (piece 5).</li>
+        <li>Hosts other than GitHub. Cloud sessions.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Build order</h3>
+      <p>Milestones for the build plan.</p>
+    </div>
+  </div>
+  <div class="mil">
+    <div><b>M0</b>Question template, config keys, fixtures</div>
+    <div><b>M1</b>Pre-flight and detect</div>
+    <div><b>M2</b>Render and templates: plan, config, check script, hook</div>
+    <div><b>M3</b>CI, release, dependabot, Dockerfile templates per preset</div>
+    <div><b>M4</b>Skill procedure, adoption path, light-mode pointer</div>
+    <div><b>M5</b>Gate: runtime check per preset, adoption dry runs, review</div>
+  </div>
+</section>
+
+<section>
+  <div class="ask-box">
+    <h2>Approved proposals</h2>
+    <p>On 2026-12-10 the owner approved the flow, the pre-flight checks, the questions, what is written, the release, and proposals P1 to P4.</p>
+  </div>
+</section>
+
+</main>
+</body>
+</html>

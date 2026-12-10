@@ -106,7 +106,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
 <main>
 
 <header>
-  <div class="status"><span class="pill wait">awaiting your approval</span><span class="pill">piece 1 of 5</span><span class="pill">2026-12-09</span></div>
+  <div class="status"><span class="pill wait">approved 2026-12-09</span><span class="pill">piece 1 of 5</span><span class="pill">2026-12-09</span></div>
   <h1>Guidebook core</h1>
   <p>One private Claude Code plugin carries the agent rules, model routing and gates distilled from project-b, project-c and project-a. Projects carry no agent rules of their own.</p>
 </header>
@@ -143,6 +143,135 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     </svg>
     <figcaption>One install per machine covers every project. Detail lives in skills that load only when a task needs them. Core writes no files into your projects.</figcaption>
   </figure>
+</section>
+
+<section>
+  <h2>Goals</h2>
+  <p class="muted">Core is the part every later piece builds on: standing rules, agents with model routing, workflow gates, an autonomy guard, context keeping, and the ECC and ponytail integration.</p>
+  <div class="rules">
+    <div class="rule"><span class="n">G1</span><p>Standing rules reach every session in every project and worktree with no per-project files.</p></div>
+    <div class="rule"><span class="n">G2</span><p>Work is routed by model: Fable plans (Opus if Fable is unavailable), Opus orchestrates and reviews, Sonnet codes, Haiku does simple actions, bugs go Opus analysis then Sonnet fix.</p></div>
+    <div class="rule"><span class="n">G3</span><p>An agent never verifies its own output.</p></div>
+    <div class="rule"><span class="n">G4</span><p>"If unsure, ask; never assume" is a standing rule, with answers recorded.</p></div>
+    <div class="rule"><span class="n">G5</span><p>ECC skills and agents are used wherever one applies; the mapping lives in one place.</p></div>
+    <div class="rule"><span class="n">G6</span><p>Compaction loses nothing important: state is on disk, and rules plus position are restored after every compaction.</p></div>
+    <div class="rule"><span class="n">G7</span><p>One folder per feature inside the plugin; a similar need extends an existing folder.</p></div>
+    <div class="rule"><span class="n">G8</span><p>Core works in a project that has not run setup (piece 2), using the most cautious defaults, and writes no files into it.</p></div>
+    <div class="rule"><span class="n">G9</span><p>Outward actions (push, pull request, merge, tag, release) are gated by a hook, not by rule text alone.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Non-goals, anti-goals and constraints</h2>
+  <div class="two">
+    <div class="card">
+      <h3>Non-goals (later pieces)</h3>
+      <ul>
+        <li>Project setup questionnaire, generated CI, release and Docker files, git login pre-flight (piece 2).</li>
+        <li>Harness map, plan artifacts generator, control panel (piece 3).</li>
+        <li>Lessons file and approved rule evolution loop (piece 4).</li>
+        <li>TLA+, bombadil, pstack add-ons (piece 5).</li>
+        <li>Cloud sessions and non-Claude tools.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Anti-goals</h3>
+      <ul>
+        <li>The same rule text in two files.</li>
+        <li>Project-specific rules inside the plugin.</li>
+        <li>Any rule that disables or weakens GateGuard or another safety hook.</li>
+        <li>Long text shown to the owner where a table or diagram would do.</li>
+        <li>project-b's rule to defeat bot detection and CAPTCHAs.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Constraints</h3>
+    <ul>
+      <li>Claude Code loads no <code>CLAUDE.md</code> from a plugin. Standing rules are injected by a SessionStart hook, capped at 10,000 characters.</li>
+      <li>Must run on Windows 11 and Linux (dev VM). Hook scripts are Node ES modules with no npm dependencies. Node is already required by ECC.</li>
+      <li>Private GitHub repo. Install is per machine at user level (this PC, dev VM).</li>
+      <li>Agent frontmatter has no model fallback field; fallback is a written rule.</li>
+      <li>A plugin cannot set the main session's model or the user's compaction settings; these are rule text only.</li>
+      <li>A subagent cannot spawn another subagent.</li>
+      <li>Tested against Claude Code 2.1.340 and ECC 2.2.3.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Sources</h2>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Source</th><th>Location</th><th>Used for</th></tr></thead>
+    <tbody>
+      <tr><td>project-a, branch <code>main</code></td><td><code>user@devbox:~/code/project-a</code> (<code>.claude/rules/workflow.md</code>, <code>.claude/agents/*.md</code>, <code>.claude/skills/ponytail/SKILL.md</code>, <code>docs/REVIEW-LESSONS.md</code>)</td><td>Base for workflow rules, the four agent bodies, ponytail</td></tr>
+      <tr><td>project-a, branch <code>feat/m69-six-steps</code></td><td><code>user@devbox:~/code/project-a-m69</code></td><td>Wins over <code>main</code> where its <code>workflow.md</code> differs (newer practice)</td></tr>
+      <tr><td>project-b</td><td><code>C:\Users\owner\Documents\repositories\project-b</code> (<code>.claude/rules/workflow.md</code>, <code>.claude/rules/security.md</code>, <code>.claude/settings.json</code>)</td><td>Resume procedure, deny list, push discipline</td></tr>
+      <tr><td>project-c</td><td><code>C:\Users\owner\Documents\repositories\project-c</code> (<code>CLAUDE.md</code>)</td><td>Hard rules, review cadence, subagent briefing</td></tr>
+      <tr><td>ponytail upstream</td><td><code>github.com/DietrichGebert/ponytail</code> v5.3.3</td><td>Compared with the project-a copy; the project section is dropped</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">Where projects disagree on how much the agent may do unasked, the answer is the <code>autonomy</code> setting. On any other disagreement the stricter rule wins. Domain rules (scraping, content, game, Hugo) are not carried over.</p>
+</section>
+
+<section>
+  <h2>Approaches</h2>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th></th><th>Form</th><th>Trade-off</th></tr></thead>
+    <tbody>
+      <tr><td class="now">A</td><td class="now">Plugin</td><td>One install per machine covers all projects and worktrees; versioned updates. No <code>CLAUDE.md</code>, no cloud sessions.</td></tr>
+      <tr><td>B</td><td>Submodule mounted as <code>.claude/</code></td><td>True sub-repo; every worktree needs a submodule init; manual update per project.</td></tr>
+      <tr><td>C</td><td>Submodule plus copy script</td><td>Works with any tool; copies drift (seen between project-a main and m69).</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">Owner picked A.</p>
+  <div class="card">
+    <h3>Builder's calls inside A</h3>
+    <ul>
+      <li>Ponytail is vendored as one skill (MIT, with licence notice), not installed as its own plugin. Reason: the full ponytail plugin ships its own hooks and status band that overlap ECC's.</li>
+      <li>ECC is a declared dependency (<code>ecc</code>, marketplace <code>ecc</code>, range <code>^2.2.0</code>), allowlisted in guidebook's marketplace file.</li>
+      <li>Standing rules use a SessionStart hook, not skills alone, because skills load only when their description matches a task.</li>
+      <li>Outward actions are gated by a PreToolUse hook (G9).</li>
+      <li>No handoff file: position is recomputed from git and the plan at every SessionStart, so core writes nothing into a project.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Repository, install and layout</h2>
+  <div class="card">
+    <ul>
+      <li>Repo root is both the marketplace and the plugin: <code>.claude-plugin/marketplace.json</code> (name <code>guidebook</code>, plugin source <code>./</code>) and <code>.claude-plugin/plugin.json</code> (name <code>guidebook</code>).</li>
+      <li>Install id: <code>guidebook@guidebook</code>. Skills appear as <code>guidebook:&lt;name&gt;</code>, agents as <code>guidebook:&lt;name&gt;</code>.</li>
+      <li>Versioning: semver in <code>plugin.json</code>, <code>CHANGELOG.md</code>, git tags <code>guidebook--vX.Y.Z</code> (the form plugin dependency resolution expects).</li>
+      <li>Local git repo on branch <code>main</code>. The private GitHub repo <code>GediminasNarbutas/guidebook</code> is created, and the plugin installed on each machine, only on the owner's go-ahead.</li>
+    </ul>
+  </div>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Folder</th><th>Holds</th></tr></thead>
+    <tbody>
+      <tr><td><code>.claude-plugin/</code></td><td><code>plugin.json</code>, <code>marketplace.json</code></td></tr>
+      <tr><td><code>hooks/hooks.json</code></td><td>wiring only; scripts live in their feature folder</td></tr>
+      <tr><td><code>agents/</code></td><td>planner, implementer, chore-runner, gate-reviewer, bug-analyst</td></tr>
+      <tr><td><code>skills/standing-rules/</code></td><td><code>core.md</code> (injected text), <code>inject.mjs</code>, tests</td></tr>
+      <tr><td><code>skills/workflow/</code></td><td><code>SKILL.md</code>: resume, gate, blocker, subagent briefing</td></tr>
+      <tr><td><code>skills/model-routing/</code></td><td><code>SKILL.md</code>: routing table, fallback, escalation</td></tr>
+      <tr><td><code>skills/ask-first/</code></td><td><code>SKILL.md</code>: when and how to ask, where answers are recorded</td></tr>
+      <tr><td><code>skills/autonomy/</code></td><td><code>SKILL.md</code>, <code>guard.mjs</code>, tests</td></tr>
+      <tr><td><code>skills/ecc-map/</code></td><td><code>SKILL.md</code>: action to ECC skill or agent</td></tr>
+      <tr><td><code>skills/context-keeper/</code></td><td><code>SKILL.md</code>, <code>position.mjs</code>, tests</td></tr>
+      <tr><td><code>skills/ponytail/</code></td><td><code>SKILL.md</code> (vendored), <code>LICENSE</code></td></tr>
+      <tr><td><code>tests/</code></td><td>repo-wide checks</td></tr>
+      <tr><td><code>docs/specs</code>, <code>docs/plans</code></td><td>designs and plans</td></tr>
+      <tr><td><code>.github/workflows/ci.yml</code></td><td>CI for the plugin itself</td></tr>
+    </tbody>
+  </table>
+  </div>
 </section>
 
 <section>
@@ -202,6 +331,28 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     </svg>
     <figcaption>No agent checks its own work: Sonnet and Haiku output is always reviewed on Opus before the task is ticked off. ECC's specialist reviewers (security, language, end-to-end) are called in on top of these five.</figcaption>
   </figure>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Agent</th><th>Model</th><th>Tools</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr><td><code>planner</code></td><td>fable</td><td>read, search, write under <code>docs/</code> only</td><td>High-level plans; records owner decisions inline</td></tr>
+      <tr><td><code>implementer</code></td><td>sonnet</td><td>all</td><td>One plan task, test first, ticks its checkbox in the same commit, never tags or pushes</td></tr>
+      <tr><td><code>chore-runner</code></td><td>haiku</td><td>all</td><td>Mechanical work; stops on any judgement call; never security-relevant work</td></tr>
+      <tr><td><code>gate-reviewer</code></td><td>opus</td><td>read, search, run tests</td><td>Ordered checklist; output <code>SEVERITY - file:line - problem - fix</code></td></tr>
+      <tr><td><code>bug-analyst</code></td><td>opus</td><td>read, search, run</td><td>Reproduce, root cause, fix plan; hands to <code>implementer</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <ul class="muted" style="margin:0;padding-left:18px">
+    <li>Fallback: if spawning <code>planner</code> fails because Fable is unavailable, spawn it again with the model overridden to Opus.</li>
+    <li>Bodies are generalised from project-a's four agents; <code>bug-analyst</code> is new.</li>
+    <li>Relation to ECC: guidebook's five agents do the planning, coding, chores, gate review and bug analysis. ECC agents are specialists the main session spawns in addition (language reviewers, <code>ecc:security-reviewer</code>, <code>ecc:e2e-runner</code>), with the model overridden to Opus for any review. Guidebook agents use ECC skills through the Skill tool; they spawn nothing.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>ECC map</h2>
+  <p>One table, action to ECC skill or specialist agent: plan review in the browser (<code>ecc:plan-canvas</code>), architecture, TDD guidance, language reviewers, security review, end-to-end and browser checks, verification loop, harness audit, strategic compact, checkpoints, session save and resume. It lists no ECC agent that duplicates a guidebook agent. A test checks every name in the table exists in the installed ECC, and is skipped when ECC is absent.</p>
 </section>
 
 <section>
@@ -231,11 +382,17 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     </tbody>
   </table>
   </div>
+  <ul class="muted" style="margin:0;padding-left:18px">
+    <li>A PreToolUse hook (<code>guard.mjs</code>) watches Bash, PowerShell and the file-editing tools. Any change to <code>.guidebook/config.json</code>, by an edit tool or a shell command, asks you at every level, so an agent cannot raise its own level.</li>
+    <li>"Asks you" is the normal permission prompt. Allowed and unrecognised commands get no hook output, so the normal permission flow applies.</li>
+    <li>The first push of a default branch that the remote does not have yet asks you at every level; it is not blocked.</li>
+    <li>Deploy commands differ per project and are covered by rule 9, not by the hook.</li>
+  </ul>
 </section>
 
 <section>
   <h2>Standing rules in every session</h2>
-  <p class="muted">Fifteen short rules, under 10,000 characters in total. Helper agents receive the eight that apply to them. The full current list is in the markdown design.</p>
+  <p class="muted">Sixteen short rules, under 10,000 characters in total (rules target 7,000; a test fails above 9,500 with the largest position block). Helper agents receive the nine tagged <code>all</code>, about 2,000 characters. Outside a planned project (light mode) only rules 2, 8, 9, 10, 11, 12, 15 and 16 are injected, plus one line saying no plan was found. In full mode guidebook's plan, agents and gate are the process; other process plugins give technique inside it.</p>
   <div class="rules">
     <div class="rule"><span class="n">01</span><h3>The plan is the record</h3><p>Milestone checkboxes show progress. Each session resumes from the first unticked task.</p></div>
     <div class="rule"><span class="n">02</span><h3>Ask, never assume</h3><p>Questions come with options to pick. Answers go in the decisions log.</p></div>
@@ -251,6 +408,8 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     <div class="rule"><span class="n">12</span><h3>Least code that works</h3><p>Ponytail, and one folder per feature that is extended, not copied.</p></div>
     <div class="rule"><span class="n">13</span><h3>Protect the context</h3><p>Wide reading goes to helpers. Compaction happens between phases.</p></div>
     <div class="rule"><span class="n">14</span><h3>Use ECC where it fits</h3><p>One table maps each kind of action to its ECC skill or agent.</p></div>
+    <div class="rule"><span class="n">15</span><h3>Finish the goal</h3><p>A task stops only when its goal is met and proven, locally and in CI/CD. A failure goes to analysis, fix, review, rerun. Stop only for your input, no alternative left, or a change to the approved design, a recorded decision or the plan's goals.</p></div>
+    <div class="rule"><span class="n">16</span><h3>Permission prompts</h3><p>For a command inside the project folder with no remote contact, you are asked once to choose "always allow" or to save the rule yourself. The agent never approves a prompt, edits permission settings or mode, or disables a hook. Outside the folder, network and outward commands follow autonomy. The main session tells you which subagent waits and for what command. Every command sent for approval carries a one-line description of what it does.</p></div>
   </div>
 </section>
 
@@ -280,6 +439,43 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     </svg>
     <figcaption>The conversation can be cut down at any time because progress never lives only in the conversation.</figcaption>
   </figure>
+  <ul class="muted" style="margin:0;padding-left:18px">
+    <li>State lives on disk: plan checkboxes, decisions, open questions. Nothing important exists only in conversation.</li>
+    <li><code>position.mjs</code> computes the position block at SessionStart from disk: branch, dirty or clean, current milestone, first unchecked task, number of open questions. Capped at 1,500 characters. No handoff file, no PreCompact hook.</li>
+    <li>Rule: compact at phase boundaries (after a gate, before a new milestone), following ECC's strategic-compact suggestion.</li>
+    <li>Token saving: rules under 10k with detail in on-demand skills, wide reading in subagents, Haiku for chores, reviewers once per milestone.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Project contract</h2>
+  <p class="muted">Read by core, written by piece 2. <code>.guidebook/config.json</code>, all keys optional. With no plan file, core creates nothing: answers are given in the reply and the agent offers to run setup.</p>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>autonomy</code></td><td><code>ask</code></td><td>See the autonomy table</td></tr>
+      <tr><td><code>planPath</code></td><td><code>docs/PLAN.md</code></td><td>One file. Milestones are <code>### M&lt;n&gt;</code> headings; tasks are <code>- [ ]</code> / <code>- [x]</code> lines. Current milestone is the heading above the first <code>- [ ]</code></td></tr>
+      <tr><td><code>decisionsPath</code></td><td><code>planPath</code>, section <code>## Decisions</code></td><td>Dated, numbered decisions</td></tr>
+      <tr><td><code>questionsPath</code></td><td><code>docs/OPEN-QUESTIONS.md</code></td><td>Open questions only, one heading <code>### Q&lt;n&gt;: title</code> each; numbers are never reused; an answered question moves to the decisions</td></tr>
+      <tr><td><code>check</code></td><td>none</td><td>The one command that runs every local check. Read by the gate, the rule 15 loop and generated CI</td></tr>
+      <tr><td><code>targets</code></td><td>none</td><td>OS list the project must build and pass on (<code>linux</code>, <code>windows</code>, <code>macos</code>). Read by setup and generated CI</td></tr>
+      <tr><td><code>access</code></td><td><code>private</code></td><td><code>private</code> or <code>public</code>. Read by setup</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2>Testing</h2>
+  <div class="card">
+    <ul>
+      <li><code>node --test</code> (no dependencies): rule size caps; rule tags valid; agent and skill frontmatter valid; every <code>guidebook:</code> and <code>ecc:</code> reference resolves; <code>inject.mjs</code> output for each SessionStart source, for SubagentStart, and for full and light mode; <code>position.mjs</code> against fixture plans; <code>guard.mjs</code> against a table of commands for each autonomy level; paths on Windows and Linux.</li>
+      <li><code>claude plugin validate</code> passes.</li>
+      <li>Runtime check, run locally at the gate: start Claude Code with the plugin in a scratch project and confirm the rules are present, the five agents are listed, a subagent receives the <code>all</code> rules, a push triggers the permission prompt, and the position block is correct after compaction.</li>
+      <li>CI: GitHub Actions on ubuntu and windows running the Node tests; actions pinned by SHA; read-only token.</li>
+    </ul>
+  </div>
 </section>
 
 <section>
@@ -308,20 +504,29 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
         <li><strong>Ponytail is copied in as one skill</strong> (MIT), as project-a does. The full ponytail plugin adds hooks that overlap ECC's.</li>
         <li><strong>ECC is a required dependency</strong>, version 2.2 or newer within 2.x.</li>
         <li><strong>A fifth agent, bug-analyst</strong>, covers your "Opus analyses, Sonnet fixes" rule.</li>
-        <li><strong>Light mode outside planned projects:</strong> a folder with no plan gets only the safety and communication rules.</li>
+        <li><strong>Light mode outside planned projects:</strong> a folder with no plan gets only rules 2, 8, 9, 10, 11, 12, 15 and 16.</li>
         <li><strong>Where your projects disagree, the stricter rule wins.</strong> project-b's anti-bot rule is left out.</li>
       </ul>
     </div>
     <div class="card">
       <h3>Risks</h3>
       <ul>
-        <li><strong>Superpowers is also active</strong> and pushes its own planning steps. This is the one open question for you.</li>
-        <li><strong>ECC renames something.</strong> A test checks every ECC name the rules use.</li>
-        <li><strong>The main session's model can't be forced</strong> by a plugin. It's a rule, not a lock.</li>
-        <li><strong>The guard can miss an oddly written command.</strong> The rule still applies, and the list grows with each miss.</li>
-        <li><strong>No cloud sessions</strong>, as agreed.</li>
+        <li><strong>Another process plugin is active</strong> and imposes its own planning steps. Mitigation: the process precedence rule. Your decision 2026-12-09: guidebook's process governs, superpowers is switched off, ECC's flow is preferred.</li>
+        <li><strong>ECC renames a skill or agent.</strong> A reference test runs against the installed ECC; the dependency range is <code>^2.2.0</code>.</li>
+        <li><strong>Injected rules crowd the context.</strong> Size cap tests; detail stays in skills.</li>
+        <li><strong>SubagentStart or the hook ask decision behaves differently from the docs.</strong> Verified in the runtime check; fallbacks: the briefing template, and deny with a message.</li>
+        <li><strong>The guard misses an oddly written command.</strong> Rule 9 still applies, and the command table grows with each miss.</li>
+        <li><strong>Dev VM non-interactive shell has no <code>node</code> on PATH.</strong> Checked during install on the VM; ECC's own Node hooks already run there.</li>
       </ul>
     </div>
+  </div>
+  <div class="card">
+    <h3>Left to the builder</h3>
+    <ul>
+      <li>Exact wording of rules, agent bodies and skill files.</li>
+      <li>Hook output format details.</li>
+      <li>Test file layout.</li>
+    </ul>
   </div>
 </section>
 
@@ -331,7 +536,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     <ol>
       <li>The scope of piece 1 as shown in the table.</li>
       <li>The five agents and their models.</li>
-      <li>The fifteen standing rules and the five-point gate.</li>
+      <li>The sixteen standing rules and the five-point gate.</li>
       <li>The autonomy table.</li>
       <li>The calls listed above.</li>
     </ol>

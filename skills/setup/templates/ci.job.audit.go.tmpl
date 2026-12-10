@@ -1,0 +1,14 @@
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: {{pin:actions/checkout}}
+        with:
+          persist-credentials: false
+      - uses: {{pin:actions/setup-go}}
+        with:
+          {{goVersionLine}}
+      # govulncheck is pinned by version, not by hash: Go's checksum database verifies the module.
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
