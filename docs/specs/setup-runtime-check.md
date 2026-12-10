@@ -342,7 +342,7 @@ Date 2026-12-10, Windows 11, guidebook at `a140e1f`. Owner decision 10. The sess
 | First push of `main` | guard asks or allows from inside the project | ran with no block |
 | Setup branch and pull request | pushed, ready pull request | pull request 1 |
 | CI | green on every target | green on the first run: check (windows), dependency audit, secret scan, image scan. https://github.com/GediminasNarbutas/guidebook-setup-check-rerun/actions/runs/48573425467 |
-| Second run | nothing new asked or proposed | failed at first, see findings; after the fix 15 rows, all `exists` |
+| Second run | nothing new asked or proposed | in the re-run project (written at `a140e1f`): 11 `exists`, 2 `propose`, and wrong "Add a CI workflow" tasks, see findings; its committed `setup.json` still holds `ciWorkflow: none`. Reproduced after the fix at `d5e9558` in a fresh local folder with the same answers: first run 17 `create`, stored `ciWorkflow: ci.yml` and `releaseWorkflow: release.yml`, second run from the stored answers 15 rows, all `exists`. The skill itself was not run a second time with the owner |
 | Real session, plugin from this folder | full mode | 16 rules, full mode, milestone M0 Setup and its first open task shown |
 | Hook command | printed, run by the owner, confirmed | printed to the owner; not yet run or confirmed |
 
@@ -355,5 +355,8 @@ Findings of the re-run:
 | Plan wording "Write and test the deployment to not decided." | fixed: "Decide where the project is deployed." and the same for trigger and rollback |
 | The security milestone named CodeQL though it was not chosen | fixed: only the chosen scans are named |
 | The injected context of a session does not show the project's autonomy level | open, LOW: the guard reads it; the session answered with the default |
+| One question bundled three decisions (type check, end-to-end, build) | open, LOW: a slip of the session, not of the skill text |
+| Guard prompts as the owner saw them (config write, first push, pull request) | open: not visible to the session; the owner was away from the PC and has not reported them |
+| The repository is `guidebook-setup-check-rerun`, a third one beside the two the plan names | by the owner's answer in the re-run |
 
 Repository, private, left for the owner to delete: `guidebook-setup-check-rerun`.
