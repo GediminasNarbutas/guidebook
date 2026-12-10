@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -6,9 +6,11 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { plan, write, fill } from '../render.mjs';
-import { makeProject, write as put, answers } from './fixtures.mjs';
+import { makeProject, write as put, answers, cleanup } from './fixtures.mjs';
 import { detect } from '../detect.mjs';
 import { positionBlock, readConfig } from '../../context-keeper/position.mjs';
+
+after(cleanup);
 
 const D = { date: '2026-12-10' };
 const find = (list, p) => list.find((e) => e.path === p);
@@ -629,17 +631,53 @@ test('no workflow files: both facts default to none and nothing is asked', () =>
   assert.deepEqual(wfRows(own), [['.github/workflows/ci.yml', 'create'], ['.github/workflows/release.yml', 'create']]);
 });
 
-test('ciWorkflow or releaseWorkflow none while ci.yml or release.yml exists: a clear error', () => {
+const CI_TASK = (f) => `- [ ] Add a CI workflow that runs the check command: \`${f}\` holds the name \`ci.yml\`, so setup did not create one.`;
+const REL_TASK = (f) => `- [ ] Add a tag release workflow: \`${f}\` holds the name \`release.yml\`, so setup did not create one.`;
+
+test('ciWorkflow none while ci.yml exists: no second CI file, no release file, two plan tasks', () => {
   const dir = makeProject('empty');
   put(dir, '.github/workflows/ci.yml', 'on: push\n');
-  assert.throws(() => plan(answers('node', { ciWorkflow: 'none', releaseWorkflow: 'none' }), dir, undefined, D), /ci\.yml exists: answer ciWorkflow with a file name/);
+  const list = plan(answers('node', { ciWorkflow: 'none', releaseWorkflow: 'none' }), dir, undefined, D);
+  assert.deepEqual(wfRows(list), []);
+  const text = find(list, 'docs/PLAN.md').content;
+  assert.ok(text.includes(CI_TASK('ci.yml')), text);
+  assert.match(text, /- \[ \] Add a tag release workflow: .*CI/);
+  assertInvariant(list, dir, 'ci-none-taken');
+});
+
+test('ciWorkflow none with ci.yaml or CI.yml present: the existing name is refused, case-insensitively', () => {
+  for (const name of ['ci.yaml', 'CI.yml', 'Ci.YAML']) {
+    const dir = makeProject('empty');
+    put(dir, `.github/workflows/${name}`, 'on: push\n');
+    const list = plan(answers('node', { ciWorkflow: 'none', releaseWorkflow: 'none' }), dir, undefined, D);
+    assert.deepEqual(wfRows(list), [], name);
+    assert.ok(find(list, 'docs/PLAN.md').content.includes(CI_TASK(name)), name);
+  }
+});
+
+test('releaseWorkflow none while release.yml exists (not a tag release): no release file, a plan task, CI still rendered', () => {
   const rel = makeProject('empty');
-  put(rel, '.github/workflows/release.yml', 'on:\n  push:\n    tags: ["v*"]\n');
-  assert.throws(() => plan(answers('node', { ciWorkflow: 'none', releaseWorkflow: 'none' }), rel, undefined, D), /release\.yml exists: answer releaseWorkflow with a file name/);
-  const list = plan(answers('node', { ciWorkflow: 'none', releaseWorkflow: 'release.yml' }), rel, undefined, D);
-  assert.deepEqual(wfRows(list), [['.github/workflows/ci.yml', 'create'], ['.github/workflows/release.yml', 'exists']]);
-  assert.equal(find(list, '.github/workflows/release.yml').content, '');
-  assert.doesNotMatch(find(list, 'docs/PLAN.md').content, /Confirm `/);
+  put(rel, '.github/workflows/release.yml', 'on:\n  release:\n    types: [created]\n');
+  const list = plan(answers('node', { ciWorkflow: 'none', releaseWorkflow: 'none' }), rel, undefined, D);
+  assert.deepEqual(wfRows(list), [['.github/workflows/ci.yml', 'create']]);
+  assert.ok(find(list, 'docs/PLAN.md').content.includes(REL_TASK('release.yml')));
+  assert.doesNotMatch(find(list, 'docs/PLAN.md').content, /Add a CI workflow/);
+  const yaml = makeProject('empty');
+  put(yaml, '.github/workflows/Release.YAML', 'on: workflow_dispatch\n');
+  const l2 = plan(answers('node', { ciWorkflow: 'none', releaseWorkflow: 'none' }), yaml, undefined, D);
+  assert.deepEqual(wfRows(l2), [['.github/workflows/ci.yml', 'create']]);
+  assert.ok(find(l2, 'docs/PLAN.md').content.includes(REL_TASK('Release.YAML')));
+  const named = plan(answers('node', { ciWorkflow: 'none', releaseWorkflow: 'release.yml' }), rel, undefined, D);
+  assert.deepEqual(wfRows(named), [['.github/workflows/ci.yml', 'create'], ['.github/workflows/release.yml', 'exists']]);
+  assert.equal(find(named, '.github/workflows/release.yml').content, '');
+  assert.doesNotMatch(find(named, 'docs/PLAN.md').content, /Add a tag release workflow/);
+});
+
+test('the old errors are gone: none with a taken name never throws', () => {
+  const dir = makeProject('empty');
+  put(dir, '.github/workflows/ci.yml', 'on: push\n');
+  put(dir, '.github/workflows/release.yml', 'on: push\n');
+  assert.doesNotThrow(() => plan(answers('node', { ciWorkflow: 'none', releaseWorkflow: 'none' }), dir, undefined, D));
 });
 
 test('the CI file name check accepts .yml and .yaml in any case', () => {

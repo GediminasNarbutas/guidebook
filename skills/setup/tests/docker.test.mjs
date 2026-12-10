@@ -1,10 +1,12 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { plan } from '../render.mjs';
-import { makeProject, answers } from './fixtures.mjs';
+import { makeProject, answers, cleanup } from './fixtures.mjs';
+
+after(cleanup);
 
 const D = { date: '2026-12-10' };
 const PINS = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'templates', 'pins.json'), 'utf8'));

@@ -3,11 +3,29 @@
 | key | value |
 |---|---|
 | date | 2026-12-10 |
-| guidebook commit | 4efc110 (feat/project-setup) |
+| guidebook commit | 2321023 (feat/project-setup) |
 
 ## Adoption dry runs
 
-Detect and render only, on copies in a scratch folder under the OS temp folder. Nothing was written to the originals or to the dev VM. Render ran without `--write`.
+Detect and render only, on copies in a scratch folder under the OS temp folder (shown as `<copy>`). Nothing was written to the originals or to the dev VM. Render ran without `--write`. Pre-flight ran on the two copies.
+
+### Facts used
+
+| project | preset | mode | defaultBranch | repoName | repoVisibility | access | image | commands | check | ciWorkflow | releaseWorkflow |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| project-b | python (detect stack) | adopt | master (detect) | project-b | public | public | no | not detected: python preset defaults | scripts/check.sh (detect) | ci.yml | release.yml |
+| project-c | other (detect stack value, status missing) | adopt | master (detect) | project-c | private | public | no | not detected: other preset, empty | not detected, empty | ci.yml | release.yml |
+| adopt-node | node (detect stack) | adopt | main (NOT from detect: missing, fixture default used) | adopt-node (fixture name, not detected) | private (answers default, not detected) | public | no | lint, typecheck, test, build from package.json (detect); install `npm ci` (node preset) | npm run verify (detect) | ci.yml | none |
+
+Runtime: project-b 3.12, project-c none, adopt-node 26 (detect or preset).
+
+### Missing-fact error text (render without ciWorkflow and releaseWorkflow)
+
+- project-b: `{"error":"ciWorkflow is not set: answer with one of [ci.yml, codeql.yml, secrets.yml, release.yml, none]; releaseWorkflow is not set: answer with one of [release.yml, ci.yml, codeql.yml, secrets.yml, none]"}`
+- project-c: `{"error":"ciWorkflow is not set: answer with one of [ci.yml, content-release.yml, dependabot-merge.yml, release.yml, none]; releaseWorkflow is not set: answer with one of [release.yml, content-release.yml, ci.yml, dependabot-merge.yml, none]"}`
+- adopt-node: `{"error":"ciWorkflow is not set: answer with one of [ci.yml, none]; releaseWorkflow is not set: answer with one of [ci.yml, none]"}`
+
+Facts set after the error (first suggestion of detect's `ci` and `release` items, or `none` when the item has no candidates): project-b `ciWorkflow=ci.yml`, `releaseWorkflow=release.yml`; project-c `ciWorkflow=ci.yml`, `releaseWorkflow=release.yml`; adopt-node `ciWorkflow=ci.yml`, `releaseWorkflow=none` (release item missing).
 
 ### project-b (copy)
 
@@ -18,26 +36,27 @@ Detect and render only, on copies in a scratch folder under the OS temp folder. 
 | stack | found | python |
 | runtime | found | 3.12 |
 | packageManager | found | uv |
-| commands | missing |  |
+| commands | missing | |
 | check | found | scripts/check.sh |
 | ci | found | .github/workflows/ci.yml, .github/workflows/codeql.yml, .github/workflows/secrets.yml |
 | release | found | .github/workflows/release.yml |
+| workflows | found | ci.yml (push, pull_request, workflow_dispatch), codeql.yml (push, pull_request, schedule), release.yml (tags, workflow_dispatch), secrets.yml (push, pull_request) |
 | dependabot | found | .github/dependabot.yml |
-| dockerfile | missing |  |
+| dockerfile | missing | |
 | plan | conflict | docs/PLAN.md (problems: no ### M<n> heading) |
 | ruleFiles | found | CLAUDE.md, .claude/rules/scraping.md, .claude/rules/security.md, .claude/rules/workflow.md |
 | defaultBranch | found | master |
 | remote | found | protocol: https; url: https://github.com/GediminasNarbutas/project-b.git |
-| repoVisibility | missing |  |
+| repoVisibility | missing | |
 | tags | found | count: 14; latest: v1.1.1 |
 | licence | found | LICENSE |
-| changelog | missing |  |
+| changelog | missing | |
 | readme | found | README.md |
 | security | found | SECURITY.md |
 | hook | found | file: .githooks/pre-push; hooksPath: .githooks |
 | tests | found | tests |
-| config | missing |  |
-| setupAnswers | missing |  |
+| config | missing | |
+| setupAnswers | missing | |
 
 #### Render rows (dry run, no --write)
 
@@ -56,9 +75,9 @@ Detect and render only, on copies in a scratch folder under the OS temp folder. 
 | .github/dependabot.yml | exists |
 | tests/test_smoke.py | create |
 
-#### Files left alone (`exists`)
-
-`docs/PLAN.md`, `.githooks/pre-push`, `SECURITY.md`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/dependabot.yml`
+Files proposed: `README.md`, `CLAUDE.md`.
+Files created: `docs/OPEN-QUESTIONS.md`, `CHANGELOG.md`, `.guidebook/setup.json`, `tests/test_smoke.py`.
+Files left alone (`exists`): `docs/PLAN.md`, `.githooks/pre-push`, `SECURITY.md`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/dependabot.yml`.
 
 #### Pre-flight checks
 
@@ -74,11 +93,13 @@ Detect and render only, on copies in a scratch folder under the OS temp folder. 
 | plugins | pass |
 | gateguard | pass |
 
+stop: false.
+
 #### Originals unchanged
 
-`git -C project-b status --porcelain`: before empty, after empty. Identical: yes.
+`git -C <original> status --porcelain`: before empty, after empty. Identical: yes.
 
-`git status` of the copy after detect and render: only ` D .env.example` (the copy filter skipped the tracked `.env*` template). No untracked files, so render and detect wrote nothing into the copy.
+Copy `git status --porcelain`: empty (the filter keeps `.env.example`).
 
 ### project-c (copy)
 
@@ -87,28 +108,29 @@ Detect and render only, on copies in a scratch folder under the OS temp folder. 
 | item | status | value |
 |---|---|---|
 | stack | missing | other |
-| runtime | missing |  |
-| packageManager | missing |  |
-| commands | missing |  |
-| check | missing |  |
-| ci | found | .github/workflows/ci.yml, .github/workflows/dependabot-merge.yml |
-| release | found | .github/workflows/content-release.yml, .github/workflows/release.yml |
+| runtime | missing | |
+| packageManager | missing | |
+| commands | missing | |
+| check | missing | |
+| ci | found | .github/workflows/ci.yml |
+| release | found | .github/workflows/release.yml, .github/workflows/content-release.yml |
+| workflows | found | ci.yml (push, pull_request), content-release.yml (no triggers), dependabot-merge.yml (workflow_dispatch), release.yml (tags) |
 | dependabot | found | .github/dependabot.yml |
-| dockerfile | missing |  |
-| plan | missing |  |
+| dockerfile | missing | |
+| plan | missing | |
 | ruleFiles | found | CLAUDE.md, .claude/rules/.gitkeep, .claude/agents/.gitkeep |
 | defaultBranch | found | master |
 | remote | found | protocol: https; url: https://github.com/GediminasNarbutas/project-c.git |
-| repoVisibility | missing |  |
+| repoVisibility | missing | |
 | tags | found | count: 22; latest: v0.5.0 |
-| licence | missing |  |
-| changelog | missing |  |
+| licence | missing | |
+| changelog | missing | |
 | readme | found | README.md |
 | security | found | docs/security.md |
-| hook | missing |  |
-| tests | missing |  |
-| config | missing |  |
-| setupAnswers | missing |  |
+| hook | missing | |
+| tests | missing | |
+| config | missing | |
+| setupAnswers | missing | |
 
 #### Render rows (dry run, no --write)
 
@@ -124,12 +146,12 @@ Detect and render only, on copies in a scratch folder under the OS temp folder. 
 | CLAUDE.md | propose |
 | docs/security.md | exists |
 | .github/workflows/ci.yml | exists |
-| .github/workflows/content-release.yml | exists |
+| .github/workflows/release.yml | exists |
 | .github/dependabot.yml | exists |
 
-#### Files left alone (`exists`)
-
-`docs/security.md`, `.github/workflows/ci.yml`, `.github/workflows/content-release.yml`, `.github/dependabot.yml`
+Files proposed: `README.md`, `CLAUDE.md`.
+Files created: `docs/PLAN.md`, `docs/OPEN-QUESTIONS.md`, `CHANGELOG.md`, `scripts/check.mjs`, `.githooks/pre-push`, `.guidebook/setup.json`.
+Files left alone (`exists`): `docs/security.md`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/dependabot.yml`.
 
 #### Pre-flight checks
 
@@ -145,13 +167,17 @@ Detect and render only, on copies in a scratch folder under the OS temp folder. 
 | plugins | pass |
 | gateguard | pass |
 
+stop: false.
+
 #### Originals unchanged
 
-`git -C project-c status --porcelain`: before empty, after empty. Identical: yes.
+`git -C <original> status --porcelain`: before empty, after empty. Identical: yes.
 
-`git status` of the copy after detect and render: only ` D .env.example` (same filter effect). No untracked files.
+Copy `git status --porcelain`: empty.
 
-### adopt-node (fixture from makeProject)
+### adopt-node (fixture from makeProject, stand-in for project-a)
+
+No project-a folder was read. The fixture is created by `makeProject('adopt-node')`.
 
 #### Detect items
 
@@ -163,23 +189,24 @@ Detect and render only, on copies in a scratch folder under the OS temp folder. 
 | commands | found | lint: npm run lint; typecheck: npm run typecheck; test: npm test; build: npm run build |
 | check | found | npm run verify |
 | ci | found | .github/workflows/ci.yml |
-| release | missing |  |
-| dependabot | missing |  |
-| dockerfile | missing |  |
-| plan | missing |  |
+| release | missing | |
+| workflows | found | ci.yml (push) |
+| dependabot | missing | |
+| dockerfile | missing | |
+| plan | missing | |
 | ruleFiles | found | CLAUDE.md, .claude/rules/workflow.md |
-| defaultBranch | missing |  |
-| remote | missing |  |
-| repoVisibility | missing |  |
-| tags | missing |  |
-| licence | missing |  |
-| changelog | missing |  |
-| readme | missing |  |
-| security | missing |  |
+| defaultBranch | missing | |
+| remote | missing | |
+| repoVisibility | missing | |
+| tags | missing | |
+| licence | missing | |
+| changelog | missing | |
+| readme | missing | |
+| security | missing | |
 | hook | found | file: .githooks/pre-push; hooksPath: null |
-| tests | missing |  |
-| config | missing |  |
-| setupAnswers | missing |  |
+| tests | missing | |
+| config | missing | |
+| setupAnswers | missing | |
 
 #### Render rows (dry run, no --write)
 
@@ -198,9 +225,9 @@ Detect and render only, on copies in a scratch folder under the OS temp folder. 
 | .github/dependabot.yml | create |
 | tests/smoke.test.mjs | create |
 
-#### Files left alone (`exists`)
-
-`.githooks/pre-push`, `.github/workflows/ci.yml`
+Files proposed: `CLAUDE.md`.
+Files created: `docs/PLAN.md`, `docs/OPEN-QUESTIONS.md`, `CHANGELOG.md`, `.guidebook/setup.json`, `README.md`, `SECURITY.md`, `.github/workflows/release.yml`, `.github/dependabot.yml`, `tests/smoke.test.mjs`.
+Files left alone (`exists`): `.githooks/pre-push`, `.github/workflows/ci.yml`.
 
 #### Pre-flight checks
 
@@ -208,34 +235,39 @@ Not run for this project (step 6 covers detect and render only).
 
 #### Originals unchanged
 
-No original repository: the fixture is created by `makeProject('adopt-node')`, not a repository. Not applicable.
-
-The copy has no `.git`, so no git status applies.
+No original repository: the fixture is not a git repository. Not applicable.
 
 ## Observations
 
 ### project-b
 
-- `docs/PLAN.md`: detect status `conflict`, problem "no ### M<n> heading". Render action `exists`, so the file is left alone.
-- Commands were not detected. The preview uses the python preset defaults: install `uv sync`, lint `uv run ruff check .`, test `uv run python -m unittest discover -s tests`. Build and typecheck are empty. These were not checked against the project.
-- Render proposes `tests/test_smoke.py` (create). `tests/` already holds `conftest.py`, `e2e`, `live`, `seed_data.py`, `sources`, `unit`; no smoke file exists under another name.
-- The preset answers, `scans` and `imageScan` are included while `image` is `no`, because `access` is `public`.
-- Preflight warns: the gh token lacks the `workflow` scope.
+- `docs/PLAN.md`: detect status `conflict` (no `### M<n>` heading). Render action `exists`, so the file is left alone and the plan is not generated.
+- Commands were not detected. The preview uses python preset defaults: install `uv sync`, lint `uv run ruff check .`, test `uv run python -m unittest discover -s tests`. Build and typecheck are empty.
+- Render creates `tests/test_smoke.py` in a repository where detect reports a `tests` folder.
+- Detect lists `codeql.yml` and `secrets.yml` as CI workflows. They have no render row, so their status is not reported.
+- The render JSON for the existing `.github/workflows/release.yml` row has empty `content`.
+- `scans` includes `imageScan` while `image` is `no`, because `access` is `public`.
+- Pre-flight warns: the gh token lacks the `workflow` scope.
 
 ### project-c
 
-- Stack is not detected: status `missing`, value `other`, no source. No install, lint, test or build command was found, and no check was found.
-- Render proposes `scripts/check.mjs` (create) with an empty `steps` array. The check that the pre-push hook and CI would run, `node scripts/check.mjs`, runs zero steps and prints "check: no steps configured".
+- Stack is not detected: status `missing`, value `other`. No install, lint, test or build command and no check were found.
+- Render creates `scripts/check.mjs` with an empty `steps` array. The template prints a "none are configured" line and then `check: passed`, so the pre-push hook and CI would pass without running any command.
+- Detect lists two release candidates. `content-release.yml` has no triggers. The first candidate, `release.yml` (tags), was chosen as `releaseWorkflow`; `content-release.yml` is left alone.
 - `docs/security.md` is detected as the security file and left alone; no `SECURITY.md` is proposed.
-- The repository name in the answers is `project-c` (the original folder name). The copy folder is named `project-c`.
-- `scans` includes `imageScan` while `image` is `no` (same reason as project-b).
-- Preflight warns: the gh token lacks the `workflow` scope.
+- The answers combine `repoVisibility: private` with `access: public`, as the run brief specifies. `scans` therefore includes the public-access scans.
+- The render JSON for the existing `.github/workflows/release.yml` row has empty `content`.
+- Pre-flight warns: the gh token lacks the `workflow` scope.
 
 ### adopt-node
 
-- `defaultBranch` is not detected (no git remote or origin/HEAD in the fixture). The answers use the default `main`; the proposed `release.yml` hard-codes `DEFAULT_BRANCH "main"`.
-- `repoVisibility` is not detected. The answers use the default `private`; `access` is `public` by the run rule.
-- Install command is not detected (`npm ci` comes from the node preset default). Lint, typecheck, test and build come from `package.json` scripts.
-- The existing `.githooks/pre-push` runs `npm run verify`. Render leaves it alone (`exists`); the template it would have proposed runs `node scripts/check.mjs`, not written.
-- `scans` includes `imageScan` while `image` is `no` (same reason as project-b).
+- `defaultBranch` is not detected (no git repository). The answers use the fixture default `main`. The proposed `.github/workflows/release.yml` hard-codes `DEFAULT_BRANCH: "main"`.
+- `repoName` (`adopt-node`), `repoVisibility` (`private`) and `access` (`public`) are not from detect. `repoVisibility` and `access` are answers defaults or the run rule.
+- Install command is not detected: `npm ci` comes from the node preset default. Lint, typecheck, test and build come from `package.json` scripts.
+- `.githooks/pre-push` exists and is left alone. Detect reports `hooksPath: null`, so the hook is not wired through `core.hooksPath`.
+- No release workflow is detected, so `releaseWorkflow` is `none` and render creates `.github/workflows/release.yml`.
+- Detect reports the CI workflow triggers as `push` only.
 
+### Fixture cleanup
+
+- 538 folders named `gb-setup-adopt-node-*` remain in the OS temp folder, from this and earlier runs. `makeProject` removes its folders at process exit, which did not happen here. Not deleted: the task names only the scratch folder.

@@ -1,11 +1,12 @@
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { makeProject, write } from './fixtures.mjs';
+import { makeProject, write, cleanup } from './fixtures.mjs';
 import { detect, SAFE_GIT_ARGS } from '../detect.mjs';
+after(cleanup);
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'detect.mjs');
 const KINDS = ['empty', 'node', 'python', 'go', 'docker', 'other', 'adopt-node', 'adopt-custom', 'adopt-ci-tags', 'adopt-planpath-missing', 'plan-conflict'];
@@ -129,7 +130,7 @@ test('check', () => {
 test('ci, release, dependabot, dockerfile', () => {
   const adopt = makeProject('adopt-node');
   const a = detect(adopt, noGit).items;
-  assert.deepEqual(a.ci, { status: 'found', value: ['.github/workflows/ci.yml'], source: '.github/workflows' });
+  assert.deepEqual(a.ci, { status: 'found', value: ['.github/workflows/ci.yml'], source: '.github/workflows', confident: true });
   assert.equal(a.release.status, 'missing');
   assert.equal(a.dependabot.status, 'missing');
   assert.equal(a.dockerfile.status, 'missing');
@@ -137,7 +138,7 @@ test('ci, release, dependabot, dockerfile', () => {
   write(adopt, '.github/dependabot.yml', 'version: 2\n');
   const b = detect(adopt, noGit).items;
   assert.deepEqual(b.ci.value, ['.github/workflows/ci.yml']);
-  assert.deepEqual(b.release, { status: 'found', value: ['.github/workflows/release.yml'], source: '.github/workflows' });
+  assert.deepEqual(b.release, { status: 'found', value: ['.github/workflows/release.yml'], source: '.github/workflows', confident: true });
   assert.deepEqual(b.dependabot, { status: 'found', value: '.github/dependabot.yml', source: '.github/dependabot.yml' });
   const docker = detect(makeProject('docker'), noGit).items;
   assert.deepEqual(docker.dockerfile, { status: 'found', value: 'Dockerfile', source: 'Dockerfile' });
@@ -195,6 +196,8 @@ test('ci and release are suggestions: any name, ordered best first, a file may b
   const { ci, release, workflows } = detect(root, noGit).items;
   const wf = (...f) => f.map((x) => `.github/workflows/${x}`);
   assert.deepEqual(ci.value, wf('test-and-publish.yml', 'codeql.yml'));
+  assert.equal(ci.confident, true);
+  assert.equal(release.confident, true);
   // Tags or the release event, and a release name, before a release name alone.
   assert.deepEqual(release.value, wf('gh-release.yml', 'test-and-publish.yml', 'deploy.yml'));
   assert.deepEqual(workflows.value['.github/workflows/gh-release.yml'], ['release']);
@@ -205,7 +208,11 @@ test('at most 50 workflow files are read; the rest is a problem on workflows', (
   const root = makeProject('empty');
   for (let i = 0; i < 53; i++) write(root, `.github/workflows/w${String(i).padStart(2, '0')}.yml`, 'on: push\n');
   const { workflows, ci } = detect(root, noGit).items;
-  assert.equal(Object.keys(workflows.value).length, 50);
+  // Every name is listed so any file can be named as a fact; triggers are parsed for the first 50 only.
+  const rows = Object.entries(workflows.value);
+  assert.equal(rows.length, 53);
+  assert.deepEqual(rows.slice(0, 50).map(([, t]) => t), Array(50).fill(['push']));
+  assert.deepEqual(rows.slice(50).map(([f, t]) => [f, t]), [50, 51, 52].map((n) => [`.github/workflows/w${n}.yml`, null]));
   assert.equal(ci.value.length, 50);
   assert.equal(workflows.problems.length, 1);
   assert.match(workflows.problems[0], /3 more workflow files/);
@@ -460,4 +467,41 @@ test('security: SECURITY.md at the root, in .github or in docs, any case, regula
   const dir = makeProject('empty');
   fs.mkdirSync(path.join(dir, 'SECURITY.md'));
   assert.equal(detect(dir, noGit).items.security.status, 'missing', 'a folder is not a file');
+});
+
+test('ci suggestion ranking: CI-like names first, housekeeping names last, confident only for a CI-like first candidate', () => {
+  const root = makeProject('empty');
+  const w = (f, text) => write(root, `.github/workflows/${f}`, text);
+  w('codeql.yml', 'on: push\n');
+  w('deploy-pages.yml', 'on: [push, pull_request]\n');
+  w('misc.yml', 'on: push\n');
+  w('node_ci.yml', 'on: push\n');
+  w('lint.yaml', 'on: pull_request\n');
+  const { ci } = detect(root, noGit).items;
+  const wf = (...f) => f.map((x) => `.github/workflows/${x}`);
+  assert.deepEqual(ci.value, wf('lint.yaml', 'node_ci.yml', 'misc.yml', 'deploy-pages.yml', 'codeql.yml'));
+  assert.equal(ci.confident, true);
+  const only = makeProject('empty');
+  write(only, '.github/workflows/codeql.yml', 'on: push\n');
+  write(only, '.github/workflows/misc.yml', 'on: push\n');
+  const o = detect(only, noGit).items;
+  assert.deepEqual(o.ci.value, wf('misc.yml', 'codeql.yml'));
+  assert.equal(o.ci.confident, false);
+  const lone = makeProject('empty');
+  write(lone, '.github/workflows/codeql.yml', 'on: push\n');
+  assert.equal(detect(lone, noGit).items.ci.confident, false);
+  // not a word: "specific" and "tester" do not match
+  const near = makeProject('empty');
+  write(near, '.github/workflows/specific.yml', 'on: push\n');
+  assert.equal(detect(near, noGit).items.ci.confident, false);
+});
+
+test('release confident: true only when the first candidate runs on tags or release', () => {
+  const root = makeProject('empty');
+  write(root, '.github/workflows/deploy.yml', 'on: workflow_dispatch\n');
+  assert.equal(detect(root, noGit).items.release.confident, false);
+  write(root, '.github/workflows/tag.yml', 'on:\n  push:\n    tags: [v*]\n');
+  const r = detect(root, noGit).items.release;
+  assert.equal(r.value[0], '.github/workflows/tag.yml');
+  assert.equal(r.confident, true);
 });

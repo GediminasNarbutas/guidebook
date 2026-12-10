@@ -27,7 +27,7 @@ Read `S/questions.json`. Keep the answers in a JSON file outside the project (sc
 5. `access` is who can reach the running app. `repoVisibility` is the GitHub repository. Ask both. `scans` starts from the default list for the two.
 6. `image` is offered for `service` and `website` only. Docker missing in pre-flight: record the image as a plan task.
 7. Write every answer to `A` as it comes. Keys are the question ids.
-8. `workflows` is `found`: ask two questions, which file is CI and which file releases. Options: every workflow file, detect's `ci` or `release` suggestion first and marked recommended, then "none of these" (setup creates its own). Write the answers to `A` as `ciWorkflow` and `releaseWorkflow`: a file name or `none`. No workflow files: do not ask, both are `none`.
+8. `workflows` is `found`: ask two questions, which file is CI and which file releases. Options: every workflow file, detect's `ci` or `release` suggestion first, then "none of these" (setup creates its own, or lists a plan task when a file already holds its name). Mark the first option recommended only when that item's `confident` is true; otherwise recommend nothing. Write the answers to `A` as `ciWorkflow` and `releaseWorkflow`: a file name or `none`. `workflows` is `missing`: do not ask, write `none` for both facts into `A`.
 
 ## 4 Preview
 1. Run `node "S/render.mjs" P A` without `--write`. It prints a list of `path`, `content`, `action`. An `error` field means fix the answer and run again. An error naming `ciWorkflow` or `releaseWorkflow` lists its options: ask that question of Ask step 8.

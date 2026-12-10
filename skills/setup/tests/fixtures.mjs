@@ -68,16 +68,19 @@ const KINDS = {
   'plan-conflict': () => ({ 'docs/PLAN.md': '# Plan\n\nSome notes without milestones.\n' }),
 };
 
-// Temp projects live under os.tmpdir() and are removed when the process exits.
+// Temp projects live under os.tmpdir(). cleanup() removes the ones this process made; the exit hook does it too.
+// Only a folder makeProject created, directly inside the OS temp folder and named gb-setup-*, is ever removed.
 const made = [];
-process.on('exit', () => {
+export function cleanup() {
   const tmp = fs.realpathSync(os.tmpdir());
-  for (const root of made) {
+  while (made.length) {
+    const root = made.pop();
     try {
       if (path.dirname(fs.realpathSync(root)) === tmp && path.basename(root).startsWith('gb-setup-')) fs.rmSync(root, { recursive: true, force: true });
     } catch { /* already gone */ }
   }
-});
+}
+process.on('exit', cleanup);
 
 export function makeProject(kind) {
   if (!KINDS[kind]) throw new Error(`unknown project kind: ${kind}`);

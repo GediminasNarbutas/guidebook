@@ -95,6 +95,9 @@ const FIXED = { plan: 'docs/PLAN.md', ci: '.github/workflows/ci.yml', release: '
 // The CI and release workflows are the owner's answers only (see resolveWorkflows): null means setup renders its own.
 const at = (d, kind) => (kind === 'ci' || kind === 'release' ? d.chosen?.[kind] ?? null
   : d.found?.[kind] ?? (d.found ? null : d.exists(FIXED[kind]) ? FIXED[kind] : null));
+// A workflow row setup does not render: its name is held by a file the owner did not name, or (release) there is no CI to query.
+const skipCi = (d) => Boolean(d.taken?.ci);
+const skipRelease = (d) => Boolean(d.taken?.release) || (skipCi(d) && !d.chosen?.release);
 const CI_FILE = /^[A-Za-z0-9._-]+\.ya?ml$/i;
 // The file name of the CI workflow the release query asks about: the detected one, else the one setup renders.
 function ciFileOf(d) {
@@ -112,6 +115,7 @@ function resolveWorkflows(a, d) {
   const all = (Array.isArray(d.workflows) ? d.workflows : []).map((p) => String(p).replace(/\\/g, '/'));
   const name = (p) => p.split('/').pop();
   const chosen = {};
+  const taken = {};
   const unset = [];
   for (const [kind, fact] of WORKFLOW_FACTS) {
     if (!Object.hasOwn(a, fact) || a[fact] === undefined || a[fact] === null) {
@@ -124,11 +128,15 @@ function resolveWorkflows(a, d) {
     const want = str(a[fact]);
     const pick = all.find((p) => p === want || name(p) === want);
     if (want !== 'none' && !pick) throw new Error(`${fact} must be a detected workflow file or none, one of: ${[...all.map(name), 'none'].join(', ')}`);
-    if (want === 'none' && d.exists(FIXED[kind])) throw new Error(`${name(FIXED[kind])} exists: answer ${fact} with a file name`);
     chosen[kind] = pick ?? null;
+    // `none` while a file holds the name setup would use (ci.yml or ci.yaml, any case): setup creates no second file, the plan says so.
+    if (want === 'none') {
+      const same = new RegExp(`^${kind}\\.ya?ml$`, 'i');
+      taken[kind] = all.map(name).find((n) => same.test(n)) ?? (d.exists(FIXED[kind]) ? name(FIXED[kind]) : null);
+    }
   }
   if (unset.length) throw new Error(`${unset.join('; ')}`);
-  return { ...d, chosen };
+  return { ...d, chosen, taken };
 }
 // The plan row's path: the detected plan, else the configured planPath (relative and inside the project), else docs/PLAN.md.
 function planRow(d, projectDir) {
@@ -160,6 +168,9 @@ const LOCK_TASKS = [
 function setupTasks(a, d) {
   const tasks = LOCK_TASKS.filter(([preset, file]) => a.preset === preset && !d.exists(file)).map(([, , task]) => task(a, d));
   if (!str(a.check).trim() && !checkSteps(a).length && !d.exists('scripts/check.mjs')) tasks.push(NO_STEPS_TASK);
+  if (d.taken?.ci) tasks.push(`Add a CI workflow that runs the check command: \`${d.taken.ci}\` holds the name \`ci.yml\`, so setup did not create one.`);
+  if (d.taken?.release) tasks.push(`Add a tag release workflow: \`${d.taken.release}\` holds the name \`release.yml\`, so setup did not create one.`);
+  else if (skipRelease(d)) tasks.push(`Add a tag release workflow: setup did not create one, because no CI workflow of its own runs the check command (\`${d.taken.ci}\` holds the name \`ci.yml\`).`);
   if (at(d, 'ci') && !at(d, 'release')) tasks.push(`Confirm \`${ciFileOf(d)}\` runs on pushes to the default branch; the release workflow requires a successful run for the tagged commit.`);
   tasks.push('Harden the GitHub repository: ruleset on the default branch, tag protection for `v*`, and private vulnerability reporting where it applies.');
   if (a.repoVisibility === 'public') tasks.push('Choose a licence and add the LICENSE file.');
@@ -300,8 +311,8 @@ export const MANIFEST = [
   { kind: 'readme', path: 'README.md', parts: ['# {{name}}\n\n{{useCase}}\n\n', 'readme-develop.md.tmpl'], proposeParts: ['readme-develop.md.tmpl'], propose: true, when: () => true },
   { path: 'CLAUDE.md', parts: ['claude-block.md.tmpl'], propose: true, when: () => true },
   { kind: 'security', path: 'SECURITY.md', parts: ['security.md.tmpl'], when: () => true },
-  { kind: 'ci', path: '.github/workflows/ci.yml', parts: ['ci.base.yml.tmpl'], lines: true, when: () => true },
-  { kind: 'release', path: '.github/workflows/release.yml', parts: ['release.yml.tmpl'], lines: true, when: () => true },
+  { kind: 'ci', path: '.github/workflows/ci.yml', parts: ['ci.base.yml.tmpl'], lines: true, when: (a, d) => !skipCi(d) },
+  { kind: 'release', path: '.github/workflows/release.yml', parts: ['release.yml.tmpl'], lines: true, when: (a, d) => !skipRelease(d) },
   { kind: 'dependabot', path: '.github/dependabot.yml', parts: ['dependabot.yml.tmpl'], lines: true, when: (a) => scansOf(a).includes('dependabot') },
   { kind: 'dockerfile', path: 'Dockerfile', parts: (a) => [`Dockerfile.${a.preset}.tmpl`], when: (a) => dockerfileWanted(a) },
   { path: '.dockerignore', parts: ['dockerignore.tmpl'], when: (a) => dockerfileWanted(a) },

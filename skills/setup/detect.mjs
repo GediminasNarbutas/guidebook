@@ -17,6 +17,8 @@ const LOCKFILES = [
 const MAX_READ = 256 * 1024;
 const MAX_WORKFLOWS = 50;
 const MAX_LINE = 2000;
+const CI_NAME = /(^|[-_.])(ci|test|tests|build|check|verify|lint)([-_.]|$)/i;
+const HOUSEKEEPING = /(codeql|pages|stale|label|dependabot|scorecard|secret|gitleaks|deploy|release|publish)/i;
 
 // Placed before every git subcommand: the inspected repository's own config must not run anything.
 export const SAFE_GIT_ARGS = [
@@ -140,11 +142,17 @@ function detect(projectDir, git = defaultGit) {
   const wf = allWf.slice(0, MAX_WORKFLOWS).map((f) => [f, triggers(read(rel(f)) ?? '')]);
   const rank = (score) => wf.map(([f, t]) => [f, score(f, t)]).filter(([, s]) => s > 0).sort((x, y) => y[1] - x[1]).map(([f]) => rel(f));
   const has = (t, ...e) => e.filter((x) => t.includes(x)).length;
-  const ci = rank((f, t) => has(t, 'push', 'pull_request'));
+  // Files that run on push or pull_request: CI-like names first, housekeeping names last, then both events before one.
+  const tier = (f) => (CI_NAME.test(f) ? 2 : HOUSEKEEPING.test(f) ? 0 : 1);
+  const ci = rank((f, t) => (has(t, 'push', 'pull_request') ? 10 * tier(f) + has(t, 'push', 'pull_request') : 0));
   const release = rank((f, t) => 2 * Math.min(1, has(t, 'tags', 'release')) + (/release|publish|deploy/i.test(f) ? 1 : 0));
-  items.ci = ci.length ? found(ci, '.github/workflows') : missing();
-  items.release = release.length ? found(release, '.github/workflows') : missing();
-  items.workflows = wf.length ? found(Object.fromEntries(wf.map(([f, t]) => [rel(f), t])), '.github/workflows') : missing();
+  const firstOf = (list) => wf.find(([f]) => rel(f) === list[0]);
+  // confident: the first candidate is a clear answer, so the skill may recommend it. Anything else is only a guess.
+  items.ci = ci.length ? { ...found(ci, '.github/workflows'), confident: CI_NAME.test(firstOf(ci)[0]) } : missing();
+  items.release = release.length ? { ...found(release, '.github/workflows'), confident: has(firstOf(release)[1], 'tags', 'release') > 0 } : missing();
+  // Every file name is listed so the owner can name any of them; triggers are parsed for the first MAX_WORKFLOWS only (null for the rest).
+  const listed = [...wf, ...allWf.slice(MAX_WORKFLOWS).map((f) => [f, null])];
+  items.workflows = listed.length ? found(Object.fromEntries(listed.map(([f, t]) => [rel(f), t])), '.github/workflows') : missing();
   if (allWf.length > MAX_WORKFLOWS) items.workflows.problems = [`${allWf.length - MAX_WORKFLOWS} more workflow files were not read: only the first ${MAX_WORKFLOWS} are`];
 
   // dependabot, dockerfile
