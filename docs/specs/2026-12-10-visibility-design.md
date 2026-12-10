@@ -1,6 +1,6 @@
 # Guidebook visibility: design
 
-Status: awaiting owner approval · piece 3 of 5 · revised after an independent review
+Status: approved by owner 2026-12-10 · piece 3 of 5 · revised after an independent review · build plan `docs/plans/visibility.plan.md`
 
 ## Purpose
 
@@ -33,14 +33,18 @@ One skill, `guidebook:visibility`, shows the owner the harness, the plans and th
 - 2026-12-10, owner, panel launch: "A skill starts it on request" (agent starts it and gives the address; on the dev VM VS Code forwards the port).
 - 2026-12-10, owner, approval: "No, keep questions in chat" (ECC plan canvas is not used for approvals; the artifact is for viewing and sharing).
 - 2026-12-10, owner, sessions without artifact tools: "Yes, use it" for: publish with whichever artifact tool the session has (desktop app's claude-artifacts MCP tools, or Claude Code's built-in Artifact tool); if neither, the HTML is still generated and committed and the next session that can publish catches up; the control panel shows a plan whose artifact is behind.
+- 2026-12-10, owner, P1 publish point: "After merge to default (Recommended)" (the page is regenerated in every plan commit on any branch; the artifact is republished only from the default branch's text after a merge).
+- 2026-12-10, owner, P11 plan named by guidebook's config: "The piece 3 build plan" (guidebook's own `.guidebook/config.json` points `planPath` to `docs/plans/visibility.plan.md`; the owner approves the config write when the guard asks).
+- 2026-12-10, owner, unverified state: "Show \"unverified\" (Recommended)".
+- 2026-12-10, owner, P2 to P10 and P12: "Approve the rest (Recommended)".
+- 2026-12-10, owner, test publish: "Throwaway test page (Recommended)" (before the merge, the test run publishes a private test page that is recorded nowhere, not in artifacts.json; the first real artifact is published from main after the merge; the owner deletes the test page later).
+- 2026-12-10, owner, VM before merge: "Push the branch early (Recommended)" (the main session asks the owner before pushing the feature branch ahead of the gate; the VM fetches that branch into a scratch folder for the check; no merge, nothing on main).
 
-## Proposals to approve
+## Approved proposals
 
-Decided by the planner, not the owner. Nothing below is built before the owner answers.
+Proposed by the planner, approved by the owner 2026-12-10 (see Decisions).
 
-- P1. Publish point: an owner choice. The recommended option narrows your answer "After every plan commit": it holds for the page, not for the artifact.
-  - Recommended: the page is regenerated in the same commit as every plan change, on any branch. The artifact is published only from the default branch's text, after the merge, by the session that merged or the next main session on the default branch. Why: "default branch wins" holds, and two branches never fight over state.
-  - Alternative: publish on every plan commit from any branch. Why not: the artifact shows the latest branch, which breaks "default branch wins".
+- P1. Publish point. The page is regenerated in the same commit as every plan change, on any branch. The artifact is published only from the default branch's text, after the merge, by the session that merged or the next main session on the default branch. This narrows the answer "After every plan commit": it holds for the page, not for the artifact. Why: "default branch wins" holds, and two branches never fight over state.
 - P2. Plan files are the `planPath` file plus every `docs/plans/*.plan.md`. The map is `docs/plans/harness.plan.md`. A page is the plan's name with `.html`; the hand-made `docs/plans/core.plan.html` is replaced by the generated one. Why: no new config key.
 - P3. State. Committed `.guidebook/artifacts.json` holds only `slug` and `url` per plan, written once. The published text hash is a meta tag in the page; the published version and hash are read back from the artifact where the tool allows, else kept in an untracked per-machine file in the git common directory. Hashes are taken after stripping a BOM and turning CRLF into LF. Why: nothing committed changes per publish; the common directory is untracked and shared by a machine's worktrees; a text hash survives a squash merge and a Windows checkout.
 - P4. Map freshness. The map records a hash of its inputs and the plugin version. At session start a notice asks for regeneration when the hash differs and the installed plugin is not older than the recorded one. Why: the plugin updates per machine; two machines must not rewrite the map back and forth.
@@ -50,7 +54,7 @@ Decided by the planner, not the owner. Nothing below is built before the owner a
 - P8. Credential check: text is checked for values that look like a credential before a page is generated, on the harness map's inputs (config, the `CLAUDE.md` block), and again right before publishing; a hit stops the run without echoing it. Why: the page leaves the machine when published.
 - P9. `guidebook:ecc-map` drops its plan canvas row; the gate in `guidebook:workflow` gains one line: pages current before the merge, artifact published after it or shown behind. Why: follows "No, keep questions in chat" and P1.
 - P10. Generators write in full mode, or when the owner asks. In light mode the notices are silent and the panel works. Why: core writes no files into a project that has not run setup, unless asked.
-- P11. Guidebook gets its own `.guidebook/config.json` with `planPath` set, added by the owner's approval (the guard asks on that write). Which plan it names is your choice. Why: guidebook has no `.guidebook/` and no `docs/PLAN.md`, so it is in light mode and the runtime check could not run on it.
+- P11. Guidebook gets its own `.guidebook/config.json` with `planPath` set to `docs/plans/visibility.plan.md`, the piece 3 build plan, added by the owner's approval (the guard asks on that write). Why: guidebook has no `.guidebook/` and no `docs/PLAN.md`, so it is in light mode and the runtime check could not run on it.
 - P12. A generated page is at most 500 KB; above that `page.mjs` stops. The number is replaced by the artifact tools' own limit if M0 finds a lower one. Why: a page must stay publishable.
 
 ## Facts
@@ -186,7 +190,8 @@ Changed outside the folder: `hooks/hooks.json` (two entries: PostToolUse, Sessio
   - `status`: each state; notice text and cap. The hook path returns without running git for a command without `git commit`, stays silent for a commit that touches no plan file, and reminds only when a touched plan's page is stale.
   - `panel`: state from a repository with two worktrees; hostname accepted on any port; other hosts, foreign `Origin` and other methods refused; escaping; `gh` absent.
 - The Mermaid pin is under six months old.
-- Runtime, at the gate (rule 15), after P11: generate the map and the plan pages for guidebook itself; publish one artifact; open the panel in the browser pane with a second worktree that differs and take screenshots in light, dark and at 360px.
+- Runtime, at the gate (rule 15), after P11: generate the map and the plan pages for guidebook itself; publish a private throwaway test page that is recorded nowhere, not in `artifacts.json` (the owner deletes it later); open the panel in the browser pane with a second worktree that differs and take screenshots in light, dark and at 360px. For the dev VM check the feature branch is pushed early, after the owner is asked, and the VM fetches it into a scratch folder; no merge, nothing on main.
+- First real artifact: published from main after the merge.
 - Catch-up: merge a plan change from the dev VM, which has no artifact tool; the panel shows the plan not current; a session on the Windows PC publishes it.
 
 ## Risks
@@ -208,10 +213,10 @@ Changed outside the folder: `hooks/hooks.json` (two entries: PostToolUse, Sessio
 
 | M | Content |
 |---|---|
-| M0 | Fixtures, pins file, state shapes. Check the two artifact tools: path input, reading version and page back, size limit, refusals. Ask the owner to add guidebook's `.guidebook/config.json` with `planPath` (P11; the guard asks on that write) |
+| M0 | Fixtures, pins file, state shapes. Check the two artifact tools: path input, reading version and page back, size limit, refusals. Ask the owner to add guidebook's `.guidebook/config.json` with `planPath` `docs/plans/visibility.plan.md` (P11; the guard asks on that write) |
 | M1 | Harness map generator, credential check |
 | M2 | Plan page generator: text normalisation, LF output, size cap |
 | M3 | Status, PostToolUse and SessionStart notices, publishing procedure with catch-up |
 | M4 | Control panel |
 | M5 | Skill procedure, gate line, ECC map row, PostToolUse row in `docs/specs/hook-contracts.md` |
-| M6 | Gate: runtime check on guidebook and the dev VM, review |
+| M6 | Gate: runtime check on guidebook with a throwaway test page, early push of the feature branch (asked), runtime check on the dev VM, review |

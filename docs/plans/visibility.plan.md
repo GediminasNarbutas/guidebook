@@ -1,0 +1,180 @@
+# Guidebook visibility: build plan
+
+> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-10-visibility-design.md` · approved by owner 2026-12-10
+
+Goal: one skill, `guidebook:visibility`, in one folder, `skills/visibility/`, released as 0.4.0. The plan builds the design and nothing more.
+
+Constraints: Node ES modules, zero npm dependencies, Windows and Linux, `node --test`. Logic is pure; git, `gh` and the clock are injected so tests use fixtures. Tests live in `skills/visibility/tests/` as `*.test.mjs`; templates end in `.tmpl` (except `pins.json`). Done means: the named test file passes and `npm test` is green. Base commit for the gate: `9ad1322`.
+
+## Order of work
+
+```mermaid
+flowchart LR
+  M0[M0 Config, tool checks, fixtures] --> M1[M1 Map, credential check]
+  M1 --> M2[M2 Plan pages]
+  M2 --> M3[M3 Status, notices, publishing]
+  M3 --> M4[M4 Panel]
+  M3 --> M5[M5 Skill, gate line, docs]
+  M4 --> M6[M6 Gate]
+  M5 --> M6
+  M6 --> M7[M7 Release, install, first publish]
+```
+
+`status.mjs` changes in M0, M1 and M3, so M0 to M3 run in order. M4 and M5 touch separate files and may run in parallel. M6 and M7 are sequential.
+
+## Who does what
+
+```mermaid
+flowchart TB
+  F[guidebook:planner, Fable: this plan] --> O[Main session, Opus: delegates, verifies, commits, runs the gate, publishes]
+  O --> S[guidebook:implementer, Sonnet: M0 to M5 code, tests, skill text]
+  O --> H[guidebook:chore-runner, Haiku: README, changelog, version]
+  S --> R[Reviewers, Opus: guidebook:gate-reviewer, ecc:security-reviewer]
+  H --> R
+  R -.->|findings| S
+  R -->|no HIGH or CRITICAL| P[M7: owner approves push, merge, tag, publish]
+```
+
+An agent never verifies its own output: the main session reads every diff, and the reviewers did not write the code they review.
+
+## Patterns to mirror
+
+| Category | Source | Pattern |
+|---|---|---|
+| Project root, config, plan position | `skills/context-keeper/position.mjs` (`findProjectRoot`, `readConfig`, `planFacts`, `mode`) | Walk up to `.git`; parse JSON in `try`; fall back to defaults; never throw |
+| Git calls | `skills/context-keeper/position.mjs` (`git`), `skills/autonomy/guard.mjs` (`gitContext`) | `execFileSync` with an argument array, a timeout, `windowsHide: true`, stderr ignored; `null` on failure |
+| Script entry | `skills/standing-rules/inject.mjs` | Exported pure functions; `main(argv)` runs only when the file is the entry point |
+| Fixtures | `skills/setup/tests/fixtures.mjs` | Projects built in `os.tmpdir()` by `write(root, rel, text)` and `makeProject(kind)`; no fixture tree in the repo |
+| Pins | `skills/setup/templates/pins.json`, the stale-pin case in `skills/setup/tests/workflows.test.mjs` | A value copied from its source, never typed from memory; a pin over 183 days old fails |
+| Repo-wide tests | `tests/frontmatter.test.mjs`, `tests/references.test.mjs`, `tests/no-duplicate-rules.test.mjs`, `tests/hooks.test.mjs` | A new skill is picked up automatically; `SKILL.md` under 6,000 characters; every `guidebook:` name resolves; every hook entry is asserted |
+
+## Tasks
+
+### M0 Config, tool checks, fixtures, pins, state shapes
+
+- [ ] Owner approves at the guard prompt: the main session writes guidebook's `.guidebook/config.json` with `planPath` set to `docs/plans/visibility.plan.md` (decision 9). Done: `mode()` in `skills/context-keeper/position.mjs` returns full for this repository and the position block names this plan.
+- [ ] Artifact tool checks, recorded in a new `docs/specs/visibility-runtime-check.md`. Asks first: each check publishes a private throwaway page. Desktop `mcp__claude-artifacts__*` tools (after `guide`): the main session. Built-in Artifact tool: the main session runs a terminal `claude -p` session on this PC; if that cannot answer, the owner runs it (owner step). Per tool: does publish take a file path; can the published version and page be read back; what is the size limit; is a republish with a stale base version refused. Done: four answers per tool, each observed, or marked unknown with what was tried; a limit under 500 KB is recorded as the P12 cap; the test pages are named to the owner in chat for deletion and no slug or address is written to a file.
+- [ ] Tests first: `skills/visibility/tests/fixtures.test.mjs` (every `makeProject` kind is created and holds its listed files), `pins.test.mjs` (`templates/pins.json` has a `mermaid` entry with `version`, `url` under `https://cdn.jsdelivr.net/npm/`, `integrity` starting `sha384-` and `date`; a date more than 183 days old fails) and `state.test.mjs` (`readSlugs(projectDir)` returns `{plan: {slug, url}}` from `.guidebook/artifacts.json`; `readPublished(commonDir)` and `writePublished(commonDir, plan, {version, hash})` use `<git common dir>/guidebook/artifacts.json`; a missing or malformed file gives `{}` and never throws; two worktrees of one repository read the same per-machine file).
+- [ ] `skills/visibility/tests/fixtures.mjs` (helper, not a test): `write(root, rel, text)` and `makeProject(kind)` for `light`, `full`, `stale-page`, `published`, `two-worktrees` (a second worktree on a branch whose plan and `CLAUDE.md` guidebook block differ). `skills/visibility/templates/pins.json`: the Mermaid UMD build, its integrity hash computed from the downloaded file and never typed from memory. `skills/visibility/status.mjs`: `readSlugs`, `readPublished`, `writePublished`. Done: the three test files pass.
+
+Acceptance: `npm test` green on Windows; guidebook is in full mode; the runtime check file answers the eight tool questions.
+Roles: the owner approves the config write and each test publish; Opus main session runs the tool checks; Sonnet (`guidebook:implementer`) for tests and code. Review: main session, Opus, reads the diff.
+
+### M1 Harness map, credential check
+
+- [ ] Tests first: `skills/visibility/tests/credential.test.mjs`: `textHash` gives one hash for the same text with CRLF, with LF and with a BOM; `findCredential(text)` hits a GitHub token, an AWS access key id, a private key header, an `sk-` style key and a `password`, `token` or `secret` assignment with a quoted value, and misses the plain words, a 40-character commit SHA, a `sha256:` digest and a `sha384-` integrity value; a hit returns `{kind, line}` and never the value. `skills/visibility/tests/map.test.mjs`: same inputs give identical bytes; no date; LF only; the eight sections of the design's map table in order; one rules row per rule in `skills/standing-rules/core.md`; concept counts equal the files on disk; the blockquote holds project, mode, autonomy level, plugin version and input hash; the autonomy table has only this project's level; the gaps table lists a missing config key; a credential in the config or the `CLAUDE.md` block stops the run, names kind and line, echoes no value and writes nothing; in light mode nothing is written without `--force`.
+- [ ] `skills/visibility/status.mjs`: add `textHash` (BOM stripped, CRLF to LF, SHA-256) and `findCredential`. Done: `credential.test.mjs` passes.
+- [ ] `skills/visibility/map.mjs` and `skills/visibility/templates/map.md.tmpl`: exported `build(pluginDir, projectDir)`; CLI `node map.mjs <projectDir> [--force]` writes `docs/plans/harness.plan.md` and prints `{"path","action"}`; on an internal error prints `{"error":"..."}` and exits 1. Done: `map.test.mjs` passes.
+
+Acceptance: both test files green on Windows and Linux; running `map.mjs` twice on a `full` fixture leaves identical bytes.
+Roles: Sonnet (`guidebook:implementer`). Review: main session, Opus.
+
+### M2 Plan pages
+
+- [ ] Tests first: `skills/visibility/tests/page.test.mjs`: each construct of the design's converter list renders (headings, blockquotes, lists, task lines, tables, code fences, inline code, bold, links); markup in plan text and inside a code fence is escaped; a `mermaid` fence keeps its source as the fallback and the page loads only the pinned URL with its integrity value; progress per milestone and for the plan equals the checkbox counts; milestone state is done, current or waiting; decisions render as dated cards; `<title>` comes first, then the `claude:search` meta, under 600 characters; the hash meta equals `textHash` of the plan; no address outside the pinned CDN; CRLF input gives LF output; same input gives identical bytes; a page over 500 KB (or the lower M0 limit) is not written; a credential hit is not written and not echoed; in light mode nothing is written without `--force`; `plans(projectDir)` lists the `planPath` file and every `docs/plans/*.plan.md` once each.
+- [ ] `skills/visibility/page.mjs` and `skills/visibility/templates/page.html.tmpl`: exported `render(markdown, pin)` and `plans(projectDir)`; CLI `node page.mjs <projectDir> [plan] [--force]` writes the page next to each plan and prints `[{"path","action"}]`; same error contract as `map.mjs`. Done: `page.test.mjs` passes.
+
+Acceptance: `page.test.mjs` green on Windows and Linux; a page rendered from `docs/plans/setup.plan.md` into a temporary folder opens without the network and shows the Mermaid source.
+Roles: Sonnet (`guidebook:implementer`). Review: main session, Opus.
+
+### M3 Status, notices, publishing procedure
+
+- [ ] `docs/specs/hook-contracts.md`: a `## PostToolUse` section with the input fields, the output that adds context and the source URL from the current Claude Code docs; the `hooks/hooks.json` section names the two new entries. Done: the contract has a URL or is marked unsupported with the fallback (the SessionStart notice alone).
+- [ ] Tests first: `skills/visibility/tests/status.test.mjs`: each of the five states, tested in the design's table order; `behind` compares with `git show <default branch>:<plan>`; the map is out of date only when its input hash differs and the installed plugin is not older than the recorded one (P4); the notice is at most 300 characters, empty when everything is current and empty in light mode; the hook path calls git zero times for a command without `git commit`, calls `git diff-tree` exactly once and stays silent for a commit that touches no plan file, and reminds, naming the plan, only when a touched plan's page is stale; malformed input exits 0 with no output; `published <plan> <version>` writes the version and the page's hash to the per-machine file.
+- [ ] Tests first: change `tests/hooks.test.mjs` (it now expects three events, three commands and one SessionStart command read through `Object.fromEntries`, which a second entry would overwrite): the event set is `PostToolUse`, `PreToolUse`, `SessionStart`, `SubagentStart`; five commands, each with an existing script and timeout 10; SessionStart commands are read as a list holding `inject.mjs session` and `status.mjs notice`; PostToolUse has one group with matcher `Bash|PowerShell` running `status.mjs notice`; SubagentStart, the PreToolUse matcher and the description assertion stay as they are. Done: the file fails only on the entries `hooks/hooks.json` does not have yet.
+- [ ] `skills/visibility/status.mjs`: `states(projectDir, git)`; CLI `node status.mjs <projectDir>` prints JSON, `notice` reads the hook input on stdin and prints the contract's output, `published <plan> <version>` records a publish. `hooks/hooks.json`: the PostToolUse entry and the second SessionStart entry, description unchanged. Done: `status.test.mjs`, `tests/hooks.test.mjs` and `skills/standing-rules/tests/inject.test.mjs` pass.
+- [ ] `skills/visibility/SKILL.md` (frontmatter `name: visibility`, a `description`), sections Publish and Catch-up only: main session, default branch, committed page; the agent asks the owner before every publish; P8 check; `guide` first for the claude-artifacts tools; publish by path or as M0 found for each tool, both tools named in one place; first publish: slug and address into `.guidebook/artifacts.json`, pull request at once; a second slug for the same plan (two machines first-published) is reported to the owner; republish with the base version read back or from the per-machine file, then `status.mjs published`; no known base version or a rejected one: report, never overwrite; no tool: say the plan stays behind. Done: `tests/frontmatter.test.mjs`, `tests/references.test.mjs` and `tests/no-duplicate-rules.test.mjs` pass.
+
+Acceptance: `npm test` green on Windows and Linux; in this repository `node skills/visibility/status.mjs .` prints valid JSON and leaves `git status` clean.
+Roles: Sonnet (`guidebook:implementer`), one task at a time. Review: main session, Opus.
+
+### M4 Control panel
+
+- [ ] Tests first: `skills/visibility/tests/panel.test.mjs`: state from `two-worktrees` holds, per worktree, path, branch, clean or dirty, ahead and behind, plan position equal to `planFacts` in `position.mjs`, the differs flag, artifact state with its address, and rule sync same or differs for the `CLAUDE.md` block and the config; the map's recorded plugin version and the installed guidebook and ECC versions each appear once; state from the `light` fixture is served with 200; `gh` absent or logged out gives empty pull requests and CI with a reason and no error; every `gh` call is one of a fixed read-only list (`auth status`, `pr list --json`, `run list --json`); `gh` answers are reused for 60 seconds (injected clock); `Host` `127.0.0.1:4519`, `localhost:9999` and `[::1]:1` pass; `Origin` `http://127.0.0.1:4519` and `http://localhost:9999` pass; a missing `Host`, `evil.example` and `127.0.0.1.evil.example` get 403; a foreign `Origin` gets 403; POST, PUT, DELETE and OPTIONS get 405; a branch name and a pull request title with markup are escaped; the content security policy names no other host; the server listens on 127.0.0.1 only; a taken port moves to the next free one; it exits after 30 minutes without a request (injected clock); the page script asks for state every 5 seconds (injected clock) and stops asking on `visibilitychange`; every command reaches the injected `run` as an argument array; the state holds no environment value and no remote address.
+- [ ] `skills/visibility/panel.mjs` and `skills/visibility/templates/panel.html.tmpl`: exported `state(projectDir, run, now)` and `serve(projectDir, options)`; CLI `node panel.mjs <projectDir> [--port <n>]` prints `{"url"}`, default port 4519. Done: `panel.test.mjs` passes.
+
+Acceptance: `panel.test.mjs` green on Windows and Linux; started on this repository, the panel answers GET with 200 and POST with 405.
+Roles: Sonnet (`guidebook:implementer`). Review: main session, Opus; `ecc:security-reviewer` runs at M6.
+
+### M5 Skill, gate line, ECC map row, docs
+
+- [ ] `skills/visibility/SKILL.md` completed, under 6,000 characters: Map (when to regenerate, P4), Pages (the committing agent runs `page.mjs` and commits plan and page together), Panel (start on request, give the address, port forwarding on the dev VM), Sync (merge the default branch into the branch on request), full mode or on the owner's request (P10). Done: the three repo-wide tests pass.
+- [ ] P9: `skills/ecc-map/SKILL.md` drops the plan canvas row; `skills/workflow/SKILL.md` gains gate point 6 (pages current before the merge, artifact published after it or shown behind) and one briefing line (a plan commit carries its page), and its heading becomes `## The gate (six points, all required)`; "five-point gate" becomes "six-point gate" in `docs/specs/2026-12-09-core-design.html`; `docs/specs/2026-12-09-core-design.md` drops `ecc:plan-canvas` from the ECC map paragraph and its non-goals line for piece 3 names the visibility design. Done: the gate list has six numbered points, grep finds no "five points" or "five-point" in the repo, and `npm test` is green (the repo-wide tests hold `skills/workflow/SKILL.md` under 6,000 characters).
+- [ ] `README.md`: a "See the project" section (map, plan pages, artifact, panel; what is committed, what is per machine) and Docs links to the visibility design and this plan. `CHANGELOG.md`: a `## 0.4.0` section listing the visibility skill, the two hook entries, the gate line and the dropped plan canvas row. Done: both files changed, `npm test` green.
+
+Acceptance: `npm test` and `claude plugin validate .` pass; `guidebook:visibility` is listed when the plugin is loaded from this folder; grep finds no `ecc:plan-canvas` outside `docs/` history files.
+Roles: Sonnet (`guidebook:implementer`) for `SKILL.md` and P9; Haiku (`guidebook:chore-runner`) for README and CHANGELOG. Review: main session, Opus.
+
+### M6 Gate
+
+- [ ] `guidebook:gate-reviewer` on the whole diff from base commit `9ad1322` to HEAD. Fix HIGH and CRITICAL through the failure loop; list the rest in `docs/specs/visibility-runtime-check.md`.
+- [ ] `ecc:security-reviewer` on `skills/visibility/panel.mjs`, its template and the hook path of `status.mjs`: host and origin checks, methods, command spawning, escaping, content security policy, anything secret in the state or the notice. Fix HIGH and CRITICAL.
+- [ ] Runtime check on the Windows PC with the plugin loaded from this folder, recorded as expected against actual in `docs/specs/visibility-runtime-check.md`: generate `docs/plans/harness.plan.md` and the pages of every plan for guidebook itself and commit them (the generated `docs/plans/core.plan.html` replaces the hand-made one); the PostToolUse reminder appears after a plan commit without its page; open the panel in the browser pane with a second worktree that differs; screenshots in light, in dark and at 360px.
+- [ ] Test publish (decision 12), asks first: the main session publishes a private throwaway test page, a copy of a generated page placed outside the repository, by the Publish procedure of `SKILL.md`, then republishes it once with the base version. No `status.mjs published`, no `.guidebook/artifacts.json`, no slug or address in any file; the address goes to the owner in chat and the owner deletes the page later. Done: publish and republish recorded as expected against actual, without the address, in `docs/specs/visibility-runtime-check.md`; `.guidebook/artifacts.json` does not exist on the feature branch.
+- [ ] Early push (decision 13), asks first: the main session asks the owner, then pushes the feature branch ahead of the gate. No pull request, no merge, nothing on `main`. Done: the branch is on the remote, or the owner declined and the dev VM check is reported as blocked.
+- [ ] Runtime check on the dev VM (`ssh user@devbox`), after the early push: the VM fetches the feature branch into a scratch folder; with the plugin loaded from that folder the notice hooks find `node` and the panel starts; owner step: the owner opens the address through VS Code port forwarding and confirms the page opens. Recorded in the same file.
+
+Acceptance: no HIGH or CRITICAL finding open; both runtime checks and the test publish recorded with no mismatch; no artifact slug or address in the repository; `npm test` and `claude plugin validate .` pass.
+Roles: Opus (main session, `guidebook:gate-reviewer`, `ecc:security-reviewer`); fixes by Sonnet (`guidebook:implementer`), root causes by `guidebook:bug-analyst`; the owner approves the test publish and the early push and confirms the dev VM page.
+
+### M7 Release and install (each outward step asks first)
+
+- [ ] Version `0.4.0` in `.claude-plugin/plugin.json` and `package.json`; set the release date on the `## 0.4.0` heading in `CHANGELOG.md`. Done: `claude plugin validate .` and `npm test` pass.
+- [ ] Push the remaining commits of the branch and open a ready pull request to `main`; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.
+- [ ] Merge the pull request after the owner approves; watch CI on `main` to green.
+- [ ] Tag `guidebook--v0.4.0` on `main` and push the tag, only after CI is green on `main`.
+- [ ] Update `guidebook@guidebook` on this PC; `claude plugin list` shows 0.4.0; a new session in this repository shows the visibility notice or nothing when all is current.
+- [ ] Update `guidebook@guidebook` on the dev VM (`ssh user@devbox`); `claude plugin list` shows 0.4.0; the notice hook runs in a session started from an interactive shell.
+- [ ] First real publish (decision 12), asks first: a main session on the Windows PC on `main` publishes the harness map page by the Publish procedure; its slug and address go into `.guidebook/artifacts.json` through a pull request (asked). Done: the panel shows the harness map `current`; the slug is on `main`.
+- [ ] Catch-up check: a plan change is merged from the dev VM, which has no artifact tool; the panel shows that plan not current (`behind`, or `unpublished` when it has no slug yet); asks first: a main session on the Windows PC on `main` publishes it and the panel shows `current`. Recorded in `docs/specs/visibility-runtime-check.md`.
+
+Acceptance: CI green on the pull request and on `main`, both OS; tag `guidebook--v0.4.0` exists on the green commit; both machines report 0.4.0; the harness map artifact is published from `main`; the catch-up check is recorded.
+Roles: Haiku (`guidebook:chore-runner`) for the version task; Opus main session for the rest; the owner approves push, pull request, merge, tag and each publish.
+
+## Decisions
+
+1. 2026-12-10, owner, harness map: "Generated by a script" (a script reads guidebook's rules, hooks, agents and the project's config and writes a .plan.md with Mermaid diagrams and tables; regenerated whenever they change).
+2. 2026-12-10, owner, plan artifacts: "After every plan commit" (regenerate HTML from the Markdown and republish the private artifact; one artifact per plan file).
+3. 2026-12-10, owner, per branch: "One per plan, default branch wins" (the artifact shows the plan as on the default branch; the control panel shows where other branches differ).
+4. 2026-12-10, owner, control panel: "Local read-only page" (small local server on 127.0.0.1, no dependencies, live: branches and worktrees, plan position per branch, open PRs and CI status, plugin version and rule sync per worktree; shows, runs nothing).
+5. 2026-12-10, owner, panel launch: "A skill starts it on request" (agent starts it and gives the address; on the dev VM VS Code forwards the port).
+6. 2026-12-10, owner, approval: "No, keep questions in chat" (ECC plan canvas is not used for approvals; the artifact is for viewing and sharing).
+7. 2026-12-10, owner, sessions without artifact tools: "Yes, use it" for: publish with whichever artifact tool the session has (desktop app's claude-artifacts MCP tools, or Claude Code's built-in Artifact tool); if neither, the HTML is still generated and committed and the next session that can publish catches up; the control panel shows a plan whose artifact is behind.
+8. 2026-12-10, owner, P1 publish point: "After merge to default (Recommended)" (the page is regenerated in every plan commit on any branch; the artifact is republished only from the default branch's text after a merge).
+9. 2026-12-10, owner, P11 plan named by guidebook's config: "The piece 3 build plan" (guidebook's own `.guidebook/config.json` points `planPath` to `docs/plans/visibility.plan.md`; the owner approves the config write when the guard asks).
+10. 2026-12-10, owner, unverified state: "Show \"unverified\" (Recommended)".
+11. 2026-12-10, owner, P2 to P10 and P12: "Approve the rest (Recommended)".
+12. 2026-12-10, owner, test publish: "Throwaway test page (Recommended)" (before the merge, the test run publishes a private test page that is recorded nowhere, not in artifacts.json; the first real artifact is published from main after the merge; the owner deletes the test page later).
+13. 2026-12-10, owner, VM before merge: "Push the branch early (Recommended)" (the main session asks the owner before pushing the feature branch ahead of the gate; the VM fetches that branch into a scratch folder for the check; no merge, nothing on main).
+
+Planner decisions (2026-12-10, not the owner's):
+
+- `textHash` is built in M1, not M2: the map's input hash needs it. Shared pure functions live in `status.mjs`; the design's layout gains no file.
+- The PostToolUse contract is written in M3, before the hook that depends on it, not in M5.
+- The publishing procedure is the first part of `SKILL.md` (M3); M5 completes the file.
+- Release and install is M7, after the design's M0 to M6.
+- The P9 gate line is gate point 6, so the gate heading counts six. The `hooks/hooks.json` description stays as it is.
+- The throwaway test page is a copy of a generated page outside the repository; the M0 test pages follow decision 12 too (no address in a file).
+- The first real artifact is the harness map page.
+
+## Risks
+
+| Risk | Likelihood | Mitigation |
+|---|---|---|
+| The new hook entries turn `tests/hooks.test.mjs` red | High | M3 changes that test first; Done names it |
+| An artifact tool is missing or behaves differently in the checking session | Medium | M0 records each answer as observed or unknown; the procedure names both tools in one place |
+| The PostToolUse contract does not allow added context | Low | M3 contract task: fallback is the SessionStart notice alone |
+| `SKILL.md` or `skills/workflow/SKILL.md` exceeds 6,000 characters | Medium | Repo-wide tests fail; trim before adding |
+| Two agents edit `status.mjs` | Low | M0, M1 and M3 run in order |
+| A test page or its address stays behind | Medium | Decision 12: no address in a file; the owner is told in chat and deletes it |
+| The dev VM check needs a branch that is not on the remote | High | Decision 13: early push, asked; declined means the check is reported blocked |
+| CI goes red by date when the Mermaid pin passes six months | Low | Refresh `pins.json`; the failure names the pin |
+
+## Acceptance
+
+- [ ] All tasks ticked
+- [ ] `npm test` and `claude plugin validate .` pass on Windows and Linux
+- [ ] Runtime checks, the test publish and the catch-up check recorded with no mismatch
+- [ ] No HIGH or CRITICAL finding open
+- [ ] CI green on `main`; tag `guidebook--v0.4.0` on that commit; both machines on 0.4.0
+- [ ] The harness map artifact is published from `main` and its slug is on `main`
