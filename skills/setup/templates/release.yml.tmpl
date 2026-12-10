@@ -1,0 +1,75 @@
+name: Release
+
+# Push a tag like v1.0.0 to release it. The tag must point at a commit whose checks all passed
+# and CHANGELOG.md must have a section for the version.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify the tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+    env:
+      TAG: ${{ github.ref_name }}
+      SHA: ${{ github.sha }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: {{pin:actions/checkout}}
+        with:
+          persist-credentials: false
+      - name: Check the tag name and the changelog
+        run: |
+          set -eu
+          printf '%s\n' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Not a version tag: $TAG"; exit 1; }
+          version="${TAG#v}"
+          awk -v v="$version" '$1 == "##" && $2 == v { found = 1 } END { exit !found }' CHANGELOG.md || { echo "CHANGELOG.md has no section for $version"; exit 1; }
+      - name: Check that every check run of the commit succeeded
+        run: |
+          set -eu
+          gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" --paginate --jq '.check_runs[]' > "$RUNNER_TEMP/all.jsonl"
+          jq -s --arg run "$RUN_ID" '[.[] | select(((.details_url // "") | contains("/actions/runs/" + $run + "/")) | not)]' "$RUNNER_TEMP/all.jsonl" > "$RUNNER_TEMP/runs.json"
+          total=$(jq 'length' "$RUNNER_TEMP/runs.json")
+          if [ "$total" -eq 0 ]; then echo "No check runs found for $SHA"; exit 1; fi
+          failed=$(jq -r '.[] | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral")) | "\(.name): \(.status) \(.conclusion)"' "$RUNNER_TEMP/runs.json")
+          if [ -n "$failed" ]; then echo "These check runs did not succeed:"; echo "$failed"; exit 1; fi
+          echo "$total check runs succeeded"
+
+  publish:
+    name: Publish
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # create the GitHub release
+{{packagesPermission}}
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: {{pin:actions/checkout}}
+        with:
+          persist-credentials: false
+{{imageSteps}}
+      - name: Create the GitHub release
+{{digestEnv}}
+        run: |
+          set -eu
+          version="${TAG#v}"
+          awk -v v="$version" '$1 == "##" { on = ($2 == v); next } on { print }' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+{{digestNote}}
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"

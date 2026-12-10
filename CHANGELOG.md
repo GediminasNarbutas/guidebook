@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 - unreleased
+
+- `guidebook:setup` skill: pre-flight, detect, questions, preview, write and verify, for new and existing projects.
+- Generated CI, tag-driven release, Dependabot, Dockerfile skeletons for Node and Python, and SECURITY.md.
+- Config keys `check`, `targets` and `access`.
+- The light-mode line and `guidebook:ask-first` now point to `guidebook:setup`.
+
 ## 0.2.0 - 2026-12-10
 
 - Rule 15, Finish the goal: a task is not stopped until its goal is met and proven, locally and in CI/CD. A failure goes to bug analysis, fix, review and another run.

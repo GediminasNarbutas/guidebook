@@ -66,6 +66,7 @@ export function answers(preset, over = {}) {
   const scans = QUESTIONS.questions.find((q) => q.id === 'scans').default[access];
   return {
     mode: 'new',
+    defaultBranch: 'main',
     scans,
     type: 'service',
     useCase: 'A demo project',
@@ -78,7 +79,6 @@ export function answers(preset, over = {}) {
     preset,
     ...PRESETS[preset],
     cmdE2e: '',
-    ciMatrix: ['linux'],
     e2eInCi: 'local',
         image: 'no',
     imageName: '',

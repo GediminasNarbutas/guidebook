@@ -1,7 +1,8 @@
 {
   "groups": ["Project", "Project rules", "Environment", "Stack", "CI", "Security", "Release", "Deployment", "Git", "Autonomy", "Existing rules"],
   "facts": [
-    { "id": "mode", "values": ["new", "adopt"] }
+    { "id": "mode", "values": ["new", "adopt"] },
+    { "id": "defaultBranch", "default": "main" }
   ],
   "presetDefaults": {
     "node": { "runtime": "26", "cmdInstall": "npm ci", "cmdLint": "detect", "cmdTypecheck": "detect", "cmdTest": "detect", "cmdBuild": "detect", "audit": "npm audit --audit-level=high" },
@@ -27,7 +28,6 @@
     { "id": "cmdTest", "group": "Stack", "type": "text", "prompt": "Which command runs the tests?" },
     { "id": "cmdE2e", "group": "Stack", "type": "text", "prompt": "Which command runs the end-to-end tests? Leave empty for none." },
     { "id": "cmdBuild", "group": "Stack", "type": "text", "prompt": "Which command builds the project? Leave empty for none." },
-    { "id": "ciMatrix", "group": "CI", "type": "list", "prompt": "Which operating systems should CI run on?", "options": ["linux", "windows", "macos"] },
     { "id": "e2eInCi", "group": "CI", "type": "choice", "prompt": "Run the end-to-end tests in CI, or locally only?", "options": ["ci", "local"] },
     {
       "id": "scans", "group": "Security", "type": "list",

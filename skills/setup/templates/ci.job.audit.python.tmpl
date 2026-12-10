@@ -1,0 +1,13 @@
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: {{pin:actions/checkout}}
+        with:
+          persist-credentials: false
+      - uses: {{pin:astral-sh/setup-uv}}
+      - name: Export the locked requirements
+        run: uv export --frozen --format requirements-txt --no-hashes --no-emit-project > "$RUNNER_TEMP/req.txt"
+      - name: Audit
+        run: uvx pip-audit -r "$RUNNER_TEMP/req.txt"

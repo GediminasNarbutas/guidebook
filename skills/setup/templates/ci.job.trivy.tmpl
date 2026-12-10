@@ -1,0 +1,17 @@
+  trivy:
+    name: Image scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: {{pin:actions/checkout}}
+        with:
+          persist-credentials: false
+      - name: Build the image without pushing it
+        run: docker build -t ci-image:scan .
+      - name: Trivy scan
+        uses: {{pin:aquasecurity/trivy-action}}
+        with:
+          image-ref: ci-image:scan
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"

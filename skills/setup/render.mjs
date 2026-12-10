@@ -5,7 +5,12 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const TEMPLATES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'templates');
-const QUESTION_IDS = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'questions.json'), 'utf8')).questions.map((q) => q.id);
+const QUESTIONS = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'questions.json'), 'utf8')).questions;
+const QUESTION_IDS = QUESTIONS.map((q) => q.id);
+const DEFAULT_SCANS = QUESTIONS.find((q) => q.id === 'scans').default;
+const PINS = JSON.parse(fs.readFileSync(path.join(TEMPLATES, 'pins.json'), 'utf8'));
+const OS = { linux: 'ubuntu-latest', windows: 'windows-latest', macos: 'macos-latest' };
+const PINNED_RUNTIME = { node: /^26(\.\d+)*$/, python: /^3\.12(\.\d+)*$/ };
 const PRESETS = ['node', 'python', 'go', 'docker', 'other'];
 const COMMANDS = [['install', 'cmdInstall'], ['lint', 'cmdLint'], ['typecheck', 'cmdTypecheck'], ['test', 'cmdTest'], ['e2e', 'cmdE2e'], ['build', 'cmdBuild']];
 const COMMAND_KEYS = [...COMMANDS.map(([, k]) => k), 'startCommand'];
@@ -35,13 +40,19 @@ export function detectBasic(projectDir) {
 }
 
 // {{key}} substitution only, in one pass: values are never read as templates.
-const KEY = /\{\{\s*([\w.:/-]+)\s*\}\}/g;
+// `${{ ... }}` is a GitHub expression, not a placeholder: it is left alone.
+const KEY = /(?<!\$)\{\{\s*([\w.:/-]+)\s*\}\}/g;
 export function fill(template, values) {
-  if (/\{\{/.test(template.replace(KEY, ''))) throw new Error('template has a malformed placeholder');
+  if (/(?<!\$)\{\{/.test(template.replace(KEY, ''))) throw new Error('template has a malformed placeholder');
   return template.replace(KEY, (_, k) => {
     if (!Object.hasOwn(values, k)) throw new Error(`unresolved placeholder {{${k}}}`);
     return String(values[k]);
   });
+}
+
+// Like fill, but a line holding only an empty placeholder is dropped (optional workflow blocks).
+function fillLines(template, values) {
+  return fill(template.replace(/^\{\{(\w+)\}\}\n/gm, (m, k) => (Object.hasOwn(values, k) && values[k] === '' ? '' : m)), values);
 }
 
 const str = (v) => (typeof v === 'string' ? v : '');
@@ -61,8 +72,62 @@ function tools(a) {
 }
 
 // Tasks M0 lists for setup. Later milestones (Dockerfile task) add to this list.
-function setupTasks() {
-  return ['Harden the GitHub repository: ruleset on the default branch, tag protection for `v*`, and private vulnerability reporting where it applies.'];
+function setupTasks(a) {
+  const tasks = ['Harden the GitHub repository: ruleset on the default branch, tag protection for `v*`, and private vulnerability reporting where it applies.'];
+  if (a.image === 'yes' && !dockerfileWanted(a)) tasks.push('Write the Dockerfile for the container image: multi-stage, base image pinned by digest, non-root user, a healthcheck and the start command. Setup only generates one for Node 26 and Python 3.12; then add the image scan job to CI.');
+  return tasks;
+}
+
+const scansOf = (a) => (Array.isArray(a.scans) ? a.scans : DEFAULT_SCANS[a.access] ?? DEFAULT_SCANS.private);
+const dockerfileWanted = (a) => a.image === 'yes' && PINNED_RUNTIME[a.preset]?.test(str(a.runtime).trim()) === true;
+
+const ECOSYSTEM = { node: ['npm', 'npm'], python: ['uv', 'python'], go: ['gomod', 'go-modules'] };
+const dependabotEntry = ([eco, group]) => `  - package-ecosystem: ${eco}\n    directory: /\n    schedule:\n      interval: weekly\n    groups:\n      ${group}:\n        patterns:\n          - "*"`;
+
+// Values for the workflow, Dockerfile and Dependabot templates. Fragments are filled here, once.
+function workflowValues(a, d) {
+  const scans = scansOf(a);
+  const rt = str(a.runtime).trim();
+  const image = a.image === 'yes';
+  const targets = [...new Set((Array.isArray(a.targets) ? a.targets : []).filter((t) => Object.hasOwn(OS, t)))];
+  const base = {
+    os: `[${(targets.length ? targets : ['linux']).map((t) => OS[t]).join(', ')}]`,
+    defaultBranch: str(a.defaultBranch).trim() || 'main',
+    nodeVersion: rt || 'lts/*',
+    pythonWith: rt ? `        with:\n          python-version: "${rt}"` : '',
+    goVersionLine: rt ? `go-version: "${rt}"` : 'go-version-file: go.mod',
+    cmdInstallLine: str(a.cmdInstall).trim(),
+    codeqlLanguages: `${{ node: 'javascript-typescript, ', python: 'python, ', go: 'go, ' }[a.preset] ?? ''}actions`,
+    imageName: str(a.imageName).trim(),
+  };
+  const f = (name) => fillLines(part(name), base).replace(/\n+$/, '');
+  const jobs = [];
+  if (scans.includes('secrets')) jobs.push(f('ci.job.gitleaks.tmpl'));
+  if (scans.includes('audit') && ECOSYSTEM[a.preset]) jobs.push(f(`ci.job.audit.${a.preset}.tmpl`));
+  if (scans.includes('codeql')) jobs.push(f('ci.job.codeql.tmpl'));
+  if (scans.includes('imageScan') && image && (dockerfileWanted(a) || d.exists('Dockerfile'))) jobs.push(f('ci.job.trivy.tmpl'));
+  const ecosystems = [ECOSYSTEM[a.preset], dockerfileWanted(a) || d.exists('Dockerfile') ? ['docker', 'docker-images'] : null].filter(Boolean).map(dependabotEntry);
+  const port = str(a.port).trim();
+  const endpoint = str(a.healthEndpoint).trim();
+  const url = `http://127.0.0.1:${port}${endpoint}`;
+  const probe = {
+    node: ['node', '-e', `fetch('${url}').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))`],
+    python: ['python', '-c', `import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('${url}', timeout=3).status == 200 else 1)`],
+  }[a.preset] ?? [];
+  return {
+    ...base,
+    ciSetup: ['node', 'python', 'go'].includes(a.preset) ? f(`ci.setup.${a.preset}.tmpl`) : '',
+    install: base.cmdInstallLine ? f('ci.install.tmpl') : '',
+    jobs: jobs.map((j) => `\n${j}`).join('\n'),
+    ecosystems: ecosystems.join('\n'),
+    packagesPermission: image ? '      packages: write # push the image to ghcr.io' : '',
+    imageSteps: image ? f('release.image.tmpl') : '',
+    digestEnv: image ? '        env:\n          DIGEST: ${{ steps.build.outputs.digest }}' : '',
+    digestNote: image ? '          printf \'\\nImage digest: %s\\n\' "$DIGEST" >> "$RUNNER_TEMP/notes.md"' : '',
+    port,
+    healthcheckJson: JSON.stringify(probe),
+    startJson: JSON.stringify(['sh', '-c', str(a.startCommand).trim()]),
+  };
 }
 
 function deployment(a) {
@@ -107,6 +172,7 @@ function values(a, d, date) {
     stack: `${a.preset}${str(a.runtime).trim() ? ` ${oneLine(a.runtime)}` : ''}`,
     commandLines,
     domainRules: oneLine(a.domainRules) || 'none',
+    ...workflowValues(a, d),
     reporting: a.access === 'public'
       ? 'Use GitHub private vulnerability reporting: open the Security tab of this repository and choose Report a vulnerability. Do not open a public issue.'
       : 'Report it to the repository owner directly. Do not open an issue.',
@@ -128,12 +194,26 @@ export const MANIFEST = [
   { path: 'README.md', parts: ['# {{name}}\n\n{{useCase}}\n\n', 'readme-develop.md.tmpl'], proposeParts: ['readme-develop.md.tmpl'], propose: true, when: () => true },
   { path: 'CLAUDE.md', parts: ['claude-block.md.tmpl'], propose: true, when: () => true },
   { path: 'SECURITY.md', parts: ['security.md.tmpl'], when: () => true },
+  { path: '.github/workflows/ci.yml', parts: ['ci.base.yml.tmpl'], lines: true, when: (a) => isNew(a) },
+  { path: '.github/workflows/release.yml', parts: ['release.yml.tmpl'], lines: true, when: (a) => isNew(a) },
+  { path: '.github/dependabot.yml', parts: ['dependabot.yml.tmpl'], lines: true, when: (a) => isNew(a) && scansOf(a).includes('dependabot') },
+  { path: 'Dockerfile', parts: (a) => [`Dockerfile.${a.preset}.tmpl`], when: (a) => isNew(a) && dockerfileWanted(a) },
+  { path: '.dockerignore', parts: ['dockerignore.tmpl'], when: (a) => isNew(a) && dockerfileWanted(a) },
   ...Object.values(STUB).map(([p, t]) => ({ path: p, parts: [t], when: (a, d) => isNew(a) && STUB[a.preset]?.[0] === p && !d.hasTests })),
 ];
 
+// {{pin:owner/repo}} becomes `owner/repo@<sha> # <version>`; an image pin becomes `image@sha256:<digest>`.
+function resolvePins(text) {
+  return text.replace(/\{\{pin:([\w.:/-]+)\}\}/g, (_, ref) => {
+    const pin = PINS.find((p) => ref === p.ref || (!ref.includes(':') && ref.startsWith(`${p.ref}/`)));
+    if (!pin) throw new Error(`no pin for ${ref}`);
+    return pin.sha.startsWith('sha256:') ? `${ref}@${pin.sha}` : `${ref}@${pin.sha} # ${pin.version}`;
+  });
+}
+
 function part(p) {
   if (!p.endsWith('.tmpl')) return p;
-  return fs.readFileSync(path.join(TEMPLATES, p), 'utf8').replace(/\r\n/g, '\n');
+  return resolvePins(fs.readFileSync(path.join(TEMPLATES, p), 'utf8').replace(/\r\n/g, '\n'));
 }
 
 // Refuses the config file (any case or slash style) and any path outside the project.
@@ -153,6 +233,21 @@ function check(a) {
   if (!a || typeof a !== 'object' || Array.isArray(a)) throw new Error('answers must be an object');
   if (!PRESETS.includes(a.preset)) throw new Error(`unknown preset: ${a.preset}`);
   for (const k of COMMAND_KEYS) if (/[\r\n]/.test(str(a[k]))) throw new Error(`${k} must be one line: it contains a newline`);
+  for (const k of [...COMMAND_KEYS, 'runtime', 'imageName', 'port', 'healthEndpoint']) if (str(a[k]).includes('${{')) throw new Error(`${k} must not contain a GitHub expression`);
+  if (isNew(a) && str(a.runtime).trim() && !/^[\w.+-]+$/.test(str(a.runtime).trim())) throw new Error('runtime may hold only letters, digits and . + - _');
+  const branch = str(a.defaultBranch).trim();
+  if (branch && (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch.includes('..'))) throw new Error('defaultBranch must match [A-Za-z0-9._/-]+');
+  if (a.image === 'yes') {
+    const name = str(a.imageName).trim();
+    if (!/^[a-z0-9._/-]+$/.test(name) || name.includes('..')) throw new Error('imageName must match [a-z0-9._/-]+');
+    const port = str(a.port).trim();
+    if (port && !/^\d{1,5}$/.test(port)) throw new Error('port must be digits');
+    if (PINNED_RUNTIME[a.preset]) {
+      if (!port) throw new Error('port is required for an image');
+      if (!str(a.startCommand).trim()) throw new Error('startCommand is required for an image');
+      if (!/^\/[\w.~/-]*$/.test(str(a.healthEndpoint).trim())) throw new Error('healthEndpoint must be a path such as /health');
+    }
+  }
 }
 
 export function plan(answers, projectDir, detected = detectBasic(projectDir), opts = {}) {
@@ -166,7 +261,9 @@ export function plan(answers, projectDir, detected = detectBasic(projectDir), op
     safePath(e.path, projectDir);
     const exists = detected.exists(e.path);
     const action = !exists ? 'create' : e.propose ? 'propose' : 'exists';
-    const content = e.raw ? e.raw(answers) : (action === 'propose' && e.proposeParts ? e.proposeParts : e.parts).map((p) => fill(part(p), v)).join('');
+    const parts = typeof e.parts === 'function' ? e.parts(answers) : e.parts;
+    const fillIt = e.lines ? fillLines : fill;
+    const content = e.raw ? e.raw(answers) : (action === 'propose' && e.proposeParts ? e.proposeParts : parts).map((p) => fillIt(part(p), v)).join('');
     out.push({ path: e.path, content, action });
   }
   return out;

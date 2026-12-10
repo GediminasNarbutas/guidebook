@@ -1,0 +1,23 @@
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # CodeQL reads its own workflow run
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [{{codeqlLanguages}}]
+    steps:
+      - uses: {{pin:actions/checkout}}
+        with:
+          persist-credentials: false
+      - uses: {{pin:github/codeql-action/init}}
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: {{pin:github/codeql-action/analyze}}
+        with:
+          category: /language:${{ matrix.language }}

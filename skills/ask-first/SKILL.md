@@ -42,4 +42,4 @@ Paths come from `.guidebook/config.json`. Defaults apply when a key is missing.
 The project has not run setup. Create nothing.
 1. Ask the question and take the answer in the reply.
 2. Act on the answer for this session only.
-3. Offer once to set up a plan file, and name what setup would create.
+3. Offer once to run `guidebook:setup`, and name what it creates: a plan file, the project config, CI and release workflows, Dependabot, SECURITY.md and, if wanted, a Dockerfile.

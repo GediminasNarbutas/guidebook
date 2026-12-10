@@ -55,7 +55,7 @@ test('makeProject rejects an unknown kind', () => {
 const IDS = [
   'type', 'useCase', 'access', 'repoName', 'repoVisibility', 'domainRules', 'devEnv', 'targets',
   'preset', 'runtime', 'cmdInstall', 'cmdLint', 'cmdTypecheck', 'cmdTest', 'cmdE2e', 'cmdBuild',
-  'ciMatrix', 'e2eInCi', 'scans', 'image', 'imageName', 'startCommand', 'port', 'deployTarget',
+  'e2eInCi', 'scans', 'image', 'imageName', 'startCommand', 'port', 'deployTarget',
   'deployTrigger', 'deployRollback', 'healthEndpoint', 'mergeStyle', 'prePushHook', 'autonomy',
   'ruleFiles',
 ];
@@ -63,7 +63,7 @@ const IDS = [
 test('answers returns every question id for every preset', () => {
   for (const p of ['node', 'python', 'go', 'docker', 'other']) {
     const a = answers(p);
-    assert.deepEqual(Object.keys(a).sort(), [...IDS, 'mode'].sort());
+    assert.deepEqual(Object.keys(a).sort(), [...IDS, 'mode', 'defaultBranch'].sort());
     assert.equal(a.preset, p);
   }
 });
@@ -78,10 +78,10 @@ test('answers applies overrides', () => {
 
 const Q = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'questions.json'), 'utf8'));
 
-test('answers keys are the question ids plus mode, and values fit the options', () => {
+test('answers keys are the question ids plus fact ids, and values fit the options', () => {
   for (const p of ['node', 'python', 'go', 'docker', 'other']) {
     const a = answers(p);
-    assert.deepEqual(Object.keys(a).sort(), [...Q.questions.map((q) => q.id), 'mode'].sort());
+    assert.deepEqual(Object.keys(a).sort(), [...Q.questions.map((q) => q.id), ...Q.facts.map((f) => f.id)].sort());
     assert.ok(['new', 'adopt'].includes(a.mode));
     for (const q of Q.questions) {
       if (q.type === 'choice') assert.ok(q.options.includes(a[q.id]), `${p}.${q.id}=${a[q.id]}`);

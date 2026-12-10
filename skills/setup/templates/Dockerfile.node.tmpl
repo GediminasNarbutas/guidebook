@@ -1,0 +1,16 @@
+# Multi-stage build. Base images are pinned by digest; dependabot keeps them current.
+# Adjust the build stage if the project needs a build step.
+FROM {{pin:node:26-slim}} AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY . .
+
+FROM {{pin:node:26-slim}}
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build --chown=node:node /app /app
+USER node
+EXPOSE {{port}}
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 CMD {{healthcheckJson}}
+CMD {{startJson}}

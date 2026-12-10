@@ -72,7 +72,7 @@ test('light mode session: only light rules, setup line, no position', () => {
   const ctx = buildContext({ kind: 'session', mode: 'light', rulesText, position: 'POS-BLOCK', model: 'claude-opus-4' });
   assert.ok(ctx.startsWith('Guidebook standing rules (light mode: no plan found in this project)'));
   assert.deepEqual([...ctx.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1])), [2, 8, 9, 10, 11, 12, 15]);
-  assert.match(ctx, /No plan found in this project\. Offer the owner to set one up; do not invent a setup command\./);
+  assert.match(ctx, /No plan found in this project\. Offer the owner to run guidebook:setup\./);
   assert.doesNotMatch(ctx, /run project setup/i);
   assert.ok(!ctx.includes('POS-BLOCK'));
 });

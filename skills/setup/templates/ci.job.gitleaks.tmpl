@@ -1,0 +1,15 @@
+  gitleaks:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: {{pin:actions/checkout}}
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The gitleaks CLI image, pinned by digest; the action wrapper needs extra API permissions.
+      - name: Scan the history
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" \
+            {{pin:zricethezav/gitleaks}} \
+            detect --source /repo --redact --no-banner

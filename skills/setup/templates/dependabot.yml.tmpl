@@ -1,0 +1,12 @@
+# Weekly update pull requests for pinned versions, one grouped pull request per ecosystem.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+{{ecosystems}}

@@ -58,7 +58,7 @@ test('every design group has at least one question', () => {
 test('the listed ids all exist', () => {
   const data = load();
   const ids = ['type', 'useCase', 'access', 'repoName', 'repoVisibility', 'domainRules', 'devEnv', 'targets', 'preset', 'runtime',
-    'cmdInstall', 'cmdLint', 'cmdTypecheck', 'cmdTest', 'cmdE2e', 'cmdBuild', 'ciMatrix', 'e2eInCi', 'scans', 'image', 'imageName',
+    'cmdInstall', 'cmdLint', 'cmdTypecheck', 'cmdTest', 'cmdE2e', 'cmdBuild', 'e2eInCi', 'scans', 'image', 'imageName',
     'startCommand', 'port', 'deployTarget', 'deployTrigger', 'deployRollback', 'healthEndpoint', 'mergeStyle', 'prePushHook',
     'autonomy', 'ruleFiles'];
   assert.deepEqual(data.questions.map((x) => x.id).sort(), [...ids].sort());

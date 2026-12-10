@@ -113,7 +113,7 @@ Detected answers are shown as the recommended option. A group with nothing open 
 | Project rules | hard rules of this project's domain, free text (P1) |
 | Environment | where development runs; target OS list for build and tests |
 | Stack | preset (Node, Python with uv, Go, Docker-only, other); runtime version; the install, lint, typecheck, test, e2e and build commands |
-| CI | OS matrix (from target OS); e2e in CI or local only |
+| CI | e2e in CI or local only. The OS matrix is the target OS list; the default branch comes from detect |
 | Security | follows public or private (table below); owner may add or drop a scan |
 | Release | image yes or no (service and website only, P3); image name; when an image is wanted: start command and port |
 | Deployment | target; trigger; rollback; health endpoint (required for the Node and Python image skeletons). Recorded, not generated |
@@ -138,7 +138,7 @@ Security by access:
 | Dependabot, grouped | yes | yes |
 | Secret scan (gitleaks) | yes | yes |
 | CodeQL | no | yes |
-| Image scan (Trivy), when an image is built | no | yes |
+| Image scan (Trivy), when an image is wanted and a Dockerfile exists or is generated | no | yes |
 | `SECURITY.md` | yes | yes |
 | A security milestone in the plan | no | yes |
 
@@ -177,7 +177,7 @@ Generated workflows:
 
 - Actions pinned by SHA, concurrency cancel, `persist-credentials: false`, job timeouts. Never `pull_request_target`.
 - CI runs on `pull_request` and on push to the default branch, and calls the one check command. Top-level `permissions: contents: read`.
-- Release triggers on a `vX.Y.Z` tag. Its first job queries the check runs for the tag's commit and fails unless all succeeded, and fails if the changelog lacks the version's section. Only the publish job holds `contents: write` and `packages: write`. It builds and pushes the image to GHCR with version and commit tags and creates the GitHub release with the image digest in its notes.
+- Release triggers on a `vX.Y.Z` tag. Its first job queries the check runs for the tag's commit and fails unless each completed as success, skipped or neutral, and fails if the changelog lacks the version's section. Only the publish job holds `contents: write` and `packages: write`. It builds and pushes the image to GHCR with version and commit tags and creates the GitHub release with the image digest in its notes.
 - Tag protection is part of GitHub hardening, a plan task.
 
 New config keys, all optional, added to core's project contract table in the same commit:
