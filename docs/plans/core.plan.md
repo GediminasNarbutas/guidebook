@@ -96,9 +96,9 @@ Roles: Opus.
 
 ### M5 Publish and install (each step asks first)
 
-- [ ] Create private GitHub repo `guidebook`; push `main` and the tag.
-- [ ] Install `guidebook@guidebook` at user level on this PC; repeat the runtime check once.
-- [ ] Install on the dev VM; confirm `node` is reachable by hooks there.
+- [x] Create private GitHub repo `guidebook`; push `main` and the tag.
+- [x] Install `guidebook@guidebook` at user level on this PC; repeat the runtime check once.
+- [x] Install on the dev VM; confirm `node` is reachable by hooks there.
 - [ ] Owner switches superpowers off.
 
 ## Risks

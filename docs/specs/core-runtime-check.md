@@ -21,4 +21,16 @@ Not checked live:
 
 - The interactive approval prompt for `ask` (in `-p` mode there is nobody to approve, so the command is refused). Checked on first use after install.
 - The position block after an interactive `/compact`. The same script runs for every SessionStart source and is covered by unit tests.
-- Linux. CI runs the tests on ubuntu after the first push; the dev VM install is M5.
+
+## Installed plugin, 2026-12-10
+
+`guidebook@guidebook` 0.1.1 (commit 0634701) installed at user level from the private repo; `claude -p` without `--plugin-dir`.
+
+| Machine | Rules | Position block | Agents / skills | Push at `ask` | Force-push | Result |
+|---|---|---|---|---|---|---|
+| This PC, Windows 11 | 14, full mode | matches | 5 / 7 | needs approval, remote unchanged | blocked | pass |
+| Dev VM, Linux, Node 26.13.1 via fnm | 14, full mode | matches | 5 / 7 | not run | blocked, remote unchanged | pass |
+
+CI on commit 0634701: ubuntu and windows pass on Node 26.
+
+Still not checked on the dev VM: hooks in a session started from a shell that does not load fnm, where `node` would not be found.
