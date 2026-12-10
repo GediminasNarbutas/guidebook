@@ -1,6 +1,6 @@
 # Guidebook project setup: design
 
-Status: draft for owner approval · piece 2 of 5 · 2026-12-10
+Status: approved by owner 2026-12-10 · piece 2 of 5
 
 ## Purpose
 
@@ -29,7 +29,9 @@ One skill, `guidebook:setup`, takes a new or existing project to the point where
 - 2026-12-10, owner: scope "New and existing".
 - 2026-12-10, owner: release depth "CI + tags + image".
 
-Proposed, for approval with this design:
+- 2026-12-10, owner: "approved with P1 to P4, include security.md for both public and private".
+
+Approved proposals:
 
 - P1. A project may keep rules about its own domain (content, data safety, scraping limits). Process rules are guidebook's. A kept rule that loosens autonomy, GateGuard or checks is refused.
 - P2. A release starts only from a `vX.Y.Z` tag the owner approves. No automatic release on a version bump.
@@ -112,7 +114,8 @@ Security by access:
 | Secret scan (gitleaks) | yes | yes |
 | CodeQL | no | yes |
 | Image scan (Trivy), when an image is built | no | yes |
-| `SECURITY.md` and a security milestone in the plan | no | yes |
+| `SECURITY.md` | yes | yes |
+| A security milestone in the plan | no | yes |
 
 ### 4 Preview
 
