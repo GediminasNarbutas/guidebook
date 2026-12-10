@@ -32,6 +32,18 @@ test('rule 16 asks for a description of what each command does', () => {
   assert.match(r16, /what it does/);
 });
 
+test('rule 16 points to the approval offer and keeps its prohibitions; autonomy names the four options', () => {
+  const r16 = rules.find((r) => r.n === 16).line;
+  assert.match(r16, /always allow/);
+  assert.match(r16, /approvals hook/);
+  assert.match(r16, /passes it up/);
+  assert.match(r16, /Never approve a prompt yourself, edit permission settings/);
+  const autonomy = fs.readFileSync(path.join(here, '..', '..', 'autonomy', 'SKILL.md'), 'utf8');
+  for (const o of ["I'll pick 'don't ask again' next time", 'Show me the line to paste', 'Not now', 'Never suggest for this']) {
+    assert.ok(autonomy.includes(o), o);
+  }
+});
+
 test('rule 8 forbids AI attribution in commits and pull requests', () => {
   const r8 = rules.find((r) => r.n === 8).line;
   assert.match(r8, /No AI attribution/);
