@@ -149,11 +149,43 @@ for (const def of ['main', 'develop']) {
     assert.equal(decide(`git -C ../x push --force origin ${def}`, project), 'deny');
   });
 
+  // the literal -C target is trusted only in a single plain git command: shell functions, environment
+  // set at run time and -c config can make git use another repository than the one the guard checks
+  test(`git -C in anything but a single plain git command keeps ${def} denied`, { skip: skipGit }, () => {
+    const { project } = setupFor(def);
+    const cmds = [
+      `git() { shift 2; command git "$@"; }; git -C ../x push origin ${def}`,
+      `git() { command git "\${@:3}"; }; git -C ../x push origin ${def}`,
+      `X=DIR; export "GIT_$X=$PWD/.git"; git -C ../x push origin ${def}`,
+      `X=DIR; export GIT_\${X}=$PWD/.git; git -C ../x push origin ${def}`,
+      `[Environment]::SetEnvironmentVariable('GIT_'+'DIR', '.git'); git -C ../x push origin ${def}`,
+      `git -C ../x -c include.path=../proj/.git/config push origin ${def}`,
+      `git -C ../x -c remote.origin.url=../proj push origin ${def}`,
+      `git -C ../x --config-env=remote.origin.url=U push origin ${def}`,
+      `GIT_CONFIG_COUNT=1 git -C ../x push origin ${def}`,
+      `git -C ../x push origin ${def} && true`,
+      `git -C ../x push origin ${def} | cat`,
+      `git -C ../x:y push origin ${def}`,
+    ];
+    for (const cmd of cmds) assert.equal(decide(cmd, project), 'deny', cmd);
+  });
+
   test(`git -C . is the project: origin/${def} exists, so deny`, { skip: skipGit }, () => {
     const { project } = setupFor(def);
     assert.equal(decide(`git -C . push origin ${def}`, project), 'deny');
   });
 }
+
+// Git Bash rewrites /c/... and other rooted paths for native git, so a rooted -C path without a drive is untrusted
+test('win32: a rooted git -C path without a drive denies', { skip: skipGit || process.platform !== 'win32' }, () => {
+  const { project, x } = setupFor('main');
+  const noDrive = fwd(x).slice(2); // /Users/.../x: lexically x on the project's drive
+  const msys = `/${x[0].toLowerCase()}${noDrive}`;
+  for (const p of [noDrive, noDrive.replace(/\//g, '\\'), msys]) {
+    assert.equal(decide(`git -C ${p} push origin main`, project), 'deny', p);
+  }
+  assert.equal(decide(`git -C ${fwd(x)} push origin main`, project), 'ask');
+});
 
 test('git -C resolves physically through a symlink', { skip: skipGit || process.platform === 'win32' }, () => {
   const { parent, project, x } = setupFor('main');

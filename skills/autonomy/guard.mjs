@@ -244,9 +244,14 @@ const VAL = {
 // where `git -C <arg>` runs, or null when the guard cannot tell. Only a safe literal is trusted: nothing
 // the shell would expand (~ * ? [ ] { } $ backtick, quotes), no leading + - =. Git changes into the
 // physical directory, so on POSIX the result goes through realpath; on Windows a lexical resolve is used.
+// A ':' is allowed only as a drive letter's; on Windows a rooted path without a drive is untrusted
+// (Git Bash rewrites /c/... for native git).
 const UNSAFE_PATH = /[~*?[\]{}$`()<>|&;!^#"'\n\r]/;
 function chdirLiteral(base, arg) {
   if (arg.dyn || UNSAFE_PATH.test(arg.v) || /^[-+=]/.test(arg.v)) return null;
+  const drive = /^[a-z]:[\\/]/i.test(arg.v);
+  if (arg.v.slice(drive ? 2 : 0).includes(':')) return null;
+  if (process.platform === 'win32' && !drive && /^[\\/]/.test(arg.v)) return null;
   try {
     if (process.platform === 'win32') return resolve(base, arg.v);
     return realpathSync(resolve(realpathSync(base), arg.v));
@@ -274,7 +279,7 @@ function parseGit(args, c, out) {
     }
     if (t === '-C') {
       foreign = true;
-      dir = dir && args[i + 1] ? chdirLiteral(dir, args[i + 1]) : null;
+      dir = dir && c.plain && args[i + 1] ? chdirLiteral(dir, args[i + 1]) : null;
       i += 2; continue;
     }
     if (/^--(git-dir|work-tree)/i.test(t)) { foreign = true; dir = null; i += t.includes('=') ? 1 : 2; continue; }
@@ -506,6 +511,13 @@ function flattenStartProcess(rest) {
 // any cd-family command makes the push target unresolved (the guard does not track directories)
 const CD_RE = /\b(?:cd|pushd|popd|chdir|set-location|sl|push-location)\b/i;
 const CD = new Set(['cd', 'pushd', 'popd', 'chdir', 'set-location', 'sl', 'push-location']);
+// a `git -C` target is trusted only in one plain git command: no shell syntax, functions, aliases,
+// GIT_* environment or -c/--config options that could send git to another repository than the guard checks
+const plainGit = (cmd) => {
+  const s = cmd.trim();
+  return /^git(\.exe)?\s/i.test(s) && !/[;&|\n\r(){}$`<>]|GIT_/i.test(s)
+    && !/\b(alias|function|set-alias|sal|nal|new-alias)\b/i.test(s) && !/\s(-c|--config)/.test(s);
+};
 function evalSegment(words, c, depth, weak, out) {
   const ws = words.slice();
   while (ws.length) {
@@ -611,6 +623,7 @@ export function classify(command, opts = {}) {
     dir: typeof opts.cwd === 'string' && opts.cwd && !/\bGIT_(DIR|WORK_TREE)\b/i.test(command) && !CD_RE.test(command)
       ? resolve(opts.cwd) : null,
     foreign: CD_RE.test(command) || /\bGIT_(DIR|WORK_TREE)\b/i.test(command),
+    plain: plainGit(String(command)),
     defaults: (dir) => {
       const k = `d:${dir || ''}`;
       if (!(k in memo)) {
