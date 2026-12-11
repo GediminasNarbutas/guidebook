@@ -47,12 +47,12 @@ test('each of the five types prints exactly the bell', () => {
   }
 });
 
-test('win32: one detached, hidden spawn of powershell.exe with a fixed argument array', () => {
+test('win32: one detached, hidden spawn of powershell.exe by absolute path with a fixed argument array', () => {
   const spawn = fakeSpawn();
-  assert.equal(ping(input(), { platform: 'win32', spawn, env: { PATH: 'x' } }), BELL);
+  assert.equal(ping(input(), { platform: 'win32', spawn, env: { PATH: 'x', SystemRoot: 'D:\\Win' } }), BELL);
   assert.equal(spawn.calls.length, 1);
   const { cmd, args, options } = spawn.calls[0];
-  assert.equal(cmd, 'powershell.exe');
+  assert.equal(cmd, 'D:\\Win\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
   assert.deepEqual(args.slice(0, 4), ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden']);
   assert.equal(args[4], '-Command');
   assert.equal(args.length, 6);
@@ -63,6 +63,34 @@ test('win32: one detached, hidden spawn of powershell.exe with a fixed argument 
   assert.equal(spawn.kids[0].unrefs, 1);
 });
 
+test('win32: without SystemRoot the program is C:\\Windows powershell.exe', () => {
+  const spawn = fakeSpawn();
+  ping(input(), { platform: 'win32', spawn, env: {} });
+  assert.equal(spawn.calls[0].cmd, 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+});
+
+test('the child gets a minimal environment, not the whole one', () => {
+  const spawn = fakeSpawn();
+  const env = { PATH: 'x', SECRET: 's', SystemRoot: 'C:\\W', TEMP: 't', TMP: 'u', USERPROFILE: 'p' };
+  ping(input({ message: 'hi' }), { platform: 'win32', spawn, env });
+  assert.deepEqual(spawn.calls[0].options.env, {
+    SystemRoot: 'C:\\W', TEMP: 't', TMP: 'u', USERPROFILE: 'p', GUIDEBOOK_PING_TEXT: 'hi', GUIDEBOOK_PING_TITLE: 'guidebook',
+  });
+});
+
+test('the text drops bidi controls and lone surrogates and is cut by code points', () => {
+  const spawn = fakeSpawn();
+  ping(input({ message: 'a\u202eb\u2066c\u200fd\ud800e\udc00f' }), { platform: 'win32', spawn, env: {} });
+  assert.equal(spawn.calls[0].options.env.GUIDEBOOK_PING_TEXT, 'abcdef');
+  const s2 = fakeSpawn();
+  ping(input({ message: 'x'.repeat(119) + '\u{1F600}' + 'y' }), { platform: 'win32', spawn: s2, env: {} });
+  assert.equal(s2.calls[0].options.env.GUIDEBOOK_PING_TEXT, 'x'.repeat(119) + '\u{1F600}');
+});
+
+test('a config with a UTF-8 BOM is read', () => {
+  assert.equal(enabled(project('\ufeff{"ping": false}')), false);
+});
+
 test('the argument array is byte-identical for any message; the text travels only in the environment', () => {
   const a = fakeSpawn();
   const b = fakeSpawn();
@@ -71,7 +99,6 @@ test('the argument array is byte-identical for any message; the text travels onl
   assert.deepEqual(a.calls[0].args, b.calls[0].args);
   assert.equal(a.calls[0].options.env.GUIDEBOOK_PING_TEXT, 'first');
   assert.equal(a.calls[0].options.env.GUIDEBOOK_PING_TITLE, 'guidebook');
-  assert.equal(a.calls[0].options.env.PATH, 'x');
   assert.ok(!JSON.stringify(a.calls[0].args).includes('first'));
   assert.ok(!JSON.stringify(b.calls[0].args).includes('Remove-Item'));
 });
@@ -81,7 +108,7 @@ test('the text drops control characters and is cut to 120 characters', () => {
   ping(input({ message: 'a\nb\tc\u001b[31md\u0007e' + 'x'.repeat(200) }), { platform: 'win32', spawn, env: {} });
   const text = spawn.calls[0].options.env.GUIDEBOOK_PING_TEXT;
   assert.ok(text.startsWith('abc[31mde'));
-  assert.equal(text.length, 120);
+  assert.equal(Array.from(text).length, 120);
   assert.doesNotMatch(text, /[\u0000-\u001f\u007f-\u009f]/);
 });
 

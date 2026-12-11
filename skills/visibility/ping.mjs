@@ -25,10 +25,17 @@ const TOAST = [
   `[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show($n)`,
 ].join('; ');
 
+// Control and bidi characters and lone surrogates are dropped; the cut counts code points, so no emoji is split.
+const UNSAFE_TEXT = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+const cleanText = (m) => (typeof m === 'string' ? Array.from(m.replace(UNSAFE_TEXT, '')).slice(0, TEXT_MAX).join('') : '');
+// the child sees only what PowerShell needs plus the two texts
+const KEEP = ['SystemRoot', 'TEMP', 'TMP', 'USERPROFILE'];
+
 // False only when .guidebook/config.json holds "ping": false; a missing or malformed file is on.
 export function enabled(projectDir) {
   try {
-    return JSON.parse(fs.readFileSync(path.join(projectDir, '.guidebook', 'config.json'), 'utf8')).ping !== false;
+    const raw = fs.readFileSync(path.join(projectDir, '.guidebook', 'config.json'), 'utf8').replace(/^\ufeff/, '');
+    return JSON.parse(raw).ping !== false;
   } catch {
     return true;
   }
@@ -41,12 +48,15 @@ export function ping(input, { platform = process.platform, spawn = nodeSpawn, en
     if (typeof input.cwd === 'string' && input.cwd && !enabled(findProjectRoot(input.cwd))) return '';
     if (platform === 'win32') {
       try {
-        const clean = typeof input.message === 'string' ? input.message.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').slice(0, TEXT_MAX) : '';
-        const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', TOAST], {
+        const clean = cleanText(input.message);
+        const childEnv = {};
+        for (const k of KEEP) if (env[k] !== undefined) childEnv[k] = env[k];
+        const exe = `${env.SystemRoot || 'C:\\Windows'}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
+        const child = spawn(exe, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', TOAST], {
           detached: true,
           windowsHide: true,
           stdio: 'ignore',
-          env: { ...env, GUIDEBOOK_PING_TEXT: clean.trim() ? clean : input.notification_type, GUIDEBOOK_PING_TITLE: TITLE },
+          env: { ...childEnv, GUIDEBOOK_PING_TEXT: clean.trim() ? clean : input.notification_type, GUIDEBOOK_PING_TITLE: TITLE },
         });
         child.on?.('error', () => {});
         child.unref();
