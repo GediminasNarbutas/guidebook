@@ -168,7 +168,7 @@ function afterCommit(input, git) {
   const touched = (git(root, ['diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD']) || '').split('\n').map((l) => l.trim());
   const stale = plans(root).filter((p) => touched.includes(p) && pageHash(root, p) !== textHash(read(path.join(root, p))));
   if (!stale.length) return '';
-  const text = `Plan committed with a stale page: ${stale.join(', ')}. Run page.mjs for it and commit the page (guidebook:visibility).`;
+  const text = `Plan committed with a stale page: ${names(stale.map((plan) => ({ plan }))).text}. Run page.mjs for it and commit the page (guidebook:visibility).`;
   return out('PostToolUse', text.slice(0, NOTICE_MAX));
 }
 
