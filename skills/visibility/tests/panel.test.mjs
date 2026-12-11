@@ -230,6 +230,15 @@ test('a branch name and a pull request title with markup are escaped', () => {
   assert.ok(html.includes('&quot;&#39;&amp;'));
 });
 
+test('plan position is cut to 120 characters with the full text escaped in title; path shows two segments', () => {
+  const long = `<b>${'x'.repeat(200)}`;
+  const html = render({ worktrees: [{ path: 'C:\\a\\b\\c\\wt', branch: 'b', dirty: false, ahead: 0, behind: 0, plan: { milestone: 'M1', task: long }, differs: false, rules: { block: 'same', config: 'same' } }] });
+  assert.ok(html.includes(`title="&lt;b&gt;${'x'.repeat(200)}"`));
+  assert.ok(html.includes(`M1: &lt;b&gt;${'x'.repeat(116)}\u2026</span>`));
+  assert.ok(html.includes('title="C:\\a\\b\\c\\wt">c/wt</code>'));
+  assert.ok(!html.includes('<b>'));
+});
+
 test('markup also stays escaped through the server route', async () => {
   const root = makeProject('two-worktrees');
   const evil = '<script>alert(1)</script>';

@@ -32,3 +32,23 @@ Read the notice or run `status.mjs .`, then handle each plan by state:
 - map out of date: run `node map.mjs .` and commit the map with its page.
 
 After a merge to the default branch, the session that merged, or the next main session on that branch, catches up. A branch other than the default never publishes.
+
+## Map
+
+`node map.mjs .` writes `docs/plans/harness.plan.md` from guidebook's rules, hooks and agents and the project config; never edit it by hand. Regenerate when the notice says the map is out of date (P4: its inputs changed and the installed plugin is not older than the one recorded) and commit the map with its page. A stop (exit 1, credential or size) is reported, not worked around.
+
+## Pages
+
+A plan change and its page go in one commit: the committing agent runs `node page.mjs . [plan]` (no plan: all plans) and commits both together, on any branch. Pages are generated, never edited by hand.
+
+## Full mode (P10)
+
+The generators write only in full mode (a plan and `.guidebook/` exist) or when the owner asks: then add `--force` to `map.mjs` and `page.mjs`. In light mode they report `skipped` and the notices stay silent; the panel works in both.
+
+## Panel
+
+On request: `node panel.mjs .` (from the project root) prints `{"url": ...}`; give the owner that address. It binds 127.0.0.1, default port 4519 (the next free port if taken), is read-only and exits after 30 minutes without a request. Stop only the process you started. On the dev VM the owner opens the address through VS Code port forwarding: forward the port shown in the address; the forwarded local port may differ and still works. In the browser pane, open the address as given.
+
+## Sync
+
+Rule sync compares each worktree's `CLAUDE.md` guidebook block and `.guidebook/config.json` with the default branch. When the panel or the owner reports `differs`, merge the default branch into that branch only on request, then run the checks.

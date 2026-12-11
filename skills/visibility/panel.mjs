@@ -141,16 +141,18 @@ export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 const table = (head, rows) => (rows.length
   ? `<div class="wrap"><table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
   : '<p class="note">None.</p>');
+const cut = (t, n = 120) => (t.length > n ? `${t.slice(0, n - 1)}\u2026` : t);
+const tail = (p) => String(p ?? '').split(/[\\/]+/).filter(Boolean).slice(-2).join('/');
 const num = (n) => (n === null || n === undefined ? 'unknown' : esc(n));
 
 // The state as escaped HTML. Every value goes through esc; links only for https addresses.
 export function render(s) {
   const wt = (s.worktrees ?? []).map((w) => [
-    `<code>${esc(w.branch ?? '(detached)')}</code>`,
-    `<code>${esc(w.path)}</code>`,
+    `<code class="nowrap">${esc(w.branch ?? '(detached)')}</code>`,
+    `<code title="${esc(w.path)}">${esc(tail(w.path))}</code>`,
     w.dirty === null ? 'unknown' : w.dirty ? '<span class="warn">dirty</span>' : '<span class="ok">clean</span>',
     `+${num(w.ahead)} / -${num(w.behind)}`,
-    w.plan ? `${esc(w.plan.milestone ?? 'unknown')}: ${esc(w.plan.task)}` : '<span class="muted">none or all ticked</span>',
+    w.plan ? `<span title="${esc(w.plan.task)}">${esc(w.plan.milestone ?? 'unknown')}: ${esc(cut(String(w.plan.task ?? '')))}</span>` : '<span class="muted">none or all ticked</span>',
     w.differs === null ? 'unknown' : w.differs ? '<span class="warn">differs</span>' : 'same',
     `block ${esc(w.rules?.block)}, config ${esc(w.rules?.config)}`,
   ]);
