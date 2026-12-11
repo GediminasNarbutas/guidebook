@@ -70,6 +70,8 @@ All hooks: JSON on stdin, JSON on stdout, exit 0. Common stdin fields: `session_
 ```
 
 - Guidebook never emits `decision` or `updatedPermissions` here either.
+- A second group, matcher `Bash|PowerShell`, runs `skills/visibility/status.mjs notice`. Stdin read: `tool_name`, `tool_input.command`, `cwd`. It returns at once unless the command contains `git commit`; then it runs one `git diff-tree --no-commit-id --name-only -r HEAD` and, only when the commit touched a plan file whose page is stale, prints the same `additionalContext` shape naming the plan. It never blocks, never prints a permission decision and is silent otherwise.
+- Context added here: `additionalContext` inside `hookSpecificOutput` with `hookEventName` `PostToolUse`; Claude Code puts the string next to the tool result as a system reminder. Plain stdout is not added for this event. Each string is capped at 10,000 characters; the notice stays under 300. Source: https://code.claude.com/docs/en/hooks (read 2026-12-11; the tool_response field was not in the part read and is not used). If a runtime check shows PostToolUse context is dropped, the fallback is the SessionStart notice alone.
 - Unconfirmed: whether PostToolUse fires for an approved command that exits non-zero (if not, the approval reads as a denial and `PostToolUseFailure` is added); and the desktop app's dialog, as above.
 
 ## hooks/hooks.json
@@ -78,6 +80,7 @@ All hooks: JSON on stdin, JSON on stdout, exit 0. Common stdin fields: `session_
 {"description":"...","hooks":{"<Event>":[{"matcher":"...","hooks":[{"type":"command","command":"node \"${CLAUDE_PLUGIN_ROOT}/path/script.mjs\"","timeout":30}]}]}}
 ```
 
+- Visibility adds two entries: a second SessionStart command (`status.mjs notice`, next to `inject.mjs session`) and a second PostToolUse group (`status.mjs notice`, matcher `Bash|PowerShell`). The description is unchanged.
 - Default command timeout is 600 seconds; guidebook hooks set 10.
 - `Bash|PowerShell` is a valid matcher.
 
