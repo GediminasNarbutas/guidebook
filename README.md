@@ -75,6 +75,17 @@ Example, the rules used for this repository:
 - A rule for a script runner (`npm test`, `npm run`, `make`) covers whatever that script later becomes. Save one only for scripts you review.
 - Leave out push, pull request, merge, tag, `gh`, `docker` and `ssh`: they reach outside the folder and stay asked.
 
+## Pings
+
+When a session waits on you (a permission prompt, a question, idle input) you get a ping. Not at every turn end.
+
+- Every system: a terminal bell, also in the local terminal over SSH.
+- Windows: a toast titled `guidebook`.
+- Phone: the agent's `PushNotification` call, only when Remote Control is connected.
+- `ping: false` in `.guidebook/config.json` turns the toast and the bell off. Nothing leaves the machine through the hook.
+
+Estimates and limits: before a run expected to take about a minute, the agent gives a rough estimate and a limit of two to three times it. A job past its limit is killed, restarted once, then reported (rule 17).
+
 ## See the project
 
 - Map: `docs/plans/harness.plan.md` is generated from the rules, hooks, agents and config. Committed; never edited by hand.

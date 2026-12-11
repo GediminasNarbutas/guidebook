@@ -111,8 +111,9 @@ One file, one source. Each rule is one or two lines, points to the skill holding
 
 - SessionStart (startup, resume, clear, compact): `inject.mjs` injects the rules plus the position block from `position.mjs`. Rules target 7,000 characters; a test fails if rules plus the largest position block exceed 9,500.
 - PermissionRequest and PostToolUse (same matcher as PreToolUse): `approvals.mjs request` and `approvals.mjs done` count repeated approvals of one command kind and print a suggestion at every multiple of `approvalSuggest`; they only record, never decide a prompt. Design: `docs/plans/approvals.plan.md`.
+- Notification (`permission_prompt`, `idle_prompt`, `elicitation_dialog`, `elicitation_url_dialog`, `agent_needs_input`): `skills/visibility/ping.mjs` prints the terminal bell and, on Windows, starts a toast. Off with `ping: false`. Design: part 5 of `docs/specs/2026-12-10-visibility-design.md`.
 - SubagentStart: `inject.mjs` injects only the `all` rules (target 2,000 characters). If SubagentStart cannot add context, the fallback is the briefing template in `guidebook:workflow`.
-- Two modes. Full: the project has a plan file or `.guidebook/`. Light: anything else; only rules 2, 8, 9, 10, 11, 12, 15, 16 are injected, plus one line saying no plan was found.
+- Two modes. Full: the project has a plan file or `.guidebook/`. Light: anything else; only rules 2, 8, 9, 10, 11, 12, 15, 16, 17 are injected, plus one line saying no plan was found.
 - Process precedence: in full mode guidebook's plan, agents and gate are the process. Other process plugins are used for technique inside it, not to replace it.
 
 Rules:
@@ -133,6 +134,7 @@ Rules:
 14. `main` Use the ECC skill or agent that fits the action (see `guidebook:ecc-map`).
 15. `all` Finish the goal: a task is not stopped until its goal is met and proven, locally and in CI/CD. A failure goes to analysis, fix, review and another run. Stop only for the owner's input, no alternative left, or a change to the approved design, a recorded decision or the plan's goals.
 16. `all` Permission prompts: for a command that stays inside the project folder and contacts no remote, ask the owner once to choose "always allow" in Claude Code's prompt, or to save the allow rule themselves. When the approvals hook reports repeated approvals of one command prefix, the agent offers once with four options: "I'll pick 'don't ask again' next time", "Show me the line to paste", "Not now", "Never suggest for this"; a subagent passes it up. The agent never approves a prompt, edits permission settings, changes the permission mode or disables a hook. Commands outside the folder, on the network or outward are never part of "always" and follow `guidebook:autonomy`. The main session tells the owner which subagent waits and for what command. Every command sent for approval carries a description of what it does and to what; a bare command is never sent.
+17. [main,light] **Pings and time limits.** When the session stops and waits on the owner (a question, a confirmation, a blocker), call PushNotification, if the session has it, with one line saying what is needed; the tool decides delivery. Not for routine progress. With nothing to confirm, continue. Before running or delegating anything expected to take over about a minute (tests, scripts, agents, CI watches), tell the owner a rough estimate and the limit, and set the tool timeout or agent time limit to two to three times the estimate. Long jobs run in the background with a wake-up, not polled. Do not judge a result before the estimate has passed. A job past its limit is killed, restarted once, then reported. See guidebook:workflow.
 
 ### Agents
 
@@ -187,6 +189,7 @@ PreToolUse hook, `guard.mjs`, on Bash, PowerShell and the file-editing tools. An
 | `targets` | none | OS list the project must build and pass on (`linux`, `windows`, `macos`). Read by setup and generated CI |
 | `access` | `private` | `private` or `public`. Read by setup |
 | `approvalSuggest` | `10` | Whole number. After this many approvals in a row of one kind of command, and at every multiple, the agent offers to make it permanent or to stop asking. `0` is off; any other value reads as 10. Read by `skills/autonomy/approvals.mjs` |
+| `ping` | `true` | `false` is off: the Notification hook's toast and bell. Rule 17 is not affected. Read by `skills/visibility/ping.mjs` |
 
 With no plan file, core creates nothing: answers are given in the reply and the agent offers to run setup.
 

@@ -348,6 +348,29 @@ svg .zone{fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:6 5}
 </section>
 
 <section>
+  <h2>5 · Pings and time limits</h2>
+  <p class="muted">Added 2026-12-11 by the owner's request. The owner is pinged only when the session waits on them, never at every turn end.</p>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Channel</th><th>Where</th><th>How</th></tr></thead>
+    <tbody>
+      <tr><td>Desktop toast</td><td>Windows only</td><td>Notification hook, <code>ping.mjs</code>: built-in Windows PowerShell, no module, started detached and hidden so the hook returns at once</td></tr>
+      <tr><td>Terminal bell</td><td>Every platform, and the local terminal over SSH</td><td>The same hook prints <code>{"terminalSequence":"\u0007"}</code></td></tr>
+      <tr><td>Phone</td><td>Only when Remote Control is connected</td><td>Rule 17: the main session calls <code>PushNotification</code>; the tool decides delivery and skips itself when the owner is at the terminal</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="grid">
+    <div class="grp" style="border-top-color:var(--warn)"><h3>Hook</h3><p><code>Notification</code>, matcher <code>permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input</code>, timeout 10. It cannot block; only <code>terminalSequence</code> of its output is used.</p></div>
+    <div class="grp" style="border-top-color:var(--warn)"><h3>Text</h3><p>The notification's <code>message</code> without control characters, at most 120 characters; title <code>guidebook</code>. The text reaches PowerShell through an environment variable, never through the command line.</p></div>
+    <div class="grp" style="border-top-color:var(--warn)"><h3>No network</h3><p>Nothing leaves the machine through the hook: no network call.</p></div>
+    <div class="grp" style="border-top-color:var(--warn)"><h3>Off switch</h3><p><code>ping</code> in <code>.guidebook/config.json</code>, <code>true</code> by default; <code>false</code> silences toast and bell. It does not change rule 17.</p></div>
+    <div class="grp" style="border-top-color:var(--warn)"><h3>Time limits</h3><p>Rule 17, main session: before a run or a delegation expected to take over about a minute, the owner gets a rough estimate and the limit; the tool timeout or agent time limit is two to three times the estimate; long jobs run in the background with a wake-up; a result is not judged before the estimate has passed; a job past its limit is killed, restarted once, then reported. Subagents get the limit through the briefing template in <code>guidebook:workflow</code>.</p></div>
+    <div class="grp" style="border-top-color:var(--warn)"><h3>Checked at runtime</h3><p>Not stated by the Claude Code docs: whether Notification fires in <code>claude -p</code> and for subagents. A question asked with AskUserQuestion is covered by <code>idle_prompt</code> after about 60 seconds.</p></div>
+  </div>
+</section>
+
+<section>
   <h2>Rule sync across worktrees</h2>
   <div class="tablewrap">
   <table>
@@ -478,6 +501,7 @@ svg .zone{fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:6 5}
     <div><b>M3</b>Status, PostToolUse and SessionStart notices, publishing procedure with catch-up</div>
     <div><b>M4</b>Control panel</div>
     <div><b>M5</b>Skill procedure, gate line, ECC map row, PostToolUse row in <code>docs/specs/hook-contracts.md</code></div>
+    <div><b>M5b</b>Pings and time limits: Notification hook <code>ping.mjs</code>, config key <code>ping</code>, rule 17</div>
     <div><b>M6</b>Gate: runtime check on guidebook with a throwaway test page, early push of the feature branch (asked), runtime check on the dev VM, review</div>
   </div>
 </section>

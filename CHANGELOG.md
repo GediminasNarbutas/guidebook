@@ -6,7 +6,9 @@
 - Two new hook entries: SessionStart and PostToolUse (Bash and PowerShell) run `skills/visibility/status.mjs notice`. They only add context.
 - Workflow gate point 6: plan pages current before the merge, artifact published after it or shown behind.
 - ECC map drops the plan canvas row.
-- Guard: the first push of a default branch from another repository is asked, not blocked.
+- Notification hook `skills/visibility/ping.mjs`: when a session waits on you, a Windows toast and a terminal bell. Config key `ping` in `.guidebook/config.json`, default `true`; `false` silences toast and bell.
+- Rule 17, Pings and time limits: the main session calls `PushNotification` when it waits on you; before a long run it gives a rough estimate and a time limit.
+- Guard: the first push of a default branch from another repository is asked when the command is a single plain `git -C <path> push`; anything else, including a `cd`, stays blocked.
 
 ## 0.3.1 - 2026-12-10
 
