@@ -169,6 +169,7 @@ Roles: Haiku (`guidebook:chore-runner`) for the version task; Opus main session 
 16. 2026-12-11, owner, when to ping: "Only when it waits on you (Recommended)": permission prompts, a question, idle waiting for input; not at every turn end.
 17. 2026-12-11, owner, release: "In 0.4.0 with piece 3 (Recommended)".
 18. 2026-12-11, owner: "if there's nothing to confirm from user - continue execution".
+19. 2026-12-11, owner, guard bypass found on main: "Quick fix" (a 0.3.2 release from main, then merged into this branch). Server-side backstop: "Turn on protections" (branch protection on `main`: pull request and both CI checks required, no force-push, no deletion, admins included).
 
 Planner decisions (2026-12-10, not the owner's):
 
