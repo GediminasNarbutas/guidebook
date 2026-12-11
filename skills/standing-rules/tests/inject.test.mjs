@@ -21,9 +21,9 @@ test('size cap: core.md at or under 7000 characters', () => {
   assert.ok(rulesText.length <= 7000, `length ${rulesText.length}`);
 });
 
-test('exactly 16 rules numbered 1 to 16', () => {
-  assert.equal(rules.length, 16);
-  assert.deepEqual(rules.map((r) => r.n), Array.from({ length: 16 }, (_, i) => i + 1));
+test('exactly 17 rules numbered 1 to 17', () => {
+  assert.equal(rules.length, 17);
+  assert.deepEqual(rules.map((r) => r.n), Array.from({ length: 17 }, (_, i) => i + 1));
 });
 
 test('rule 16 asks for a description of what each command does', () => {
@@ -57,8 +57,8 @@ test('every rule has a valid tag set', () => {
   }
 });
 
-test('light rules are exactly 2, 8, 9, 10, 11, 12, 15, 16', () => {
-  assert.deepEqual(rules.filter((r) => r.light).map((r) => r.n), [2, 8, 9, 10, 11, 12, 15, 16]);
+test('light rules are exactly 2, 8, 9, 10, 11, 12, 15, 16, 17', () => {
+  assert.deepEqual(rules.filter((r) => r.light).map((r) => r.n), [2, 8, 9, 10, 11, 12, 15, 16, 17]);
 });
 
 test('every guidebook pointer names a known skill', () => {
@@ -71,11 +71,11 @@ test('no em dashes in core.md', () => {
   assert.ok(!rulesText.includes('\u2014'));
 });
 
-test('full mode session: header, 16 rules without tags, position', () => {
+test('full mode session: header, 17 rules without tags, position', () => {
   const ctx = buildContext({ kind: 'session', mode: 'full', rulesText, position: 'POS-BLOCK', model: 'claude-opus-4' });
   assert.ok(ctx.startsWith('Guidebook standing rules (full mode)'));
   assert.ok(ctx.includes('POS-BLOCK'));
-  assert.equal([...ctx.matchAll(/^\d+\. /gm)].length, 16);
+  assert.equal([...ctx.matchAll(/^\d+\. /gm)].length, 17);
   assert.doesNotMatch(ctx, /\[(all|main)(,light)?\]/);
   assert.doesNotMatch(ctx, /expect Opus/);
 });
@@ -96,7 +96,7 @@ test('full mode: fable and opus (any case) get no model line', () => {
 test('light mode session: only light rules, setup line, no position', () => {
   const ctx = buildContext({ kind: 'session', mode: 'light', rulesText, position: 'POS-BLOCK', model: 'claude-opus-4' });
   assert.ok(ctx.startsWith('Guidebook standing rules (light mode: no plan found in this project)'));
-  assert.deepEqual([...ctx.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1])), [2, 8, 9, 10, 11, 12, 15, 16]);
+  assert.deepEqual([...ctx.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1])), [2, 8, 9, 10, 11, 12, 15, 16, 17]);
   assert.match(ctx, /No plan found in this project\. Offer the owner to run guidebook:setup\./);
   assert.doesNotMatch(ctx, /run project setup/i);
   assert.ok(!ctx.includes('POS-BLOCK'));
@@ -193,7 +193,7 @@ test('safePosition: a failure inside the position block yields Position: unavail
   assert.equal(out, 'Position: unavailable');
   const ctx = buildContext({ kind: 'session', mode: 'full', rulesText, position: out, model: 'claude-opus-4' });
   assert.match(ctx, /Position: unavailable/);
-  assert.equal([...ctx.matchAll(/^\d+\. /gm)].length, 16);
+  assert.equal([...ctx.matchAll(/^\d+\. /gm)].length, 17);
 });
 
 test('unknown kind: exit 0, empty stdout, note on stderr', () => {
@@ -224,4 +224,14 @@ test('rule wording: subagents report questions, scoped rules, default-branch exc
   assert.match(byN(16), /always allow/);
   assert.match(byN(16), /never approve a prompt yourself, edit permission settings/i);
   assert.match(byN(16), /See guidebook:autonomy\.$/);
+});
+
+test('rule 17: main scope, light, pings and time limits wording', () => {
+  const r = rules.find((x) => x.n === 17);
+  assert.equal(r.scope, 'main');
+  assert.equal(r.light, true);
+  for (const re of [/PushNotification/, /Not for routine progress/, /With nothing to confirm, continue/, /rough estimate/, /two to three times/, /killed, restarted once, then reported/]) {
+    assert.match(r.line, re);
+  }
+  assert.match(r.line, /See guidebook:workflow\.$/);
 });
