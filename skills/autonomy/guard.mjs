@@ -39,17 +39,36 @@ function isSep(c) {
   return k === 32 || k === 9 || k === 11 || k === 12 || k === 0xa0 || (k >= 0x2000 && k <= 0x200b) || k === 0x3000;
 }
 
+// a bash brace list {a,b} the guard can expand: one level, commas, no range, quote, space or glob
+function braceList(src, i) {
+  let comma = false;
+  for (let k = i + 1, lim = Math.min(src.length, i + 257); k < lim; k++) {
+    const d = src[k];
+    if (d === '}') return comma ? k : -1;
+    if (d === ',') comma = true;
+    else if (isSep(d) || '\'"\\$`{\n\r;|&()<>*?[]%'.includes(d) || (d === '.' && src[k + 1] === '.')) return -1;
+  }
+  return -1;
+}
+
+// word: v value, q quoted, dyn holds $ or a substitution, lit means the shell runs it as written
+// (no unquoted $, substitution, glob, % or unexpanded brace)
 function tokenize(src, mode) {
   const segments = [];
   const subs = [];
   let words = [];
-  let buf = '', has = false, quoted = false, dyn = false, redirect = false, braces = 0;
+  let buf = '', has = false, quoted = false, dyn = false, lit = true, redirect = false, braces = 0, bs = -1, be = -1;
   const flush = () => {
     if (has) {
       if (redirect) redirect = false; // target of > or <: not an argument
-      else words.push({ v: buf, q: quoted, dyn });
+      else if (bs >= 0) {
+        for (const item of buf.slice(bs + 1, be).split(',')) {
+          const v = buf.slice(0, bs) + item + buf.slice(be + 1);
+          if (v) words.push({ v, q: quoted, dyn, lit });
+        }
+      } else words.push({ v: buf, q: quoted, dyn, lit });
     }
-    buf = ''; has = false; quoted = false; dyn = false; braces = 0;
+    buf = ''; has = false; quoted = false; dyn = false; lit = true; braces = 0; bs = -1;
   };
   const endSeg = () => {
     flush();
@@ -85,13 +104,13 @@ function tokenize(src, mode) {
         if (d === '$' && src[i + 1] === '(') {
           const end = matchParen(src, i + 1);
           subs.push(src.slice(i + 2, end));
-          buf += src.slice(i, end + 1); dyn = true; i = end + 1; continue;
+          buf += src.slice(i, end + 1); dyn = true; lit = false; i = end + 1; continue;
         }
         if (d === '`' && mode === 'bash') {
           const end = src.indexOf('`', i + 1);
-          if (end > 0) { subs.push(src.slice(i + 1, end)); buf += src.slice(i, end + 1); dyn = true; i = end + 1; continue; }
+          if (end > 0) { subs.push(src.slice(i + 1, end)); buf += src.slice(i, end + 1); dyn = true; lit = false; i = end + 1; continue; }
         }
-        if (d === '$') dyn = true;
+        if (d === '$') { dyn = true; lit = false; }
         buf += d; i++;
       }
       i++;
@@ -113,11 +132,11 @@ function tokenize(src, mode) {
         i++; continue;
       }
       const end = src.indexOf('`', i + 1);
-      if (end > 0) { subs.push(src.slice(i + 1, end)); buf += src.slice(i, end + 1); has = true; dyn = true; i = end + 1; continue; }
+      if (end > 0) { subs.push(src.slice(i + 1, end)); buf += src.slice(i, end + 1); has = true; dyn = true; lit = false; i = end + 1; continue; }
       buf += c; has = true; i++; continue;
     }
     if (c === '$') {
-      has = true; dyn = true;
+      has = true; dyn = true; lit = false;
       if (src[i + 1] === '(') {
         const end = matchParen(src, i + 1);
         subs.push(src.slice(i + 2, end));
@@ -144,7 +163,11 @@ function tokenize(src, mode) {
       continue;
     }
     if (c === '{') {
-      if (has) { buf += c; braces++; i++; continue; }
+      if (mode === 'bash' && bs < 0) {
+        const k = braceList(src, i);
+        if (k > 0) { bs = buf.length; buf += src.slice(i, k + 1); be = buf.length - 1; has = true; i = k + 1; continue; }
+      }
+      if (has) { buf += c; braces++; if (mode === 'bash') lit = false; i++; continue; }
       // brace expansion {a,b}: a close brace within 256 characters, no space or quote inside
       let expand = false, comma = false;
       for (let k = i + 1, lim = Math.min(n, i + 257); k < lim; k++) {
@@ -153,13 +176,14 @@ function tokenize(src, mode) {
         if (d === "'" || d === '"' || isSep(d) || d === '\n' || d === '\r') break;
         if (d === ',' || (d === '.' && src[k + 1] === '.')) comma = true;
       }
-      if (expand) { buf += c; has = true; braces++; i++; continue; }
+      if (expand) { buf += c; has = true; braces++; if (mode === 'bash') lit = false; i++; continue; }
       endSeg(); i++; continue;
     }
     if (c === '}') {
       if (braces > 0) { buf += c; braces--; i++; continue; }
       endSeg(); i++; continue;
     }
+    if (mode === 'bash' && '*?[]%'.includes(c)) lit = false;
     buf += c; has = true; i++;
   }
   endSeg();
@@ -270,6 +294,7 @@ function parseGit(args, c, out) {
     break;
   }
   if (!args[i]) return;
+  if (!args[i].lit) out.push(F('unsure', 'dynamic-command', 'This git subcommand is built at run time, so the guard cannot resolve it'));
   const sub = args[i].v.toLowerCase();
   const rest = args.slice(i + 1);
   const [vs, vl] = VAL[sub] || VAL.other;
@@ -285,6 +310,7 @@ function parseGit(args, c, out) {
     out.push(F('unsure', 'unknown-target', 'A -c override changes where this push goes, so the guard cannot resolve the target'));
   }
   if (sub === 'push' && rest.some(isSplat)) out.push(F('unsure', 'splat', UNRESOLVED_ARGS));
+  if (sub === 'push' && rest.some((w) => !w.lit)) out.push(F('unsure', 'dynamic-command', UNRESOLVED_ARGS));
   if (sub === 'subtree' && rest.some((w) => w.v.toLowerCase() === 'push')) {
     out.push(F('unsure', 'unknown-target', 'git subtree push has a target the guard cannot resolve'));
   }
@@ -297,6 +323,10 @@ function parseGit(args, c, out) {
     const readOnly = flags.some((f) => f.long && /^(get|get-all|get-regexp|list|unset|unset-all)$/.test(f.name))
       || flags.some((f) => !f.long && (f.name === 'l'));
     if (key && !readOnly) out.push(F('deny', 'skip-checks', 'Changing git hooks (core.hooksPath)'));
+    const alias = pos.findIndex((w) => /^alias\./i.test(w.v));
+    if (alias >= 0 && pos.length > alias + 1 && !readOnly) {
+      out.push(F('unsure', 'alias', 'A git alias defined with git config (it can run anything)'));
+    }
   }
 }
 
@@ -389,6 +419,7 @@ function parseGh(args, out) {
     const a = t[i];
     if (a === '-R' || a === '--repo' || a === '--hostname') { i++; continue; }
     if (a.startsWith('-')) continue;
+    if (!args[i].lit) out.push(F('unsure', 'dynamic-command', 'This gh command is built at run time, so the guard cannot resolve it'));
     p.push(a.toLowerCase());
   }
   const [g, v] = p;
@@ -440,11 +471,29 @@ function parseGh(args, out) {
 }
 
 // ---------------------------------------------------------------- walking the command
+const DEFINES = /\b(?:alias|function|filter|set-alias|sal|nal|new-alias)\b|\w\s*\(\s*\)/i;
+// PowerShell computed call: & (...), .(...), iex (...)
+const PS_CALL = /(?:^|[\s;|{(])[&.]\s*\(|\b(?:iex|invoke-expression)\s*\(/i;
+const UNRESOLVED = new Set(['dynamic-command', 'stdin-code', 'piped-args', 'definition']);
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// deny-class markers on a command the guard cannot resolve
+function dangerous(text, defaults) {
+  const names = [...defaults].map(esc).join('|');
+  return /--force|--mirror|--no-verify|--admin/.test(text) || /hookspath/i.test(text)
+    || new RegExp(`\\bpush\\b[^;&|\\n]*?(\\b(${names})\\b|\\s-[A-Za-z]*f)`).test(text);
+}
+
 function evalString(str, c, depth, weak, out) {
   if (++c.nodes > MAX_NODES) throw new Error('command too complex');
   if (depth > MAX_DEPTH) {
     if (/\b(git|gh)\b/i.test(str)) out.push(F('unsure', 'nested', 'This command is nested too deeply to inspect', { weak: true }));
     return;
+  }
+  // a function or alias that runs git or gh: later words may call it
+  // (quoted text and weak strings are data, not code; alias.name is a git config key, judged in parseGit)
+  const bare = str.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '_').replace(/\balias\.|--?filter\b/gi, '');
+  if (!weak && DEFINES.test(bare) && /\b(git|gh)\b/i.test(str)) {
+    out.push(F('unsure', 'definition', 'This command defines a function or alias that runs git or gh'));
   }
   for (const mode of ['bash', 'ps']) {
     const { segments, subs } = tokenize(str, mode);
@@ -471,10 +520,21 @@ function flattenStartProcess(rest) {
       const nm = x.v.slice(1).toLowerCase();
       if (SP_PARAMS.some((p) => p.startsWith(nm))) continue;
     }
-    for (const part of x.v.split(',')) if (part) flat.push({ v: part, q: x.q, dyn: x.dyn });
+    for (const part of x.v.split(',')) if (part) flat.push({ v: part, q: x.q, dyn: x.dyn, lit: x.lit });
   }
   return flat;
 }
+
+const PS_VAR = /^\$(?:[A-Za-z_]\w*:)?[A-Za-z_]\w*$/;
+// test brackets; PowerShell ForEach-Object, Where-Object and $? (a number in bash)
+const LIT_OK = new Set(['[', '[[', '%', '?', '$?']);
+// PowerShell condition such as ($x -eq 0) or ($_.Length -gt 1): in bash git and gh would stop at the
+// unknown flag (-or is left out: git reads it as -o r)
+const PS_COND = /^\$(?:[A-Za-z_]\w*:)?[A-Za-z_]\w*(?:\.\w+)*$/;
+const PS_OP = /^-(eq|ne|gt|ge|lt|le|like|notlike|match|notmatch|contains|notcontains|in|notin|is|isnot|and|xor|not)$/i;
+const DYNAMIC = 'This command runs a program the guard cannot resolve';
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'pwsh', 'powershell', 'cmd']);
+const CODE_FLAG = /^(-\w*c|-command|-file|-f|-e|-enc\w*)$/i;
 
 function evalSegment(words, c, depth, weak, out) {
   const ws = words.slice();
@@ -490,13 +550,20 @@ function evalSegment(words, c, depth, weak, out) {
       // c="git push origin f": the value may be run later, so judge it as a weak finding
       if (spaced) evalString(val, c, depth + 1, true, out);
       // PowerShell: $r=git push origin f runs git
-      if (w.v.startsWith('$') && val && !spaced) { ws[0] = { v: val, q: w.q, dyn: w.dyn }; continue; }
+      if (w.v.startsWith('$') && val && !spaced) {
+        ws[0] = { v: val, q: w.q, dyn: w.dyn, lit: !/[$`*?[\]{}%]/.test(val) }; continue;
+      }
       ws.shift(); continue;
     }
+    // PowerShell: $r = git push origin f, $env:X += 1
+    if (PS_VAR.test(w.v) && ws[1] && /^[-+*/%]?=$/.test(ws[1].v)) { ws.splice(0, 2); continue; }
     if (!w.q && KEYWORDS.has(w.v.toLowerCase())) { ws.shift(); continue; }
     break;
   }
   if (!ws.length) return;
+  // a program named by $, a substitution, a glob or an unexpanded brace: the guard cannot tell what runs
+  const cond = PS_COND.test(ws[0].v) && ws[1] && PS_OP.test(ws[1].v);
+  if (!ws[0].lit && !LIT_OK.has(ws[0].v) && !cond) out.push(F('unsure', 'dynamic-command', DYNAMIC));
   const c0 = exeName(ws[0].v);
   const from = out.length;
   if (c0 === 'git') parseGit(ws.slice(1), c, out);
@@ -505,9 +572,16 @@ function evalSegment(words, c, depth, weak, out) {
   else {
     const wrapper = WRAPPERS.has(c0);
     const w2 = weak || !wrapper;
+    const args = ws.slice(1);
+    // a shell or iex with no code argument runs whatever arrives on stdin
+    if ((SHELLS.has(c0) && args.every((x) => x.v.startsWith('-') && !CODE_FLAG.test(x.v)))
+      || ((c0 === 'iex' || c0 === 'invoke-expression') && !args.length)) {
+      out.push(F('unsure', 'stdin-code', 'This shell runs code from its input, which the guard cannot see'));
+    }
     for (let j = 0; j < ws.length; j++) {
       const w = ws[j];
       const nm = exeName(w.v);
+      if (j > 0 && wrapper && !w.lit) out.push(F('unsure', 'dynamic-command', DYNAMIC));
       if (j > 0 && (nm === 'git' || nm === 'gh')) {
         const rest = ws.slice(j + 1);
         const f0 = out.length;
@@ -516,7 +590,7 @@ function evalSegment(words, c, depth, weak, out) {
         if (sp && argv.some((x) => x.dyn || isSplat(x))) out.push(F('unsure', 'splat', UNRESOLVED_ARGS));
         if (nm === 'git') parseGit(argv, c, out); else parseGh(argv, out);
         withWeak(out, f0, w2);
-        if (['xargs', 'find', 'parallel'].includes(c0) && out.length > f0) {
+        if (['xargs', 'find', 'parallel'].includes(c0)) {
           out.push(F('unsure', 'piped-args', 'This push gets its arguments from another command', { weak: true }));
         }
         if (c0 === 'start-process' || c0 === 'saps') {
@@ -525,16 +599,14 @@ function evalSegment(words, c, depth, weak, out) {
         }
         break;
       }
-      if (/\s/.test(w.v) || /[;|&`]|\$\(/.test(w.v)) evalString(w.v, c, depth + 1, w2, out);
+      const code = j > 1 && SHELLS.has(c0) && CODE_FLAG.test(ws[j - 1].v);
+      if (code || /\s/.test(w.v) || /[;|&`]|\$\(/.test(w.v)) evalString(w.v, c, depth + 1, w2, out);
       if (j > 0 && (c0 === 'powershell' || c0 === 'pwsh') && /^-e(nc(odedcommand)?)?$/i.test(w.v) && ws[j + 1]) {
         let text = null;
         try { text = Buffer.from(ws[j + 1].v, 'base64').toString('utf16le'); } catch { /* handled below */ }
         if (text && /^[\x09\x0a\x0d\x20-\x7e]+$/.test(text)) evalString(text, c, depth + 1, w2, out);
         else out.push(F('unsure', 'encoded', 'This encoded PowerShell command cannot be inspected', { weak: true }));
       }
-    }
-    if (ws[0].dyn && !ws[0].v.includes('=') && /\b(push|merge|tag|release)\b/i.test(ws.map((x) => x.v).join(' '))) {
-      out.push(F('unsure', 'dynamic-command', 'This command runs a program the guard cannot resolve', { weak: true }));
     }
     return;
   }
@@ -596,7 +668,12 @@ export function classify(command, opts = {}) {
     },
   };
   const out = [];
-  evalString(String(command), c, 0, false, out);
+  const text = String(command);
+  if (PS_CALL.test(text)) out.push(F('unsure', 'dynamic-command', 'This command calls a program computed at run time, which the guard cannot resolve'));
+  evalString(text, c, 0, false, out);
+  if (out.some((f) => UNRESOLVED.has(f.action)) && dangerous(text, c.defaults())) {
+    out.push(F('deny', 'unresolved-dangerous', 'A command the guard cannot resolve, carrying a force-push, default-branch push or skipped checks,'));
+  }
   let best = { decision: 'pass', action: null, reason: null };
   for (const f of out) {
     const d = decide(f, level);

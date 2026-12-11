@@ -28,7 +28,7 @@ Exception: the first push of a default branch the remote does not have yet (no `
 
 - Asked: state what you are about to do and why, then let the owner decide in the prompt.
 - Denied: stop. Do not rephrase, split, wrap or script the command to get past the guard. Tell the owner what you wanted to do and that they can run it themselves.
-- A command that parses as outward but whose target cannot be resolved (for example `git push origin $BRANCH`) is asked.
+- An outward command whose target cannot be resolved (`git push origin $BRANCH`) is asked.
 
 ## Changing the level
 
@@ -64,8 +64,8 @@ Claude Code's own permission prompt is separate from the guard hook. For a comma
 
 ## Known limits
 
-- Shell aliases, functions and scripts that push internally (`./release.sh`, `npm run deploy`) cannot be seen. Deploy commands are covered by the standing rule on outward actions, not by the hook.
-- Commands built at run time (`& $tool push`), piped into a shell, or hidden in a script file are not resolved.
-- Text that only mentions a command (`echo "git push"`, a commit message, `grep`) is ignored. A command inside a quoted string passed to an unknown program is asked, never blocked.
-- Pushes that go through a program the guard cannot see into (`git subtree push`, `git send-pack`, `-c remote.<name>.push=...`, `@args` splats, run-time `gh api graphql` queries) are asked, not judged.
+- An unresolved command (built by expansion, a computed PowerShell call, a stdin-fed shell, a name redefined to git or gh) is asked at every level; with a force flag, default-branch push or check skip in it, blocked.
+- A script or interpreter one-liner (`./release.sh`, `python -c`) is not seen; server-side branch protection is the backstop. Deploys: rule 9.
+- Text that only mentions a command (`echo "git push"`, a commit message, `grep`) is ignored. A command inside a quoted string passed to an unknown program is asked.
+- Pushes through a program the guard cannot see into (`git subtree push`, `git send-pack`, `-c remote.<name>.push=...`, `@args` splats, run-time `gh api graphql` queries) are asked, not judged.
 - The hook watches the shells and the four edit tools. A tool that writes files some other way is not seen, so the rule above matters.

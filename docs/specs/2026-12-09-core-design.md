@@ -164,7 +164,7 @@ PreToolUse hook, `guard.mjs`, on Bash, PowerShell and the file-editing tools. An
 | Create a tag or release, deploy | ask | ask | ask |
 | Force-push, push to the default branch, bypass a check (`--no-verify`, `--admin`) | deny | deny | deny |
 
-"ask" uses the hook's ask decision, so the owner gets the normal permission prompt. Allowed and unrecognised commands get no hook output, so the normal permission flow applies. The first push of a default branch that the remote does not have yet is "ask" at every level, not "deny". Deploy commands differ per project and are covered by rule 9, not by the hook.
+"ask" uses the hook's ask decision, so the owner gets the normal permission prompt. Allowed and unrelated commands get no hook output, so the normal permission flow applies. A command the guard cannot resolve (built by shell expansion, a computed PowerShell call, a shell or `iex` fed on stdin, a name redefined to run git or gh) is "ask" at every level, and "deny" when it carries a force flag, a default-branch push or a check skip. A script file or interpreter one-liner the agent writes and runs is outside what the guard can see; server-side branch protection is the backstop. The first push of a default branch that the remote does not have yet is "ask" at every level, not "deny". Deploy commands differ per project and are covered by rule 9, not by the hook.
 
 ### Context keeper (`skills/context-keeper`)
 
@@ -205,7 +205,7 @@ With no plan file, core creates nothing: answers are given in the reply and the 
 | ECC renames a skill or agent | Reference test against installed ECC; dependency range `^2.2.0` |
 | Injected rules crowd the context | Size cap tests; detail stays in skills |
 | SubagentStart or the hook ask decision behaves differently from the docs | Verified in the runtime check; fallbacks: briefing template, and deny with a message |
-| The guard misses an outward command written in an unusual way | Rule 9 still applies; command table grows with each miss |
+| The guard misses an outward command written in an unusual way | A command it cannot resolve is asked, not passed; rule 9 still applies; server-side branch protection is the backstop |
 | Dev VM non-interactive shell has no `node` on PATH | Checked during install on the VM; ECC's own Node hooks already run there |
 
 ## Left to the builder
