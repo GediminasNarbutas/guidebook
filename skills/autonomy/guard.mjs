@@ -265,6 +265,36 @@ const VAL = {
 };
 
 // ---------------------------------------------------------------- git
+// git settings that name a program to run or change where a push goes
+const PROG_KEY = new RegExp('^(core\\.(editor|pager|sshcommand|fsmonitor|askpass|gitproxy)|sequence\\.editor|pager\\..+'
+  + '|diff\\.external|diff\\..+\\.(textconv|command)|merge\\..+\\.driver|filter\\..+|credential\\..*|include\\..+'
+  + '|includeif\\..+|alias\\..+)$', 'i');
+// settings that change where a push goes: they matter when the same command pushes
+const TARGET_KEY = /^(remote\..+|push\..+|branch\.(?!.*\.description$).+|url\..+)$/i;
+const PUSHES = /\bpush\b(?![.\w=-])/i;
+const PROG_LABEL = 'A git setting that names a program to run or changes where a push goes';
+const PROG_ENV = /(^|[\s;&|(:])(GIT_EDITOR|GIT_PAGER|GIT_SSH_COMMAND|GIT_SSH|GIT_SEQUENCE_EDITOR|GIT_EXTERNAL_DIFF|GIT_ASKPASS|GIT_PROXY_COMMAND|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_\d+|GIT_CONFIG_VALUE_\d+|GIT_CONFIG_PARAMETERS|GIT_CONFIG_GLOBAL|GIT_CONFIG_SYSTEM|GIT_CONFIG|RIPGREP_CONFIG_PATH)\s*=/i;
+// git commands that move HEAD or change a push target: a later push with no refspec, HEAD or @ is unresolved
+function movesHead(sub, rest, defaults) {
+  const isDefault = (v) => defaults.has(v.replace(/(?:[~^]\d*)+$/, '').toLowerCase());
+  const vs = rest.map((w) => w.v);
+  if (sub === 'checkout' || sub === 'switch') {
+    let created = false, target = false;
+    for (let k = 0; k < vs.length; k++) {
+      const v = vs[k];
+      if (v === '--') break;
+      if (/^(-t|--track)(=|$)/.test(v) || v === '-' || /^@\{-\d+\}$/.test(v)) return true;
+      if (/^(-[bBcC]|--orphan)$/.test(v)) { created = true; if (vs[k + 1] && isDefault(vs[k + 1])) return true; k++; continue; }
+      if (v.startsWith('-')) continue;
+      if (!created && !target) { target = true; if (isDefault(v)) return true; }
+    }
+    return false;
+  }
+  if (sub === 'branch') return vs.some((v) => /^(-[mM]|--move)$/.test(v));
+  if (sub === 'symbolic-ref') return vs.includes('HEAD');
+  if (sub === 'remote') return ['set-url', 'set-head', 'rename'].includes(vs.find((v) => !v.startsWith('-')));
+  return false;
+}
 function parseGit(args, c, out) {
   let i = 0;
   let foreign = c.foreign;
@@ -278,6 +308,8 @@ function parseGit(args, c, out) {
         out.push(F('deny', 'skip-checks', 'Overriding git hooks (core.hooksPath)'));
       }
       if (/^alias\./i.test(val)) out.push(F('unsure', 'alias', 'A git alias defined with -c (it can run anything)'));
+      const key = val.split('=')[0];
+      if (PROG_KEY.test(key) || (TARGET_KEY.test(key) && args.some((w) => w.v === 'push'))) out.push(F('unsure', 'git-program', PROG_LABEL));
       if (/^(remote\..+\.(push|pushurl)|push\.default|remote\.pushdefault)(=|$)/i.test(val)) pushTarget = true;
       i += 2; continue;
     }
@@ -316,6 +348,7 @@ function parseGit(args, c, out) {
   }
   if (sub === 'send-pack') out.push(F('unsure', 'unknown-target', 'git send-pack has a target the guard cannot resolve'));
 
+  if (movesHead(sub, rest, c.defaults())) c.moved = true;
   if (sub === 'push') parsePush(flags, pos, { ...c, foreign }, out);
   else if (sub === 'tag') parseTag(flags, pos, out);
   else if (sub === 'config') {
@@ -323,6 +356,8 @@ function parseGit(args, c, out) {
     const readOnly = flags.some((f) => f.long && /^(get|get-all|get-regexp|list|unset|unset-all)$/.test(f.name))
       || flags.some((f) => !f.long && (f.name === 'l'));
     if (key && !readOnly) out.push(F('deny', 'skip-checks', 'Changing git hooks (core.hooksPath)'));
+    const prog = pos.findIndex((w) => PROG_KEY.test(w.v) || (TARGET_KEY.test(w.v) && PUSHES.test(c.text || '')));
+    if (prog >= 0 && pos.length > prog + 1 && !readOnly) out.push(F('unsure', 'git-program', PROG_LABEL));
     const alias = pos.findIndex((w) => /^alias\./i.test(w.v));
     if (alias >= 0 && pos.length > alias + 1 && !readOnly) {
       out.push(F('unsure', 'alias', 'A git alias defined with git config (it can run anything)'));
@@ -331,12 +366,9 @@ function parseGit(args, c, out) {
 }
 
 // a push whose target this same command changes first: git config of push settings or upstream, or
-// git checkout/switch to (or -B/-C creating) a default branch
-function retargeted(text, defaults) {
+function retargeted(text) {
   if (/\bgit\b[^;&|\n]*\bconfig\b[^;&|\n]*\b(remote\.\S+\.(push|pushurl|mirror)|push\.default|remote\.pushdefault|branch\.\S+\.(merge|remote|pushremote))\b/i.test(text)
     || /\bgit\b[^;&|\n]*\bbranch\b[^;&|\n]*(\s-u\b|\s--set-upstream-to\b)/i.test(text)) return 'config';
-  const names = [...defaults].map(esc).join('|');
-  if (new RegExp(`\\bgit\\b[^;&|\\n]*\\b(checkout|switch)\\b(\\s+-\\S+)*\\s+(${names})(?=$|[\\s;&|])`, 'i').test(text)) return 'switch';
   return null;
 }
 
@@ -377,8 +409,8 @@ function parsePush(flags, pos, c, out) {
     } else out.push(F('deny', 'default-branch-push', 'Pushing to the default branch'));
   };
   const unsure = () => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve'));
-  const rt = retargeted(c.text || '', defaults);
-  if (rt === 'config' || (rt === 'switch' && (refs.length === 0 || refs.some((x) => /(^|:)(HEAD|@)$/.test(x.v))))) {
+  const rt = retargeted(c.text || '');
+  if (rt === 'config' || (c.moved && (refs.length === 0 || refs.some((x) => /(^|:)(HEAD|@)$/.test(x.v))))) {
     out.push(F('unsure', 'retarget', 'An earlier part of this command changes where this push goes'));
   }
 
@@ -490,11 +522,12 @@ function parseGh(args, out) {
 const DEFINES = /\b(?:alias|function|filter|set-alias|sal|nal|new-alias)\b|\w\s*\(\s*\)/i;
 // PowerShell computed call: & (...), .(...), iex (...)
 const PS_CALL = /(?:^|[\s;|{(])[&.]\s*\(|\b(?:iex|invoke-expression)\s*\(/i;
-const UNRESOLVED = new Set(['dynamic-command', 'stdin-code', 'piped-args', 'definition']);
+const UNRESOLVED = new Set(['dynamic-command', 'stdin-code', 'piped-args', 'definition', 'git-program']);
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // deny-class markers: a force-push, a push naming a default branch (main~0, HEAD:main, :main), skipped checks
-function dangerous(text, defaults) {
+function dangerous(raw, defaults) {
   const names = [...defaults].map(esc).join('|');
+  const text = raw.replace(/\\[ntr]/g, ' '); // printf escapes: \tpush is push
   return /--force|\bmirror\b|\+refs\/|--no-verify|--admin|hookspath/i.test(text)
     || new RegExp(`\\bpush\\b[^;&|\\n]*?(\\b(${names})\\b|[\\s,'"]-[A-Za-z]*f|[\\s,'"]\\+[\\w/])`, 'i').test(text);
 }
@@ -629,21 +662,38 @@ function badPath(w) {
 // the script path is written, or made a named pipe, in the same command
 const normPath = (p) => posix.resolve('/', p.replace(/\\/g, '/')).toLowerCase();
 const noExt = (p) => p.replace(/\.(cmd|bat|ps1)$/, '');
-const WRITERS = /^(tee|mkfifo|mknod|set-content|add-content|out-file|sc|ac|cp|mv|ln|curl|wget|chmod|install|touch)$/i;
-// paths written, made executable or made a named pipe anywhere in the command (memoised on c)
-function writtenHere(c, path) {
-  if (!c.written) {
-    c.written = new Set();
-    const add = (t) => { if (t) { c.written.add(normPath(t)); c.written.add(noExt(normPath(t))); } };
-    for (const m of (c.text || '').matchAll(/>\|?\s*(['"]?)([^\s'";&|)<>]+)\1/g)) add(m[2]);
-    for (const seg of (c.text || '').split(/[;&|\n]/)) {
-      const ws = seg.trim().split(/\s+/).map((w) => w.replace(/^['"]|['"]$/g, ''));
-      if (WRITERS.test(ws[0] || '')) ws.slice(1).forEach(add);
-    }
+const WRITERS = /^(tee|mkfifo|mknod|set-content|add-content|out-file|sc|ac|new-item|ni|cp|mv|ln|curl|wget|chmod|install|touch)$/i;
+// paths written, made executable or made a named pipe anywhere in the command (memoised on c); c.gitInternal
+// is set when one of them is inside a .git directory (hooks, config)
+function collectWrites(c) {
+  if (c.written) return c.written;
+  c.written = new Set();
+  const add = (t) => {
+    if (!t) return;
+    const n = normPath(t.includes('$') ? t.slice(t.lastIndexOf('/') + 1) : t);
+    c.written.add(n); c.written.add(noExt(n));
+    if (/\/\.git\//.test(normPath(t))) c.gitInternal = true;
+  };
+  const text = c.text || '';
+  for (const m of text.matchAll(/>\|?\s*(['"]?)([^\s'";&|)<>]+)\1/g)) add(m[2]);
+  for (const m of text.matchAll(/\[(?:system\.)?io\.file\]::\w+\(\s*['"]([^'"]+)['"]/gi)) add(m[1]);
+  for (const seg of text.split(/[;&|\n]/)) {
+    const ws = seg.trim().split(/\s+/).map((w) => w.replace(/^['"]|['"]$/g, ''));
+    const nm = (ws[0] || '').toLowerCase();
+    if (WRITERS.test(nm)) ws.slice(1).forEach(add);
+    else if (nm === 'dd') ws.filter((w) => /^of=/.test(w)).forEach((w) => add(w.slice(3)));
+    else if (nm === 'sed' && ws.some((w) => /^(-i|--in-place)/.test(w))) ws.slice(1).forEach(add);
   }
-  const n = normPath(path);
-  return c.written.has(n) || c.written.has(noExt(n));
+  return c.written;
 }
+function writtenHere(c, path) {
+  const written = collectWrites(c);
+  const n = normPath(path);
+  return written.has(n) || written.has(noExt(n));
+}
+// commands that only read a path as data: a written path handed to them is not a run
+const DATA_GIT = new Set(['add', 'diff', 'apply', 'commit']);
+const MAKERS = new Set(['make', 'gmake', 'just', 'ninja', 'task']);
 
 // where a wrapper's command starts: an index, or a result when it has none
 function afterWrapper(nm, ws, j) {
@@ -738,6 +788,7 @@ function runner(ws) {
       if (v === '-') return UNSURE;
       if (CODE_OPT[kind] && CODE_OPT[kind].test(v)) return a[k + 1] ? at(k + 1) : UNSURE;
       if (kind === 'python' && v === '-m') return {};
+      if (kind === 'node' && /^--(test|check)$/.test(v)) return {};
       if ((kind === 'deno' || kind === 'bun') && v === 'eval') return a[k + 1] ? at(k + 1) : UNSURE;
       if (v.startsWith('-')) { if (VAL_OPT[kind] && VAL_OPT[kind].test(v)) k++; continue; }
       if ((kind === 'deno' || kind === 'bun') && ['run', 'x', 'test'].includes(v)) continue;
@@ -813,10 +864,16 @@ function evalSegment(words, c, depth, weak, out) {
   const cond = PS_COND.test(ws[0].v) && ws[1] && PS_OP.test(ws[1].v);
   if (!ws[0].lit && !LIT_OK.has(ws[0].v) && !cond) out.push(F('unsure', 'dynamic-command', DYNAMIC));
   const c0 = exeName(ws[0].v);
-  // a file written in this same command and then run, or a text tool told to run a program
+  // a file written in this same command and then run or handed to a program, a build tool reading a
+  // written or named file, or a text tool told to run a program
+  const sub = c0 === 'git' ? (ws.slice(1).find((w) => !w.v.startsWith('-')) || {}).v : null;
+  const dataOnly = TEXT.has(c0) || Object.hasOwn(TEXT_ONLY, c0) || PS_TEXT_ONLY.has(c0) || WRITERS.test(c0)
+    || (c0 === 'git' && DATA_GIT.has(sub)) || c0 === 'gh';
   if ((ws[0].lit && writtenHere(c, ws[0].v))
-    || (c0 === 'sort' && ws.some((w) => /^--compress-prog/.test(w.v)))
-    || ((c0 === 'rg' || c0 === 'grep') && ws.some((w) => /^--pre(=|$)/.test(w.v)))) {
+    || (!dataOnly && ws.slice(1).some((w) => w.lit && writtenHere(c, w.v)))
+    || (MAKERS.has(c0) && (ws.some((w) => /^(-f|--file|--makefile|--justfile)/.test(w.v)) || collectWrites(c).size > 0))
+    || (c0 === 'sort' && ws.some((w) => /^--comp/.test(w.v)))
+    || ((c0 === 'rg' || c0 === 'grep') && ws.some((w) => /^--pr/.test(w.v)))) {
     out.push(F('unsure', 'stdin-code', 'This runs a program or file the guard cannot see'));
     c.complex = true;
   }
@@ -829,7 +886,10 @@ function evalSegment(words, c, depth, weak, out) {
     const w2 = weak || !wrapper;
     const args = ws.slice(1);
     let run = runner(ws);
-    if (run && run.path !== undefined) run = badPath(ws[run.path]) || writtenHere(c, ws[run.path].v) ? UNSURE : {};
+    if (run && run.path !== undefined) {
+      const w = ws[run.path];
+      run = (!w.lit && c.quiet) || !(badPath(w) || writtenHere(c, w.v)) ? {} : UNSURE;
+    }
     if (run || PRE.has(c0) || wrapper) c.complex = true;
     if (run && run.unsure) out.push(F('unsure', 'stdin-code', 'This runs code from its input or a special file, which the guard cannot see'));
     const codeAt = run && run.code !== undefined ? run.code : -1;
@@ -929,6 +989,14 @@ export function classify(command, opts = {}) {
   const out = [];
   const text = String(command);
   c.text = text;
+  // no git or gh text and nothing fed on stdin: a script path built at run time is not a concern
+  c.quiet = !/\b(git|gh)\b/i.test(text) && !/[|<]/.test(text.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '_'));
+  collectWrites(c);
+  if (c.gitInternal) {
+    out.push(F('unsure', 'stdin-code', "This writes into git's own files (hooks or config)"));
+    c.complex = true;
+  }
+  if (PROG_ENV.test(text) && /\b(git|rg)\b/i.test(text)) out.push(F('unsure', 'git-program', PROG_LABEL));
   if (PS_CALL.test(text)) out.push(F('unsure', 'dynamic-command', 'This command calls a program computed at run time, which the guard cannot resolve'));
   evalString(text, c, 0, false, out);
   // catch-all: a runner, pipe, redirect, background job, subshell or unresolved finding with git or gh text
