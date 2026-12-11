@@ -64,7 +64,7 @@ Claude Code's own permission prompt is separate from the guard hook. For a comma
 
 ## Known limits
 
-- An unresolved command (built by expansion, a computed PowerShell call, a stdin-fed shell, a name redefined to git or gh) is asked at every level; with a force flag, default-branch push or check skip in it, blocked.
+- An unresolved command (built by expansion, history, a computed PowerShell call, a shell, `source`, `iex` fed on stdin, a name bound to git or gh) is asked at every level; with a force flag, default-branch push or check skip in it, blocked.
 - A script or interpreter one-liner (`./release.sh`, `python -c`) is not seen; server-side branch protection is the backstop. Deploys: rule 9.
 - Text that only mentions a command (`echo "git push"`, a commit message, `grep`) is ignored. A command inside a quoted string passed to an unknown program is asked.
 - Pushes through a program the guard cannot see into (`git subtree push`, `git send-pack`, `-c remote.<name>.push=...`, `@args` splats, run-time `gh api graphql` queries) are asked, not judged.

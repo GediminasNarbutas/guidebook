@@ -385,7 +385,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
   <ul class="muted" style="margin:0;padding-left:18px">
     <li>A PreToolUse hook (<code>guard.mjs</code>) watches Bash, PowerShell and the file-editing tools. Any change to <code>.guidebook/config.json</code>, by an edit tool or a shell command, asks you at every level, so an agent cannot raise its own level.</li>
     <li>"Asks you" is the normal permission prompt. Allowed and unrelated commands get no hook output, so the normal permission flow applies.</li>
-    <li>A command the guard cannot resolve (built by shell expansion, a computed PowerShell call, a shell or <code>iex</code> fed on stdin, a name redefined to run git or gh) asks you at every level, and is blocked when it carries a force flag, a default-branch push or a check skip.</li>
+    <li>A command the guard cannot resolve (built by shell expansion or history expansion, a computed PowerShell call, a shell, <code>source</code> or <code>iex</code> given neither inline code nor a literal script path, <code>cmd /v</code>, a name redefined to run git or gh) asks you at every level, and is blocked when it carries a force flag, a default-branch push or a check skip.</li>
     <li>A script file or interpreter one-liner the agent writes and runs is outside what the guard can see; server-side branch protection is the backstop.</li>
     <li>The first push of a default branch that the remote does not have yet asks you at every level; it is not blocked.</li>
     <li>Deploy commands differ per project and are covered by rule 9, not by the hook.</li>

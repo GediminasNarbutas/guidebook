@@ -52,7 +52,7 @@ function braceList(src, i) {
 }
 
 // word: v value, q quoted, dyn holds $ or a substitution, lit means the shell runs it as written
-// (no unquoted $, substitution, glob, % or unexpanded brace)
+// (no unquoted $, substitution, glob, %, history ! or unexpanded brace)
 function tokenize(src, mode) {
   const segments = [];
   const subs = [];
@@ -183,7 +183,7 @@ function tokenize(src, mode) {
       if (braces > 0) { buf += c; braces--; i++; continue; }
       endSeg(); i++; continue;
     }
-    if (mode === 'bash' && '*?[]%'.includes(c)) lit = false;
+    if (mode === 'bash' && ('*?[]%'.includes(c) || (c === '!' && /[!\d\-$^#A-Za-z]/.test(src[i + 1] || '')))) lit = false;
     buf += c; has = true; i++;
   }
   endSeg();
@@ -392,6 +392,7 @@ function parsePush(flags, pos, c, out) {
     if (dst === 'HEAD') { if (!usable) { unsure(); continue; } branch = usable; }
     else if (dst.startsWith('refs/heads/')) branch = dst.slice('refs/heads/'.length);
     else if (dst.startsWith('refs/')) continue; // other namespaces, e.g. refs/for/main
+    branch = branch.replace(/(?:[~^]\d*)+$/, ''); // main~0, main^0
     if (defaults.has(branch.toLowerCase())) defaultPush(branch, deleting);
   }
 }
@@ -533,8 +534,85 @@ const LIT_OK = new Set(['[', '[[', '%', '?', '$?']);
 const PS_COND = /^\$(?:[A-Za-z_]\w*:)?[A-Za-z_]\w*(?:\.\w+)*$/;
 const PS_OP = /^-(eq|ne|gt|ge|lt|le|like|notlike|match|notmatch|contains|notcontains|in|notin|is|isnot|and|xor|not)$/i;
 const DYNAMIC = 'This command runs a program the guard cannot resolve';
-const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'pwsh', 'powershell', 'cmd']);
-const CODE_FLAG = /^(-\w*c|-command|-file|-f|-e|-enc\w*)$/i;
+// ---------------------------------------------------------------- code runners
+// A shell, source, . or iex runs code. The guard sees that code only as an inline argument it can
+// evaluate or as a literal script path; anything else (stdin, a pipe, /dev/stdin, <(...), cmd /v) is unsure.
+const RUNNERS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'mksh', 'ash', 'fish', 'tcsh', 'csh', 'pwsh',
+  'powershell', 'cmd', 'source', '.', 'iex', 'invoke-expression']);
+const PRE = new Set(['env', 'sudo', 'doas', 'busybox', 'xargs', 'nice', 'time', 'timeout', 'exec', 'command',
+  'builtin', 'watch', 'nohup', 'setsid', 'stdbuf', 'ionice']);
+const badPath = (w) => !w.lit || w.v === '-' || /^\/dev\/(stdin|fd\/)|^\/proc\/self\/fd\//.test(w.v);
+const PS_VALUED = ['executionpolicy', 'windowstyle', 'workingdirectory', 'outputformat', 'inputformat',
+  'configurationname', 'configurationfile', 'version', 'psconsolefile', 'settingsfile', 'custompipename'];
+const UNSURE = { unsure: true };
+
+// null: no code runner here; { unsure }: code the guard cannot see; { code: index }: inline code word
+function runner(ws) {
+  let r = -1;
+  for (let j = 0; j < ws.length; j++) {
+    const v = ws[j].v;
+    const nm = exeName(v);
+    if (nm === 'command' && /^-[vV]$/.test(ws[j + 1] ? ws[j + 1].v : '')) return null; // a lookup
+    if (RUNNERS.has(nm)) { r = j; break; }
+    if (PRE.has(nm) || (j > 0 && (v.startsWith('-') || ASSIGN.test(v) || /^\d/.test(v) || ws[j - 1].v.startsWith('-')))) continue;
+    return null;
+  }
+  if (r < 0) return null;
+  const nm = exeName(ws[r].v);
+  const a = ws.slice(r + 1);
+  const at = (k) => ({ code: r + 1 + k });
+  if (nm === 'source' || nm === '.') return a[0] && !badPath(a[0]) ? {} : UNSURE;
+  if (nm === 'iex' || nm === 'invoke-expression') {
+    const k = a.findIndex((w) => !w.v.startsWith('-'));
+    return k < 0 ? UNSURE : at(k);
+  }
+  if (nm === 'cmd') {
+    for (let k = 0; k < a.length; k++) {
+      const v = a[k].v;
+      if (/^\/v/i.test(v)) return UNSURE; // delayed expansion: !name! is resolved at run time
+      if (/^\/[ck]$/i.test(v)) return a[k + 1] && a[k + 1].v !== '-' ? at(k + 1) : UNSURE;
+      if (!v.startsWith('/')) break;
+    }
+    return UNSURE;
+  }
+  if (nm === 'pwsh' || nm === 'powershell') {
+    for (let k = 0; k < a.length; k++) {
+      const v = a[k].v;
+      if (!v.startsWith('-')) return badPath(a[k]) ? UNSURE : at(k); // a command (5.1) or a script (7)
+      const n = v.replace(/^-+/, '').toLowerCase();
+      if (n === 'c' || (n.length >= 3 && 'command'.startsWith(n))) return a[k + 1] && a[k + 1].v !== '-' ? at(k + 1) : UNSURE;
+      if (n === 'f' || (n.length >= 2 && 'file'.startsWith(n))) return a[k + 1] && !badPath(a[k + 1]) ? {} : UNSURE;
+      if (n === 'e' || n === 'ec' || (n.length >= 2 && 'encodedcommand'.startsWith(n))) return {}; // decoded below
+      if (['ep', 'ex', 'w', 'wd', 'o', 'of', 'if', 'v'].includes(n) || (n.length >= 3 && PS_VALUED.some((x) => x.startsWith(n)))) k++;
+    }
+    return UNSURE;
+  }
+  // POSIX shells and fish
+  let code = false, stdin = false, k = 0;
+  for (; k < a.length; k++) {
+    const v = a[k].v;
+    if (v === '--') { k++; break; }
+    if (v === '-') { stdin = true; break; }
+    if (v.startsWith('--')) {
+      if (/^--(rcfile|init-file|init-command)$/.test(v)) k++;
+      else if (/^--command=/.test(v)) return at(k);
+      else if (v === '--command') code = true;
+      continue;
+    }
+    if (/^[-+]./.test(v)) {
+      const l = v.slice(1);
+      if (l.includes('c')) code = true;
+      if (/[si]/.test(l)) stdin = true;
+      if (/[oOC]/.test(l)) k++; // the option takes a value
+      continue;
+    }
+    break;
+  }
+  if (stdin) return UNSURE;
+  const first = a[k];
+  if (code) return first && first.v !== '-' ? at(k) : UNSURE;
+  return first && !badPath(first) ? {} : UNSURE;
+}
 
 function evalSegment(words, c, depth, weak, out) {
   const ws = words.slice();
@@ -573,10 +651,13 @@ function evalSegment(words, c, depth, weak, out) {
     const wrapper = WRAPPERS.has(c0);
     const w2 = weak || !wrapper;
     const args = ws.slice(1);
-    // a shell or iex with no code argument runs whatever arrives on stdin
-    if ((SHELLS.has(c0) && args.every((x) => x.v.startsWith('-') && !CODE_FLAG.test(x.v)))
-      || ((c0 === 'iex' || c0 === 'invoke-expression') && !args.length)) {
-      out.push(F('unsure', 'stdin-code', 'This shell runs code from its input, which the guard cannot see'));
+    const run = runner(ws);
+    if (run && run.unsure) out.push(F('unsure', 'stdin-code', 'This runs code from its input or a special file, which the guard cannot see'));
+    const codeAt = run && run.code !== undefined ? run.code : -1;
+    // set -H, set -o history: later !! and !name words rerun earlier commands
+    if (c0 === 'set' && args.some((x, k) => /^-[A-Za-z]*H/.test(x.v)
+      || (/^-[A-Za-z]*o$/.test(x.v) && /^(history|histexpand)$/.test(args[k + 1] ? args[k + 1].v : '')))) {
+      out.push(F('unsure', 'dynamic-command', 'History expansion is switched on, so later words can rerun earlier commands'));
     }
     for (let j = 0; j < ws.length; j++) {
       const w = ws[j];
@@ -599,8 +680,7 @@ function evalSegment(words, c, depth, weak, out) {
         }
         break;
       }
-      const code = j > 1 && SHELLS.has(c0) && CODE_FLAG.test(ws[j - 1].v);
-      if (code || /\s/.test(w.v) || /[;|&`]|\$\(/.test(w.v)) evalString(w.v, c, depth + 1, w2, out);
+      if (j === codeAt || /\s/.test(w.v) || /[;|&`]|\$\(/.test(w.v)) evalString(w.v, c, depth + 1, w2, out);
       if (j > 0 && (c0 === 'powershell' || c0 === 'pwsh') && /^-e(nc(odedcommand)?)?$/i.test(w.v) && ws[j + 1]) {
         let text = null;
         try { text = Buffer.from(ws[j + 1].v, 'base64').toString('utf16le'); } catch { /* handled below */ }
