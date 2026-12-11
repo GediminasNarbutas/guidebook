@@ -18,12 +18,12 @@ const commands = () => {
 test('hooks.json parses and has a description', () => {
   const j = load();
   assert.equal(j.description, 'Guidebook: standing rules, autonomy guard and approval suggestions');
-  assert.deepEqual(Object.keys(j.hooks).sort(), ['PermissionRequest', 'PostToolUse', 'PreToolUse', 'SessionStart', 'SubagentStart']);
+  assert.deepEqual(Object.keys(j.hooks).sort(), ['Notification', 'PermissionRequest', 'PostToolUse', 'PreToolUse', 'SessionStart', 'SubagentStart']);
 });
 
 test('every script path after ${CLAUDE_PLUGIN_ROOT}/ exists', () => {
   const all = commands();
-  assert.equal(all.length, 7);
+  assert.equal(all.length, 8);
   for (const h of all) {
     assert.equal(h.type, 'command');
     const m = /\$\{CLAUDE_PLUGIN_ROOT\}\/([^"\s]+)/.exec(h.command);
@@ -74,4 +74,13 @@ test('PostToolUse has a second group, matcher Bash|PowerShell, running status.mj
   assert.equal(notice.length, 1);
   assert.equal(notice[0].matcher, 'Bash|PowerShell');
   assert.equal(notice[0].hooks.length, 1);
+});
+
+test('Notification has one group, one ping.mjs command, the five waiting types as matcher', () => {
+  const n = load().hooks.Notification;
+  assert.equal(n.length, 1);
+  assert.equal(n[0].matcher, 'permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input');
+  assert.equal(n[0].hooks.length, 1);
+  assert.match(n[0].hooks[0].command, /visibility\/ping\.mjs"$/);
+  assert.equal(n[0].hooks[0].timeout, 10);
 });
