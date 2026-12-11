@@ -25,8 +25,9 @@ const TOAST = [
   `[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show($n)`,
 ].join('; ');
 
-// Control and bidi characters and lone surrogates are dropped; the cut counts code points, so no emoji is split.
-const UNSAFE_TEXT = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+// Control, bidi and invisible format characters, tag characters and lone surrogates are dropped; the cut counts
+// code points, so no emoji is split.
+const UNSAFE_TEXT = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u206f\ufeff\u{E0000}-\u{E007F}]|[\ud800-\udfff]/gu;
 const cleanText = (m) => (typeof m === 'string' ? Array.from(m.replace(UNSAFE_TEXT, '')).slice(0, TEXT_MAX).join('') : '');
 // the child sees only what PowerShell needs plus the two texts
 const KEEP = ['SystemRoot', 'TEMP', 'TMP', 'USERPROFILE'];

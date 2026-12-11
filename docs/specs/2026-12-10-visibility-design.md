@@ -178,7 +178,7 @@ Added 2026-12-11 by the owner's request. The owner is pinged only when the sessi
 | Phone | Only when Remote Control is connected | Rule 17: the main session calls `PushNotification`; the tool decides delivery and skips itself when the owner is at the terminal |
 
 - Hook: `Notification`, matcher `permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input`, timeout 10. It cannot block; only `terminalSequence` of its output is used.
-- Text: the notification's `message` without control characters, at most 120 characters; title `guidebook`. The text reaches PowerShell through an environment variable, never through the command line.
+- Text: the notification's `message` without control, bidi, invisible format and tag characters, at most 120 characters; title `guidebook`. The text reaches PowerShell through an environment variable, never through the command line.
 - Nothing leaves the machine through the hook: no network call.
 - Off switch: `ping` in `.guidebook/config.json`, `true` by default, `false` silences toast and bell. It does not change rule 17.
 - Time limits (rule 17, main session): before a run or a delegation expected to take over about a minute, the owner gets a rough estimate and the limit; the tool timeout or agent time limit is two to three times the estimate; long jobs run in the background with a wake-up; a result is not judged before the estimate has passed; a job past its limit is killed, restarted once, then reported. Subagents get the limit through the briefing template in `guidebook:workflow`.

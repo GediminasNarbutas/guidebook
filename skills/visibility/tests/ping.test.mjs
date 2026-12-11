@@ -87,6 +87,14 @@ test('the text drops bidi controls and lone surrogates and is cut by code points
   assert.equal(s2.calls[0].options.env.GUIDEBOOK_PING_TEXT, 'x'.repeat(119) + '\u{1F600}');
 });
 
+test('the text drops invisible format characters and tag characters', () => {
+  for (const ch of ['؜', '​', '‌', '‍', ' ', ' ', '⁠', '⁤', '⁯', '﻿', '\u{E0000}', '\u{E0041}', '\u{E007F}']) {
+    const spawn = fakeSpawn();
+    ping(input({ message: `a${ch}b` }), { platform: 'win32', spawn, env: {} });
+    assert.equal(spawn.calls[0].options.env.GUIDEBOOK_PING_TEXT, 'ab', `U+${ch.codePointAt(0).toString(16)}`);
+  }
+});
+
 test('a config with a UTF-8 BOM is read', () => {
   assert.equal(enabled(project('\ufeff{"ping": false}')), false);
 });
