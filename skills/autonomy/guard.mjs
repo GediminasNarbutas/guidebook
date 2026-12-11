@@ -441,6 +441,8 @@ function parsePush(flags, pos, c, out) {
     } else out.push(F('deny', 'default-branch-push', 'Pushing to the default branch'));
   };
   const unsure = () => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve'));
+  // another repository the guard could not read (no literal -C, a cd, not a repository, a timeout, the call budget): any branch may be its default
+  if (c.foreign && !resolved) unsure();
   const rt = retargeted(c.text || '');
   if (rt === 'config' || (c.moved && (refs.length === 0 || refs.some((x) => /(^|:)(HEAD|@)$/.test(x.v))))) {
     out.push(F('unsure', 'retarget', 'An earlier part of this command changes where this push goes'));

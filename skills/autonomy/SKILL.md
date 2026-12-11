@@ -22,7 +22,7 @@ Local commits, fetch, pull, branch, checkout and read-only `git`/`gh` commands a
 - Pushing to the default branch (`main`, `master`, and whatever `origin/HEAD` names), `git push --all`, deleting the default branch.
 - Skipping checks: `--no-verify` on any git command, or `-n` on `git commit` (on `push` it is a dry run and on `merge` it means no stat, so those are not blocked); `gh pr merge --admin`; `git -c core.hooksPath=...`; `git config core.hooksPath`.
 
-Exception: a missing `refs/remotes/<remote>/<branch>` may mean a first push, so it is asked at every level. Other repositories are checked only for one plain `git -C <path> push` command; anything else is denied. Force still blocks.
+Exception: a missing `refs/remotes/<remote>/<branch>` may mean a first push, so it is asked at every level. Another repository is read only for one plain `git -C <path> push`; otherwise a push there is asked, or denied for a default branch. Force still blocks.
 
 ## When the guard asks or denies
 
@@ -67,4 +67,4 @@ Claude Code's own permission prompt is separate from the guard hook. For a comma
 - Such a command, or one naming git or gh with a runner, a non-text pipe, `<`, `&` or subshell, is blocked when its text holds a force-push, default-branch push or check skip, quotes included. A split marker (`${b}in`) is asked.
 - Not seen: a script written earlier and run alone, an alias from an earlier command, an encoded payload, a custom hooks directory. Server branch protection is the backstop; deploys: rule 9.
 - Mentions in a plain command (`echo "git push"`, a commit message) are ignored.
-- The hook watches the shells and the four edit tools. A tool that writes files some other way is not seen, so the rule above matters.
+- Only the shells and the four edit tools are watched; other file writes are not seen.
