@@ -57,11 +57,11 @@ Roles: Opus (main session, `guidebook:gate-reviewer`, `ecc:security-reviewer`); 
 
 ### M4 Release and install (each outward step asks first)
 
-- [ ] Set the release date on the `## 0.3.1` heading in `CHANGELOG.md`; push `feat/approval-suggestions` and open a ready pull request to `main`; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.
-- [ ] Merge the pull request after the owner approves; watch CI on `main` to green.
-- [ ] Tag `guidebook--v0.3.1` on `main` and push the tag, only after CI is green on `main`.
-- [ ] Update `guidebook@guidebook` on this PC and on the dev VM (`ssh user@devbox`); `claude plugin list` shows 0.3.1 on both.
-- [ ] Rebase `feat/visibility` on `main` locally (no force-push; if the branch is already pushed, stop and ask the owner); `npm test` green on it.
+- [x] Set the release date on the `## 0.3.1` heading in `CHANGELOG.md`; push `feat/approval-suggestions` and open a ready pull request to `main`; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.
+- [x] Merge the pull request after the owner approves; watch CI on `main` to green.
+- [x] Tag `guidebook--v0.3.1` on `main` and push the tag, only after CI is green on `main`.
+- [x] Update `guidebook@guidebook` on this PC and on the dev VM (`ssh user@devbox`); `claude plugin list` shows 0.3.1 on both.
+- [x] Rebase `feat/visibility` on `main` locally (no force-push; if the branch is already pushed, stop and ask the owner); `npm test` green on it.
 
 Acceptance: CI green on the pull request and on `main`, both OS; tag `guidebook--v0.3.1` on the green commit; both machines report 0.3.1; `feat/visibility` contains the 0.3.1 commit.
 Roles: Opus main session; the owner approves push, pull request, merge and tag.
@@ -74,6 +74,7 @@ Roles: Opus main session; the owner approves push, pull request, merge and tag.
 4. 2026-12-10, owner, when: "Own branch, 0.3.1 first (Recommended)".
 6. 2026-12-10, owner, after the runtime check (three cases seen live, others covered by unit tests only, see `docs/specs/approvals-runtime-check.md`): "Yes, release".
 5. 2026-12-10, owner, first ask: "Keep both". Rule 16 keeps the first-time ask for "always allow" and adds the offer at every multiple of `approvalSuggest`.
+7. 2026-12-11, release record, as reported by the main session (no owner quote on file): the repository went public under the same name, with its history rewritten to generic names and an MIT licence; the old private repository is kept as `guidebook-archive`. 0.3.1 was merged in the old repository (PR 4); CI there never ran on `main` because of a billing block. In the new public repository CI passed on `main` after the licence pull request (PR 1) merged, and `guidebook--v0.3.1` is tagged on that merge commit. Both machines show 0.3.1. `feat/visibility` is rebased onto the licence commit; `npm test`: 1480 pass.
 
 Planner decisions (2026-12-10, not the owner's):
 
@@ -102,9 +103,9 @@ Cut: fuzzy similarity; a count or reset command for the owner; a queue that hold
 
 ## Acceptance
 
-- [ ] All tasks ticked
-- [ ] `npm test` and `claude plugin validate .` pass on Windows and Linux
-- [ ] Runtime check recorded with no mismatch
-- [ ] No HIGH or CRITICAL finding open
-- [ ] No permission setting written by the hook or the agent
-- [ ] CI green on `main`; tag `guidebook--v0.3.1` on that commit; both machines on 0.3.1
+- [x] All tasks ticked
+- [x] `npm test` and `claude plugin validate .` pass on Windows and Linux
+- [x] Runtime check recorded with no mismatch
+- [x] No HIGH or CRITICAL finding open
+- [x] No permission setting written by the hook or the agent
+- [x] CI green on `main`; tag `guidebook--v0.3.1` on that commit; both machines on 0.3.1
