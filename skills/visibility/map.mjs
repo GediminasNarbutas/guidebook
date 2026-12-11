@@ -14,9 +14,9 @@ export const CONFIG_KEYS = ['autonomy', 'planPath', 'check', 'decisionsPath', 'q
 const EXPECTED = ['autonomy', 'planPath', 'check'];
 const GROUPS = [['Session start', ['SessionStart', 'SubagentStart']], ['Guard and tool hooks', null]];
 
-const lf = (s) => s.replace(/^﻿/, '').replace(/\r\n/g, '\n');
-const read = (file) => lf(fs.readFileSync(file, 'utf8'));
-const readOr = (file) => (fs.existsSync(file) ? read(file) : null);
+export const lf = (s) => s.replace(/^﻿/, '').replace(/\r\n/g, '\n');
+export const read = (file) => lf(fs.readFileSync(file, 'utf8'));
+export const readOr = (file) => (fs.existsSync(file) ? read(file) : null);
 const label = (s) => String(s).replace(/["|\n]/g, ' ').trim();
 const names = (dir, keep) => fs.readdirSync(dir, { withFileTypes: true }).filter(keep).map((d) => d.name).sort();
 
