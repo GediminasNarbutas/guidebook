@@ -22,7 +22,7 @@ Local commits, fetch, pull, branch, checkout and read-only `git` and `gh` comman
 - Pushing to the default branch (`main`, `master`, and whatever `origin/HEAD` names), `git push --all`, deleting the default branch.
 - Skipping checks: `--no-verify` on any git command, or `-n` on `git commit` (on `push` it is a dry run and on `merge` it means no stat, so those are not blocked); `gh pr merge --admin`; `git -c core.hooksPath=...`; `git config core.hooksPath`.
 
-Exception: the first push of a default branch the remote does not have yet (no `refs/remotes/<remote>/<branch>` locally) is asked at every level, not blocked. A force flag still blocks.
+Exception: the first push of a default branch the remote does not have yet (no `refs/remotes/<remote>/<branch>` in the target repository) is asked at every level, not blocked. A force flag still blocks.
 
 ## When the guard asks or denies
 
