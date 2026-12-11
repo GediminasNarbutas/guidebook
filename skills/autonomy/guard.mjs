@@ -485,6 +485,20 @@ function dangerous(text, defaults) {
 }
 // outward words, for a command the guard did not resolve into a literal git or gh command
 const OUTWARD_TEXT = /\bpush\b|\bpr\s+merge\b|\bpr\s+review\b[^\n]*--approve|\brelease\s+create\b/i;
+// consumers that only print or filter text: a pipe into one of them cannot run the text
+const TEXT_ONLY = new Set(['tail', 'head', 'grep', 'egrep', 'fgrep', 'rg', 'findstr', 'cat', 'sort', 'uniq', 'wc', 'less',
+  'more', 'cut', 'tr', 'column', 'nl', 'select-object', 'select-string', 'out-host', 'out-null', 'measure-object']);
+// shell structure that can feed text to code: a heredoc, here-string, < input, <( or >(, a background &, a
+// subshell or substitution, or a pipe into anything but a bare text-only consumer (plain > redirects do not count)
+function triggers(text) {
+  const outside = text.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '_').replace(/&&|\|\|/g, ' ');
+  if (/[<()`]|>\(/.test(outside)) return true;
+  if (/&/.test(outside.replace(/\d*>&\d*|&>>?/g, ' '))) return true;
+  return outside.split('|').slice(1).some((seg) => {
+    const w = seg.trim().split(/\s+/)[0] || '';
+    return !(/^[A-Za-z-]+$/.test(w) && TEXT_ONLY.has(w.toLowerCase()));
+  });
+}
 // a heredoc read by cat or git is data (a commit message), not code
 const DATA_HEREDOC = /\b(?:cat|git)\b[^\n]*<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s|$|\))/g;
 
@@ -853,8 +867,7 @@ export function classify(command, opts = {}) {
   evalString(text, c, 0, false, out);
   // catch-all: a runner, pipe, redirect, background job, subshell or unresolved finding with git or gh text
   const unresolved = out.some((f) => UNRESOLVED.has(f.action));
-  const outside = text.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '_').replace(/&&|\|\|/g, ' ');
-  const complex = unresolved || c.complex || /[|<>&()`]|\$\(/.test(outside);
+  const complex = unresolved || c.complex || triggers(text);
   const scan = text.replace(DATA_HEREDOC, '');
   const gitText = /\b(git|gh)\b/i.test(scan);
   if ((unresolved && dangerous(text, c.defaults())) || (complex && gitText && dangerous(scan, c.defaults()))) {

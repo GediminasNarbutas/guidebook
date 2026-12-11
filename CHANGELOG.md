@@ -3,7 +3,7 @@
 ## 0.3.2 - 2026-12-11
 
 - Guard: commands built by shell expansion (braces, globs, IFS splitting, history expansion, computed PowerShell calls, shells, interpreters, `source` and `iex` fed on stdin or a device path, named pipes, `cmd /v`, git and gh name rebinding) are asked, or blocked when they carry a force-push, default-branch push or check skip, instead of passing.
-- Guard: a command that names git or gh and has a runner, pipe, redirect, `&` or subshell is blocked when its text holds a force-push, default-branch push or check skip, quoted text included.
+- Guard: a command that names git or gh and has a runner, heredoc, `<` input, background `&`, subshell or a pipe into anything but a text-only consumer is blocked when its text holds a force-push, default-branch push or check skip, quoted text included.
 
 ## 0.3.1 - 2026-12-10
 
