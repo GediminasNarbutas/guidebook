@@ -14,6 +14,7 @@ const PORT = 4519;
 const PORT_TRIES = 20;
 const IDLE_MS = 30 * 60_000;
 const GH_TTL_MS = 60_000;
+const STATE_TTL_MS = 3000;
 const MAP = 'docs/plans/harness.plan.md';
 const CONFIG = '.guidebook/config.json';
 
@@ -90,8 +91,8 @@ const eccVersion = (text) => {
   return null;
 };
 
-// The state shown by the panel. Holds no environment value and no remote address.
-export function state(projectDir, run = defaultRun, now = Date.now, { pluginDir = PLUGIN_DIR } = {}) {
+// The state shown by the panel (ecc: the installed ECC version when the caller already knows it). Holds no environment value and no remote address.
+export function state(projectDir, run = defaultRun, now = Date.now, { pluginDir = PLUGIN_DIR, ecc } = {}) {
   const root = path.resolve(projectDir);
   const git = (cwd, args) => run('git', [...SAFE_GIT_ARGS, ...args], cwd);
   const base = defaultBranch(root, git);
@@ -132,7 +133,7 @@ export function state(projectDir, run = defaultRun, now = Date.now, { pluginDir 
     artifacts: states(root, git).map(({ plan, state: s, url }) => ({ plan, state: s, ...(url ? { url } : {}) })),
     ...ghFacts(root, run, now),
     map: { pluginVersion: mapVersion },
-    versions: { guidebook: installed, ecc: eccVersion(run('claude', ['plugin', 'list'], root)) },
+    versions: { guidebook: installed, ecc: ecc === undefined ? eccVersion(run('claude', ['plugin', 'list'], root)) : ecc },
   };
 }
 
@@ -227,6 +228,12 @@ async function listen(server, port) {
 export async function serve(projectDir, { port = PORT, run = defaultRun, now = Date.now, idleMs = IDLE_MS, checkMs = 60_000, onIdle = () => {}, pluginDir = PLUGIN_DIR } = {}) {
   let last = now();
   const page = assets();
+  const ecc = eccVersion(run('claude', ['plugin', 'list'], projectDir));
+  let fresh = null;
+  const current = () => {
+    if (!fresh || now() - fresh.at >= STATE_TTL_MS) fresh = { at: now(), s: state(projectDir, run, now, { pluginDir, ecc }) };
+    return fresh.s;
+  };
   const server = http.createServer({ requireHostHeader: false }, (req, res) => {
     const send = (code, type, body, extra = {}) => {
       res.writeHead(code, {
@@ -244,7 +251,7 @@ export async function serve(projectDir, { port = PORT, run = defaultRun, now = D
     if (route === '/panel.css') return send(200, 'text/css', page.css);
     if (route !== '/' && route !== '/state') return send(404, 'text/plain', 'Not found');
     let s;
-    try { s = state(projectDir, run, now, { pluginDir }); } catch { return send(500, 'text/plain', 'State unavailable'); }
+    try { s = current(); } catch { return send(500, 'text/plain', 'State unavailable'); }
     if (route === '/state') return send(200, 'application/json', JSON.stringify({ state: s, html: render(s) }));
     return send(200, 'text/html', page.html.replace('{{content}}', () => render(s)));
   });

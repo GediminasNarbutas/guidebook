@@ -386,3 +386,22 @@ test('CLI prints {"url"} and serves; the port flag is honoured', async () => {
     child.kill();
   }
 });
+
+test('the server reads the plugin list once and answers a burst of requests from one state', async () => {
+  const root = makeProject('two-worktrees');
+  const run = fakeRun();
+  let clock = T0;
+  const s = await serve(root, { port: 0, run, now: () => clock });
+  try {
+    for (let i = 0; i < 5; i++) assert.equal((await get(s.port, i % 2 ? '/state' : '/')).status, 200);
+    const gitCalls = run.calls.filter((c) => c.cmd === 'git').length;
+    assert.equal(run.calls.filter((c) => c.cmd === 'claude').length, 1, 'plugin list is read once');
+    clock += 4000;
+    assert.equal((await get(s.port, '/state')).status, 200);
+    assert.equal(run.calls.filter((c) => c.cmd === 'claude').length, 1, 'still once after the state is rebuilt');
+    assert.ok(run.calls.filter((c) => c.cmd === 'git').length > gitCalls, 'the state is rebuilt after 3 seconds');
+    assert.equal(JSON.parse((await get(s.port, '/state')).body).state.versions.ecc, '9.8.7');
+  } finally {
+    await closed(s);
+  }
+});
