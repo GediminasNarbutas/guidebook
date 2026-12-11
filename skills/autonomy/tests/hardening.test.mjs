@@ -45,7 +45,7 @@ const ROWS = [
   [PASS, 'Start-Process git -ArgumentList status'],
   [PASS, 'Start-Process notepad -ArgumentList a,b'],
   [ASKALL, "& git @('push','origin','f')"],
-  [ASKALL, "& git @('push','origin','main')", {}, 'unresolved, not a deny'],
+  [DENY, "& git @('push','origin','main')", {}, 'the splat holds a push to main'],
   [ASKALL, 'git @args'],
   [ASKALL, 'gh @args'],
   [ASKALL, 'git push @args'],

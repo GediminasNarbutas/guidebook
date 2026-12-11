@@ -5,7 +5,7 @@
 // Editing .guidebook/config.json (the autonomy setting itself) always asks.
 // Level comes from <project>/.guidebook/config.json, key "autonomy" (ask | push | merge).
 import { readFileSync, existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, posix } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -477,12 +477,16 @@ const DEFINES = /\b(?:alias|function|filter|set-alias|sal|nal|new-alias)\b|\w\s*
 const PS_CALL = /(?:^|[\s;|{(])[&.]\s*\(|\b(?:iex|invoke-expression)\s*\(/i;
 const UNRESOLVED = new Set(['dynamic-command', 'stdin-code', 'piped-args', 'definition']);
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// deny-class markers on a command the guard cannot resolve
+// deny-class markers: a force-push, a push naming a default branch (main~0, HEAD:main, :main), skipped checks
 function dangerous(text, defaults) {
   const names = [...defaults].map(esc).join('|');
-  return /--force|--mirror|--no-verify|--admin/.test(text) || /hookspath/i.test(text)
-    || new RegExp(`\\bpush\\b[^;&|\\n]*?(\\b(${names})\\b|\\s-[A-Za-z]*f)`).test(text);
+  return /--force|--mirror|--no-verify|--admin|hookspath/i.test(text)
+    || new RegExp(`\\bpush\\b[^;&|\\n]*?(\\b(${names})\\b|[\\s,'"]-[A-Za-z]*f|[\\s,'"]\\+[\\w/])`, 'i').test(text);
 }
+// outward words, for a command the guard did not resolve into a literal git or gh command
+const OUTWARD_TEXT = /\bpush\b|\bpr\s+merge\b|\bpr\s+review\b[^\n]*--approve|\brelease\s+create\b/i;
+// a heredoc read by cat or git is data (a commit message), not code
+const DATA_HEREDOC = /\b(?:cat|git)\b[^\n]*<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s|$|\))/g;
 
 function evalString(str, c, depth, weak, out) {
   if (++c.nodes > MAX_NODES) throw new Error('command too complex');
@@ -535,33 +539,111 @@ const PS_COND = /^\$(?:[A-Za-z_]\w*:)?[A-Za-z_]\w*(?:\.\w+)*$/;
 const PS_OP = /^-(eq|ne|gt|ge|lt|le|like|notlike|match|notmatch|contains|notcontains|in|notin|is|isnot|and|xor|not)$/i;
 const DYNAMIC = 'This command runs a program the guard cannot resolve';
 // ---------------------------------------------------------------- code runners
-// A shell, source, . or iex runs code. The guard sees that code only as an inline argument it can
-// evaluate or as a literal script path; anything else (stdin, a pipe, /dev/stdin, <(...), cmd /v) is unsure.
-const RUNNERS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'mksh', 'ash', 'fish', 'tcsh', 'csh', 'pwsh',
-  'powershell', 'cmd', 'source', '.', 'iex', 'invoke-expression']);
+// A shell, interpreter, source, . or iex runs code. The guard sees that code only as an inline argument it
+// can evaluate or as a literal script path; anything else (stdin, a pipe, a device, <(...), a file written
+// in the same command, cmd /v) is unsure.
+const SHELL_RE = /^(r|y)?(ba|z|da|k|mk|a|c|tc|fi)?sh\d*$/;
+const OTHER_SHELLS = new Set(['nu', 'elvish', 'xonsh', 'osh', 'oil']);
+const INTERP_RE = /^(python[\d.]*|py|node|deno|bun|perl|ruby|php|lua|rscript|osascript)$/;
+const isRunner = (nm) => SHELL_RE.test(nm) || OTHER_SHELLS.has(nm) || INTERP_RE.test(nm)
+  || ['pwsh', 'powershell', 'cmd', 'source', '.', 'iex', 'invoke-expression'].includes(nm);
 const PRE = new Set(['env', 'sudo', 'doas', 'busybox', 'xargs', 'nice', 'time', 'timeout', 'exec', 'command',
-  'builtin', 'watch', 'nohup', 'setsid', 'stdbuf', 'ionice']);
-const badPath = (w) => !w.lit || w.v === '-' || /^\/dev\/(stdin|fd\/)|^\/proc\/self\/fd\//.test(w.v);
+  'builtin', 'watch', 'nohup', 'setsid', 'stdbuf', 'ionice', 'unbuffer', 'winpty', 'start', 'systemd-run',
+  'runuser', 'su', 'script', 'ssh', 'chroot', 'flock', 'wsl', 'parallel']);
 const PS_VALUED = ['executionpolicy', 'windowstyle', 'workingdirectory', 'outputformat', 'inputformat',
   'configurationname', 'configurationfile', 'version', 'psconsolefile', 'settingsfile', 'custompipename'];
 const UNSURE = { unsure: true };
+const VERSION = /^(--?version|--?help|-\?)$/i;
 
-// null: no code runner here; { unsure }: code the guard cannot see; { code: index }: inline code word
+// a script path that is really stdin, a pipe or a device
+function badPath(w) {
+  if (!w.lit || w.v === '-') return true;
+  const raw = w.v.replace(/\\/g, '/');
+  if (/^\/\/[.?]\//.test(raw)) return true; // \\.\pipe\x, \\?\
+  const base = raw.slice(raw.lastIndexOf('/') + 1).toLowerCase();
+  if (/^(con|conin\$|conout\$)(\.|$)/.test(base)) return true;
+  const n = posix.resolve('/', raw).toLowerCase();
+  return n === '/dev' || n === '/proc' || n.startsWith('/dev/') || n.startsWith('/proc/');
+}
+// the script path is written, or made a named pipe, in the same command
+function writtenHere(text, path) {
+  const pe = esc(path);
+  return new RegExp(`>\\s*['"]?${pe}(?=$|[\\s'";&|)])`).test(text)
+    || new RegExp(`\\b(tee|mkfifo|mknod|set-content|add-content|out-file|cp|mv|ln|curl|wget)\\b[^;&|\\n]*?[\\s'"]${pe}(?=$|[\\s'";&|)])`, 'i').test(text);
+}
+
+// where a wrapper's command starts: an index, or a result when it has none
+function afterWrapper(nm, ws, j) {
+  const a = (k) => (ws[k] ? ws[k].v : undefined);
+  let k = j + 1;
+  const skipFlags = (valued) => {
+    while (k < ws.length && a(k).startsWith('-') && a(k) !== '--') { k += valued.test(a(k)) ? 2 : 1; }
+    if (a(k) === '--') k++;
+  };
+  if (nm === 'su' || nm === 'runuser' || nm === 'script') {
+    for (let m = j + 1; m < ws.length; m++) {
+      const v = a(m);
+      if (/^--command=/.test(v)) return UNSURE;
+      if (v === '--command' || (/^-[A-Za-z]*c$/.test(v) && v !== '-c' ? true : v === '-c')) return ws[m + 1] ? { code: m + 1 } : UNSURE;
+      if (nm !== 'script' && (isRunner(exeName(v)) || /^(git|gh)$/.test(exeName(v)))) return m;
+    }
+    return UNSURE; // a login shell or a recorded shell reading stdin
+  }
+  if (nm === 'ssh') {
+    skipFlags(/^-[BbcDEeFIiJLlmOoPpQRSWw]$/);
+    if (k >= ws.length) return UNSURE; // no host
+    return k + 1 < ws.length ? k + 1 : UNSURE; // no command: a remote shell reading stdin
+  }
+  if (nm === 'chroot') {
+    skipFlags(/^--(userspec|groups)$/);
+    return k + 1 < ws.length ? k + 1 : UNSURE;
+  }
+  if (nm === 'flock') {
+    for (let m = j + 1; m < ws.length; m++) if (/^(-c|--command)$/.test(a(m))) return ws[m + 1] ? { code: m + 1 } : UNSURE;
+    skipFlags(/^(-w|-E|--timeout|--conflict-exit-code)$/);
+    return k + 1 < ws.length ? k + 1 : null;
+  }
+  if (nm === 'wsl') {
+    while (k < ws.length && a(k).startsWith('-')) {
+      if (/^(-e|--exec|--)$/.test(a(k))) { k++; break; }
+      k += /^(-d|-u|--cd|--distribution|--user)$/.test(a(k)) ? 2 : 1;
+    }
+    return k < ws.length ? k : UNSURE;
+  }
+  if (nm === 'parallel') {
+    skipFlags(/^(-j|-a|-S|-P|--jobs|--arg-file|--sshlogin)$/);
+    return k < ws.length && a(k) !== ':::' && a(k) !== '::::' ? k : UNSURE; // no command: runs its input lines
+  }
+  return k; // generic wrappers: options are skipped by the caller
+}
+
+const CODE_OPT = { python: /^-c$/, node: /^(-e|--eval|-p|--print)$/, deno: /^(-e|--eval)$/, bun: /^(-e|--eval|-p|--print)$/,
+  perl: /^-[eE]$/, ruby: /^-e$/, php: /^-r$/, lua: /^-e$/, rscript: /^-e$/, osascript: /^-e$/ };
+const VAL_OPT = { python: /^-[WXQ]$/, node: /^(-r|--require|--import|--loader|-C|--conditions)$/, ruby: /^-[Ir]$/,
+  php: /^-[dc]$/, perl: /^-[IM]$/, lua: /^-l$/ };
+
+// null: no code runner here; { unsure }; { code: index } inline code word; { path: index } script path
 function runner(ws) {
   let r = -1;
   for (let j = 0; j < ws.length; j++) {
     const v = ws[j].v;
     const nm = exeName(v);
     if (nm === 'command' && /^-[vV]$/.test(ws[j + 1] ? ws[j + 1].v : '')) return null; // a lookup
-    if (RUNNERS.has(nm)) { r = j; break; }
-    if (PRE.has(nm) || (j > 0 && (v.startsWith('-') || ASSIGN.test(v) || /^\d/.test(v) || ws[j - 1].v.startsWith('-')))) continue;
+    if (isRunner(nm)) { r = j; break; }
+    if (PRE.has(nm)) {
+      const next = afterWrapper(nm, ws, j);
+      if (next === null || typeof next === 'object') return next;
+      j = next - 1; continue;
+    }
+    if (j > 0 && (v.startsWith('-') || ASSIGN.test(v) || /^\d/.test(v) || ws[j - 1].v.startsWith('-'))) continue;
     return null;
   }
   if (r < 0) return null;
   const nm = exeName(ws[r].v);
   const a = ws.slice(r + 1);
   const at = (k) => ({ code: r + 1 + k });
-  if (nm === 'source' || nm === '.') return a[0] && !badPath(a[0]) ? {} : UNSURE;
+  const script = (k) => ({ path: r + 1 + k });
+  if (nm === 'source' || nm === '.') return a[0] ? script(0) : UNSURE;
   if (nm === 'iex' || nm === 'invoke-expression') {
     const k = a.findIndex((w) => !w.v.startsWith('-'));
     return k < 0 ? UNSURE : at(k);
@@ -575,19 +657,35 @@ function runner(ws) {
     }
     return UNSURE;
   }
+  if (INTERP_RE.test(nm)) {
+    const kind = nm.startsWith('python') || nm === 'py' ? 'python' : nm;
+    if (a.length && a.every((w) => VERSION.test(w.v) || /^-[vV]$/.test(w.v))) return {};
+    for (let k = 0; k < a.length; k++) {
+      const v = a[k].v;
+      if (v === '-') return UNSURE;
+      if (CODE_OPT[kind] && CODE_OPT[kind].test(v)) return a[k + 1] ? at(k + 1) : UNSURE;
+      if (kind === 'python' && v === '-m') return {};
+      if ((kind === 'deno' || kind === 'bun') && v === 'eval') return a[k + 1] ? at(k + 1) : UNSURE;
+      if (v.startsWith('-')) { if (VAL_OPT[kind] && VAL_OPT[kind].test(v)) k++; continue; }
+      if ((kind === 'deno' || kind === 'bun') && ['run', 'x', 'test'].includes(v)) continue;
+      return script(k);
+    }
+    return UNSURE; // reads its program from stdin
+  }
+  if (a.length && a.every((w) => VERSION.test(w.v))) return {};
   if (nm === 'pwsh' || nm === 'powershell') {
     for (let k = 0; k < a.length; k++) {
       const v = a[k].v;
       if (!v.startsWith('-')) return badPath(a[k]) ? UNSURE : at(k); // a command (5.1) or a script (7)
       const n = v.replace(/^-+/, '').toLowerCase();
       if (n === 'c' || (n.length >= 3 && 'command'.startsWith(n))) return a[k + 1] && a[k + 1].v !== '-' ? at(k + 1) : UNSURE;
-      if (n === 'f' || (n.length >= 2 && 'file'.startsWith(n))) return a[k + 1] && !badPath(a[k + 1]) ? {} : UNSURE;
+      if (n === 'f' || (n.length >= 2 && 'file'.startsWith(n))) return a[k + 1] ? script(k + 1) : UNSURE;
       if (n === 'e' || n === 'ec' || (n.length >= 2 && 'encodedcommand'.startsWith(n))) return {}; // decoded below
       if (['ep', 'ex', 'w', 'wd', 'o', 'of', 'if', 'v'].includes(n) || (n.length >= 3 && PS_VALUED.some((x) => x.startsWith(n)))) k++;
     }
     return UNSURE;
   }
-  // POSIX shells and fish
+  // POSIX shells, fish, nu, elvish, xonsh, osh
   let code = false, stdin = false, k = 0;
   for (; k < a.length; k++) {
     const v = a[k].v;
@@ -609,9 +707,8 @@ function runner(ws) {
     break;
   }
   if (stdin) return UNSURE;
-  const first = a[k];
-  if (code) return first && first.v !== '-' ? at(k) : UNSURE;
-  return first && !badPath(first) ? {} : UNSURE;
+  if (code) return a[k] && a[k].v !== '-' ? at(k) : UNSURE;
+  return a[k] ? script(k) : UNSURE;
 }
 
 function evalSegment(words, c, depth, weak, out) {
@@ -651,7 +748,9 @@ function evalSegment(words, c, depth, weak, out) {
     const wrapper = WRAPPERS.has(c0);
     const w2 = weak || !wrapper;
     const args = ws.slice(1);
-    const run = runner(ws);
+    let run = runner(ws);
+    if (run && run.path !== undefined) run = badPath(ws[run.path]) || writtenHere(c.text, ws[run.path].v) ? UNSURE : {};
+    if (run || PRE.has(c0) || wrapper) c.complex = true;
     if (run && run.unsure) out.push(F('unsure', 'stdin-code', 'This runs code from its input or a special file, which the guard cannot see'));
     const codeAt = run && run.code !== undefined ? run.code : -1;
     // set -H, set -o history: later !! and !name words rerun earlier commands
@@ -749,10 +848,20 @@ export function classify(command, opts = {}) {
   };
   const out = [];
   const text = String(command);
+  c.text = text;
   if (PS_CALL.test(text)) out.push(F('unsure', 'dynamic-command', 'This command calls a program computed at run time, which the guard cannot resolve'));
   evalString(text, c, 0, false, out);
-  if (out.some((f) => UNRESOLVED.has(f.action)) && dangerous(text, c.defaults())) {
+  // catch-all: a runner, pipe, redirect, background job, subshell or unresolved finding with git or gh text
+  const unresolved = out.some((f) => UNRESOLVED.has(f.action));
+  const outside = text.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '_').replace(/&&|\|\|/g, ' ');
+  const complex = unresolved || c.complex || /[|<>&()`]|\$\(/.test(outside);
+  const scan = text.replace(DATA_HEREDOC, '');
+  const gitText = /\b(git|gh)\b/i.test(scan);
+  if ((unresolved && dangerous(text, c.defaults())) || (complex && gitText && dangerous(scan, c.defaults()))) {
     out.push(F('deny', 'unresolved-dangerous', 'A command the guard cannot resolve, carrying a force-push, default-branch push or skipped checks,'));
+  } else if (complex && gitText && OUTWARD_TEXT.test(scan)
+    && !out.some((f) => ['push', 'merge', 'tag', 'firstpush', 'deny'].includes(f.kind))) {
+    out.push(F('unsure', 'unresolved-outward', 'This command has an outward git or gh step the guard cannot resolve'));
   }
   let best = { decision: 'pass', action: null, reason: null };
   for (const f of out) {

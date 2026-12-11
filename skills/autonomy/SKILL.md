@@ -28,7 +28,6 @@ Exception: the first push of a default branch the remote does not have yet (no `
 
 - Asked: state what you are about to do and why, then let the owner decide in the prompt.
 - Denied: stop. Do not rephrase, split, wrap or script the command to get past the guard. Tell the owner what you wanted to do and that they can run it themselves.
-- An outward command whose target cannot be resolved (`git push origin $BRANCH`) is asked.
 
 ## Changing the level
 
@@ -64,8 +63,8 @@ Claude Code's own permission prompt is separate from the guard hook. For a comma
 
 ## Known limits
 
-- An unresolved command (built by expansion, history, a computed PowerShell call, a shell, `source`, `iex` fed on stdin, a name bound to git or gh) is asked at every level; with a force flag, default-branch push or check skip in it, blocked.
-- A script or interpreter one-liner (`./release.sh`, `python -c`) is not seen; server-side branch protection is the backstop. Deploys: rule 9.
-- Text that only mentions a command (`echo "git push"`, a commit message, `grep`) is ignored. A command inside a quoted string passed to an unknown program is asked.
-- Pushes through a program the guard cannot see into (`git subtree push`, `git send-pack`, `-c remote.<name>.push=...`, `@args` splats, run-time `gh api graphql` queries) are asked, not judged.
+- Unresolved commands are asked at every level: built by expansion or history, a computed PowerShell call, a shell, interpreter, `source` or `iex` without inline code or a plain script path, a name bound to git or gh, `git subtree push`, `send-pack`, `-c remote.<name>.push`, `@args` splats, run-time push targets or graphql queries.
+- Such a command, or one naming git or gh with a runner, pipe, redirect, `&` or subshell, is blocked when its text holds a force-push, default-branch push or check skip, quotes included.
+- Not seen: a script written in an earlier command and run alone (`./release.sh`), an alias from an earlier command, an encoded payload. Branch protection on the server is the backstop; deploys: rule 9.
+- Text that only mentions a command (`echo "git push"`, a commit message, `grep`) in a plain command is ignored.
 - The hook watches the shells and the four edit tools. A tool that writes files some other way is not seen, so the rule above matters.
