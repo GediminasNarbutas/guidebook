@@ -4,7 +4,7 @@
 
 Goal: one skill, `guidebook:visibility`, in one folder, `skills/visibility/`, released as 0.4.0, with owner pings and time limits in the same release (M5b, decisions 14 to 18). The plan builds the design and nothing more.
 
-Constraints: Node ES modules, zero npm dependencies, Windows and Linux, `node --test`. Logic is pure; git, `gh` and the clock are injected so tests use fixtures. Tests live in `skills/visibility/tests/` as `*.test.mjs`; templates end in `.tmpl` (except `pins.json`). Done means: the named test file passes and `npm test` is green. Base commit for the gate: `9ad1322`.
+Constraints: Node ES modules, zero npm dependencies, Windows and Linux, `node --test`. Logic is pure; git, `gh` and the clock are injected so tests use fixtures. Tests live in `skills/visibility/tests/` as `*.test.mjs`; templates end in `.tmpl` (except `pins.json`). Done means: the named test file passes and `npm test` is green. Base commit for the gate: `d34811e`.
 
 ## Order of work
 
@@ -124,7 +124,7 @@ Roles: Sonnet (`guidebook:implementer`) for tests, `ping.mjs`, hooks, rule and s
 
 ### M6 Gate
 
-- [ ] `guidebook:gate-reviewer` on the whole diff from base commit `9ad1322` to HEAD. Fix HIGH and CRITICAL through the failure loop; list the rest in `docs/specs/visibility-runtime-check.md`.
+- [ ] `guidebook:gate-reviewer` on the whole diff from base commit `d34811e` to HEAD. Fix HIGH and CRITICAL through the failure loop; list the rest in `docs/specs/visibility-runtime-check.md`.
 - [ ] `ecc:security-reviewer` on `skills/visibility/panel.mjs`, its template, the hook path of `status.mjs` and the first-push change in `skills/autonomy/guard.mjs`: host and origin checks, methods, command spawning, escaping, content security policy, anything secret in the state or the notice. Fix HIGH and CRITICAL.
 - [ ] `guidebook:gate-reviewer` and `ecc:security-reviewer` on the M5b commits only (the diff from the commit that added M5b to this plan to HEAD). Security scope: `skills/visibility/ping.mjs` and its hook entry: the PowerShell spawn (fixed arguments, text only through the environment, no shell), control characters and markup in the message, no network, nothing secret in the toast. Fix HIGH and CRITICAL; list the rest in `docs/specs/visibility-runtime-check.md`.
 - [ ] Runtime check on the Windows PC with the plugin loaded from this folder, recorded as expected against actual in `docs/specs/visibility-runtime-check.md`: generate `docs/plans/harness.plan.md` and the pages of every plan for guidebook itself and commit them (the generated `docs/plans/core.plan.html` replaces the hand-made one); the PostToolUse reminder appears after a plan commit without its page; open the panel in the browser pane with a second worktree that differs; screenshots in light, in dark and at 360px.
@@ -185,6 +185,7 @@ Planner decisions (2026-12-10, not the owner's):
 - 2026-12-11, M5b: the config key is `ping` (`true` by default, only `false` turns it off). It silences the hook (toast and bell), not rule 17. The `hooks/hooks.json` description stays as it is.
 - 2026-12-11, M5b: the toast text reaches PowerShell through environment variables, never through the command line, so a notification message cannot become script.
 - 2026-12-11, M5b: the dev VM bell check is part of the existing M6 dev VM task, not a task of its own, so one owner session on the VM covers both.
+- 2026-12-11, M6: the gate base is `d34811e`, the merge base with `main`. The first base commit `9ad1322` no longer exists after the history rewrite; the diff from `d34811e` to HEAD is the same set of changes.
 
 ## Risks
 
