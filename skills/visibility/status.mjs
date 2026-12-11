@@ -35,7 +35,9 @@ export function writePublished(commonDir, plan, { version, hash }) {
   const all = readObject(file);
   all[plan] = { version, hash };
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify(all, null, 2)}\n`);
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify(all, null, 2)}\n`);
+  fs.renameSync(tmp, file);
 }
 
 // SHA-256 of the text with a BOM stripped and CRLF turned into LF.
@@ -90,7 +92,7 @@ export function defaultBranch(root, git) {
 }
 
 // One of the design's five states per plan file, tested in table order:
-// page stale, unpublished, behind, unverified, current. [{plan, state, url?}]
+// page stale, unpublished, behind, unverified, current. [{plan, state, url?, version?}]; version is the one this machine recorded.
 export function states(projectDir, git = defaultGit) {
   const root = path.resolve(projectDir);
   const slugs = readSlugs(root);
@@ -103,6 +105,7 @@ export function states(projectDir, git = defaultGit) {
     const known = published[plan]?.hash;
     const out = { plan, state: 'current' };
     if (typeof slug?.url === 'string') out.url = slug.url;
+    if (published[plan]?.version !== undefined) out.version = String(published[plan].version);
     if (pageHash(root, plan) !== textHash(text)) out.state = 'page stale';
     else if (typeof slug?.slug !== 'string') out.state = 'unpublished';
     else if (!known) out.state = 'unverified';
@@ -132,7 +135,13 @@ export function mapState(projectDir, pluginDir = path.resolve(HERE, '..', '..'))
 }
 
 const isLight = (root) => detectMode(root, readConfig(root)) === 'light';
-const names = (list) => list.map((s) => path.posix.basename(s.plan));
+// Plain names are shown; any other name is only counted, so a file name cannot put text into the notice.
+const names = (list) => {
+  const all = list.map((s) => path.posix.basename(s.plan));
+  const plain = all.filter((n) => /^[\w.-]{1,80}$/.test(n));
+  const other = all.length - plain.length;
+  return { count: all.length, text: [...plain, ...(other ? [`${other} other plan${other > 1 ? 's' : ''}`] : [])].join(', ') };
+};
 
 // Session start text, at most 300 characters; '' when everything is current or in light mode.
 export function notice(projectDir, git = defaultGit, { pluginDir } = {}) {
@@ -140,10 +149,10 @@ export function notice(projectDir, git = defaultGit, { pluginDir } = {}) {
   if (isLight(root)) return '';
   const all = states(root, git);
   const groups = [['page stale', 'Pages stale'], ['behind', 'Artifacts behind'], ['unverified', 'Artifacts unverified']]
-    .map(([state, label]) => [label, names(all.filter((s) => s.state === state))]).filter(([, n]) => n.length);
+    .map(([state, label]) => [label, names(all.filter((s) => s.state === state))]).filter(([, n]) => n.count);
   const map = mapState(root, pluginDir) === 'out of date';
   if (!groups.length && !map) return '';
-  const build = (short) => `Visibility: ${[...groups.map(([l, n]) => (short ? `${l} ${n.length}` : `${l}: ${n.join(', ')}`)), ...(map ? ['harness map out of date'] : [])].join('. ')}. See guidebook:visibility.`;
+  const build = (short) => `Visibility: ${[...groups.map(([l, n]) => (short ? `${l} ${n.count}` : `${l}: ${n.text}`)), ...(map ? ['harness map out of date'] : [])].join('. ')}. See guidebook:visibility.`;
   const text = build(false);
   return text.length <= NOTICE_MAX ? text : build(true).slice(0, NOTICE_MAX);
 }

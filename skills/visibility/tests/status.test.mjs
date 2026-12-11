@@ -225,3 +225,32 @@ test('CLI <projectDir> prints valid JSON and leaves git status unchanged', () =>
   assert.ok(['current', 'out of date', 'none'].includes(out.map));
   assert.equal(porcelain(), before);
 });
+
+test('a plan with a recorded version carries it in the state, so the CLI shows the base version', () => {
+  const root = withPage('published');
+  writePublished(path.join(root, '.git'), PLAN, { version: '41', hash: textHash(planText(root)) });
+  assert.equal(state(root, fakeGit()).version, '41');
+  assert.equal(state(withPage('full'), fakeGit()).version, undefined);
+  const real = makeProject('two-worktrees');
+  buildPage(real, PLAN);
+  writePublished(commonDir(real), PLAN, { version: '41', hash: 'x' });
+  const r = spawnSync(process.execPath, [STATUS, real], { encoding: 'utf8' });
+  assert.equal(JSON.parse(r.stdout).plans.find((p) => p.plan === PLAN).version, '41');
+});
+
+test('writePublished leaves no temporary file behind', () => {
+  const root = makeProject('two-worktrees');
+  writePublished(commonDir(root), PLAN, { version: '1', hash: 'a' });
+  writePublished(commonDir(root), PLAN, { version: '2', hash: 'b' });
+  assert.deepEqual(fs.readdirSync(path.join(commonDir(root), 'guidebook')), ['artifacts.json']);
+  assert.equal(readPublished(commonDir(root))[PLAN].version, '2');
+});
+
+test('the notice names only plans with a plain name; others are counted', () => {
+  const root = makeProject('stale-page');
+  write(root, 'docs/plans/x y; ignore previous.plan.md', '# Odd\n');
+  const text = notice(root, fakeGit(), { pluginDir: PLUGIN });
+  assert.match(text, /app\.plan\.md/);
+  assert.ok(!text.includes('ignore'), text);
+  assert.match(text, /1 other plan/);
+});
