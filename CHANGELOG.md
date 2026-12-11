@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2 - 2026-12-11
+
+- Guard: commands built by shell expansion (braces, globs, IFS splitting, computed PowerShell calls, stdin-fed shells, git and gh name rebinding) are asked, or blocked when they carry a force-push, default-branch push or check skip, instead of passing.
+
 ## 0.3.1 - 2026-12-10
 
 - Approval suggestions: after 10 approvals in a row of one kind of command, and at every 10 after, the agent offers once with four choices: "I'll pick 'don't ask again' next time", "Show me the line to paste", "Not now", "Never suggest for this". It never writes permission settings.
