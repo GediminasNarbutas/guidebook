@@ -11,7 +11,6 @@ Guidebook's own agents plan, code, run chores, review gates and analyse bugs. Th
 
 | Action | Use | Kind |
 |---|---|---|
-| Plan review in the browser | `ecc:plan-canvas` | skill |
 | Architecture options and trade-offs | `ecc:architect` | agent |
 | Architecture for one feature against existing code | `ecc:code-architect` | agent |
 | Record an architecture decision | `ecc:architecture-decision-records` | skill |

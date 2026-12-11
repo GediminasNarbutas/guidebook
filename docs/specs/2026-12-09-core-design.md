@@ -23,7 +23,7 @@ Core is the part every later piece builds on: standing rules, agents with model 
 ## Non-goals (later pieces)
 
 - Project setup questionnaire, generated CI, release and Docker files, git login pre-flight (piece 2).
-- Harness map, plan artifacts generator, control panel (piece 3).
+- Harness map, plan artifacts generator, control panel (piece 3; see the visibility design, `2026-12-10-visibility-design.md`).
 - Lessons file and approved rule evolution loop (piece 4).
 - TLA+, bombadil, pstack add-ons (piece 5).
 - Cloud sessions and non-Claude tools.
@@ -121,7 +121,7 @@ Rules:
 2. `all` Ask, do not assume: ambiguous requirement, new dependency, missing secret, destructive action outside the repo. Ask with selectable options; record the answer in the decisions log.
 3. `main` Model routing table and "an agent never verifies its own output".
 4. `main` The main session orchestrates: picks a task, delegates, verifies, commits. It does no bulk implementation.
-5. `main` Gate before a milestone is closed: tasks ticked, checks green, runtime verification done, reviewer reports no HIGH or CRITICAL, docs updated. A failed check goes through the loop in rule 15.
+5. `main` Gate before a milestone is closed: tasks ticked, checks green, runtime verification done, reviewer reports no HIGH or CRITICAL, docs updated, plan pages current before the merge. A failed check goes through the loop in rule 15.
 6. `all` Runtime verification: a feature is done only after the real app was driven and results compared with expectations, with screenshots where there is a UI.
 7. `all` Instructions follow behaviour: when behaviour changes, every document describing it changes in the same commit. Docs describe only the current state.
 8. `all` Git: Conventional Commits, feature branches, never push to find out whether tests pass, never force-push, never bypass a check, no AI attribution in commits, pull requests, comments or notes.
@@ -150,7 +150,7 @@ Rules:
 
 ### ECC map (`skills/ecc-map`)
 
-One table, action to ECC skill or specialist agent: plan review in the browser (`ecc:plan-canvas`), architecture, TDD guidance, language reviewers, security review, end-to-end and browser checks, verification loop, harness audit, strategic compact, checkpoints, session save and resume. It lists no ECC agent that duplicates a guidebook agent. A test checks every name in the table exists in the installed ECC, and is skipped when ECC is absent.
+One table, action to ECC skill or specialist agent: architecture, TDD guidance, language reviewers, security review, end-to-end and browser checks, verification loop, harness audit, strategic compact, checkpoints, session save and resume. It lists no ECC agent that duplicates a guidebook agent. A test checks every name in the table exists in the installed ECC, and is skipped when ECC is absent.
 
 ### Autonomy guard (`skills/autonomy`)
 
