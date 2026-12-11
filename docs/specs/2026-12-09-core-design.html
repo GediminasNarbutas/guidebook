@@ -411,6 +411,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     <div class="rule"><span class="n">14</span><h3>Use ECC where it fits</h3><p>One table maps each kind of action to its ECC skill or agent.</p></div>
     <div class="rule"><span class="n">15</span><h3>Finish the goal</h3><p>A task stops only when its goal is met and proven, locally and in CI/CD. A failure goes to analysis, fix, review, rerun. Stop only for your input, no alternative left, or a change to the approved design, a recorded decision or the plan's goals.</p></div>
     <div class="rule"><span class="n">16</span><h3>Permission prompts</h3><p>For a command inside the project folder with no remote contact, you are asked once to choose "always allow" or to save the rule yourself. After repeated approvals of one command prefix the agent offers once: "I'll pick 'don't ask again' next time", "Show me the line to paste", "Not now" or "Never suggest for this"; a subagent passes it up. The agent never approves a prompt, edits permission settings or mode, or disables a hook. Outside the folder, network and outward commands follow autonomy. The main session tells you which subagent waits and for what command. Every command sent for approval carries a one-line description of what it does.</p></div>
+    <div class="rule"><span class="n">17</span><h3>Pings and time limits</h3><p>When the session waits on you it sends a push notification. Before a long run it gives you an estimate and a limit of two to three times that; a job past its limit is killed, restarted once, then reported.</p></div>
   </div>
 </section>
 
@@ -537,7 +538,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     <ol>
       <li>The scope of piece 1 as shown in the table.</li>
       <li>The five agents and their models.</li>
-      <li>The sixteen standing rules and the six-point gate.</li>
+      <li>The seventeen standing rules and the six-point gate.</li>
       <li>The autonomy table.</li>
       <li>The calls listed above.</li>
     </ol>

@@ -84,7 +84,7 @@ When a session waits on you (a permission prompt, a question, idle input) you ge
 - Phone: the agent's `PushNotification` call, only when Remote Control is connected.
 - `ping: false` in `.guidebook/config.json` turns the toast and the bell off. Nothing leaves the machine through the hook.
 
-Estimates and limits: before a run expected to take about a minute, the agent gives a rough estimate and a limit of two to three times it. A job past its limit is killed, restarted once, then reported (rule 17).
+Estimates and limits: before a run expected to take over about a minute, the agent gives a rough estimate and a limit of two to three times it. (rule 17)
 
 ## See the project
 

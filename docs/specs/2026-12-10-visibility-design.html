@@ -415,7 +415,8 @@ svg .zone{fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:6 5}
   <table>
     <thead><tr><th>Path in <code>skills/visibility/</code></th><th>Holds</th></tr></thead>
     <tbody>
-      <tr><td><code>SKILL.md</code></td><td>procedures: map, pages, publish, panel, sync (under 6,000 characters)</td></tr>
+      <tr><td><code>SKILL.md</code></td><td>procedures: map, pages, publish, panel, sync, ping (under 6,000 characters)</td></tr>
+      <tr><td><code>ping.mjs</code></td><td>Notification hook: toast on Windows, terminal bell</td></tr>
       <tr><td><code>map.mjs</code></td><td>plugin and project facts to <code>docs/plans/harness.plan.md</code></td></tr>
       <tr><td><code>page.mjs</code></td><td>plan Markdown to HTML next to it</td></tr>
       <tr><td><code>status.mjs</code></td><td>state per plan and per worktree, JSON out; <code>notice</code> mode for the hooks</td></tr>
@@ -425,7 +426,7 @@ svg .zone{fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:6 5}
     </tbody>
   </table>
   </div>
-  <p class="muted">Changed outside the folder: <code>hooks/hooks.json</code> (two entries: PostToolUse, SessionStart), <code>docs/specs/hook-contracts.md</code> (a PostToolUse row, a build task), <code>skills/ecc-map/SKILL.md</code> and <code>skills/workflow/SKILL.md</code> (P9), guidebook's own <code>.guidebook/config.json</code> (P11). No new standing rule, no new config key.</p>
+  <p class="muted">Changed outside the folder: <code>hooks/hooks.json</code> (three entries: PostToolUse, SessionStart, Notification), <code>docs/specs/hook-contracts.md</code> (a PostToolUse row and a Notification section, build tasks), <code>skills/ecc-map/SKILL.md</code> and <code>skills/workflow/SKILL.md</code> (P9, the time budget line), <code>skills/standing-rules/core.md</code> (rule 17), guidebook's own <code>.guidebook/config.json</code> (P11). One new standing rule (17) and one new config key (<code>ping</code>), both from part 5.</p>
 </section>
 
 <section>
