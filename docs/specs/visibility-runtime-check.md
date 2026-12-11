@@ -48,4 +48,4 @@ Windows PC, 2026-12-12. Rows marked "not yet" stay open under M5b task 7.
 | A real session left idle over a minute | hook fires, toast and bell | not yet |
 | `ping: false` in `.guidebook/config.json` | both silent | not yet |
 | Hook fired for a subagent's prompt, and in `claude -p` | recorded as observed or unknown | unknown |
-| One `PushNotification` call on a real wait | delivered, skipped or tool absent | tool present; reported "Mobile push requested"; arrival on the phone not confirmed |
+| One `PushNotification` call on a real wait | delivered, skipped or tool absent | delivered, confirmed by the owner (sent while they were away). A second call while the owner is active in the terminal is skipped by the tool, as designed |
