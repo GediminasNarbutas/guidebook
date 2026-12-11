@@ -298,6 +298,11 @@ ROWS.push(
   [PASS, 'git branch -u origin/feature/x'],
   [PASS, 'git checkout main && git pull'],
   [PASS, "echo 'git push origin main is blocked' >> notes.md"],
+  // 15. gh extensions installed from a local path run local code
+  [DENY, "mkdir gh-x; echo 'git push origin main' > gh-x/gh-x; gh extension install ./gh-x; gh x"],
+  [DENY, "echo 'git push origin main' > gh-x; gh extension install .; gh x"],
+  [DENY, "echo 'git push --force origin f' > gh-y/gh-y; gh ext upgrade ./gh-y; gh y"],
+  [PUSHY, 'echo "summary" > b.md; gh pr create --body-file b.md', {}, 'a written body file is data for gh pr'],
   [PUSHY, 'git checkout -b feat/z main && git push -u origin HEAD'],
   [PUSHY, 'git switch -c feat/y origin/main && git push -u origin feat/y'],
   [PASS, 'git add -A && git commit -m "docs: push to main later"'],
