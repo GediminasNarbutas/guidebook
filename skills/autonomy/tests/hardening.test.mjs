@@ -1,5 +1,5 @@
 // Review-fix rows for the pure classifier: -n, gh api graphql, PowerShell arrays, subtree, separators,
-// -c overrides, assigned values, and the config-file reference check. Each row runs at all three levels.
+// -c overrides, assigned values, commands built by expansion, and the config-file reference check. Each row runs at all three levels.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { classify, referencesConfig } from '../guard.mjs';
@@ -8,6 +8,7 @@ const PASS = ['pass', 'pass', 'pass'];
 const PUSHY = ['ask', 'pass', 'pass'];
 const ASKALL = ['ask', 'ask', 'ask'];
 const DENY = ['deny', 'deny', 'deny'];
+const MERGY = ['ask', 'ask', 'pass'];
 const LEVELS = ['ask', 'push', 'merge'];
 const BASE = { defaults: ['main', 'master'], current: 'feature/x', remoteHas: true };
 
@@ -85,6 +86,50 @@ const ROWS = [
   [PASS, 'x="hello world"'],
   [PASS, 'MSG="fix the thing"'],
   [PASS, "$m='two words'"],
+  // 10. commands built by expansion: braces, globs, IFS, functions, aliases, stdin shells, computed calls
+  [DENY, '{git,push,origin,main}'],
+  [DENY, '{git,push,--force,origin,f}'],
+  [DENY, 'x;{git,push,origin,main}'],
+  [DENY, "sh -c '{git,push,origin,main}'"],
+  [DENY, 'git {push,origin,main}'],
+  [DENY, 'git push origin {main,x}'],
+  [DENY, '{git,commit,--no-verify,-m,x}'],
+  [DENY, '/ucrt64/bin/gi?.exe push origin main'],
+  [DENY, '/ucrt64/bin/[g]it.exe push --force origin f'],
+  [DENY, 'IFS=,; c="git,push,origin,main"; $c'],
+  [DENY, 'q(){ git "$@"; }; q push origin main'],
+  [DENY, 'shopt -s expand_aliases\nalias q=git\nq push origin main'],
+  [DENY, 'Set-Alias q git; q push origin main'],
+  [DENY, 'echo push origin main | xargs git'],
+  [DENY, 'echo git push origin main | sh'],
+  [DENY, 'bash <<< "git push origin main"'],
+  [DENY, "& ('gi'+'t') push origin main"],
+  [DENY, '.("gi"+"t") push --force origin f'],
+  [DENY, '& (gcm git) push origin main'],
+  [DENY, "iex ('git push'+' origin main')"],
+  [DENY, 'git $(echo push) origin main'],
+  [DENY, 'git push $(echo --force) origin f'],
+  [ASKALL, '/ucrt64/bin/g?.exe pr merge 1'],
+  [ASKALL, "& ('g'+'h') pr merge 1"],
+  [ASKALL, 'echo pr merge 1 | xargs gh'],
+  [ASKALL, 'Get-Content c.txt | iex'],
+  [ASKALL, 'git config alias.p push'],
+  [ASKALL, 'git config --global alias.p "push --force"'],
+  [ASKALL, '"$PY" -m pytest', {}, 'accepted false positive: unresolved program'],
+  [MERGY, '{gh,pr,merge,1}', {}, 'expanded, so a normal gh pr merge'],
+  [PASS, '{ git status; }'],
+  [PASS, '[ -f x ] && echo y'],
+  [PASS, '[[ -f x ]] && echo y'],
+  [PASS, 'cp {a,b}.txt dir'],
+  [PASS, 'ls *.txt'],
+  [PASS, 'git log --format=%H'],
+  [PASS, 'git commit -m "$MSG"'],
+  [PASS, '"C:\\Program Files\\nodejs\\node.exe" x.js'],
+  [PASS, '& "C:\\Program Files\\Git\\cmd\\git.exe" status'],
+  [PASS, 'git stash push -m wip'],
+  [PASS, 'Push-Location src; npm test; Pop-Location'],
+  [PUSHY, '$r=git push origin f'],
+  [PUSHY, 'if (1) {git push origin feature/x}'],
 ];
 
 for (const [expected, command, over = {}, note = ''] of ROWS) {
