@@ -361,7 +361,9 @@ test('first-push reason says so', () => {
   const r = classify('git push -u origin main', {
     level: 'merge', currentBranch: 'main', remoteHasBranch: false,
   }).reason;
-  assert.match(r, /first push of the default branch/i);
+  assert.match(r, /may be the first push of the default branch/i);
+  assert.match(r, /'origin\/main' does not exist here/);
+  assert.match(r, /cannot confirm the remote lacks it/);
 });
 
 test('the strictest finding wins in a chain', () => {

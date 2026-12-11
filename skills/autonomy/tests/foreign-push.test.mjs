@@ -1,9 +1,10 @@
 // First push of a default branch from a repository other than the session's project:
-// the remote check runs in the target repository (-C path or cd path).
+// the remote check runs in the target repository, reached only through a literal `git -C <path>`;
+// any cd keeps the push unresolved (deny).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, realpathSync, mkdirSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,8 +19,8 @@ function git(cwd, ...args) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
   assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
 }
-function repo(dir, bare) {
-  git(dir, 'init', '-q', '-b', 'main');
+function repo(dir, bare, branch = 'main') {
+  git(dir, 'init', '-q', '-b', branch);
   git(dir, 'config', 'user.email', 't@example.com');
   git(dir, 'config', 'user.name', 't');
   git(dir, 'config', 'commit.gpgsign', 'false');
@@ -48,12 +49,13 @@ function decide(command, cwd) {
   return r.stdout === '' ? 'pass' : JSON.parse(r.stdout).hookSpecificOutput.permissionDecision;
 }
 
-test('foreign repo: first push of main asks, with -C and with cd', { skip: skipGit }, () => {
+test('foreign repo: first push of main asks with -C; a cd denies', { skip: skipGit }, () => {
   const { project, other } = setup();
   const o = fwd(other);
   assert.equal(decide(`git -C ${o} push -u origin main`, project), 'ask');
   assert.equal(decide(`git -C "${o}" push -u origin main`, project), 'ask');
-  assert.equal(decide(`cd ${o} && git push -u origin main`, project), 'ask');
+  assert.equal(decide(`cd ${o} && git push -u origin main`, project), 'deny');
+  assert.equal(decide(`pushd ${o} && git push -u origin main`, project), 'deny');
 });
 
 test('foreign repo: a remote that already has the branch stays deny', { skip: skipGit }, () => {
@@ -92,4 +94,71 @@ test('foreign repo: popd, groups and a cd that can fail keep deny', { skip: skip
   assert.equal(decide(`cd ${o} || git push origin main`, project), 'deny');
   assert.equal(decide(`cd ${o}; git push origin main`, project), 'deny');
   assert.equal(decide(`cd ${o}/missing; git push origin main`, project), 'deny');
+});
+
+// a project whose default branch is `def` (its origin/<def> exists, level push), a sibling repository
+// ../x and an empty-remote repository, and a nested repository literally named ~+
+function setupFor(def) {
+  const parent = tmp('gb-par-');
+  mkdirSync(join(parent, 'proj'));
+  mkdirSync(join(parent, 'x'));
+  const bare = tmp('gb-bare-');
+  git(bare, 'init', '-q', '--bare', '-b', def);
+  const project = repo(join(parent, 'proj'), bare, def);
+  git(project, 'update-ref', `refs/remotes/origin/${def}`, 'HEAD');
+  git(project, 'symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${def}`);
+  mkdirSync(join(project, '.guidebook'));
+  writeFileSync(join(project, '.guidebook', 'config.json'), '{"autonomy":"push"}');
+  const x = repo(join(parent, 'x'), bare, def);
+  const other = repo(tmp('gb-other-'), bare, def);
+  const tilde = join(project, '~+');
+  mkdirSync(tilde);
+  repo(tilde, bare, def);
+  return { parent, project, x, other, tilde };
+}
+
+for (const def of ['main', 'develop']) {
+  test(`unresolved targets keep the project's default branch (${def}) denied`, { skip: skipGit }, () => {
+    const { project } = setupFor(def); // includes a repository literally named ~+ inside the project
+    const nonRepo = fwd(tmp('gb-plain-'));
+    const cmds = [
+      `git -C ~+ push origin ${def}`,
+      `false && cd /nonexistent && :; git push origin ${def}`,
+      `git -C a push origin x; git -C b push origin x; git -C c push origin x; git -C . push origin ${def}`,
+      `false && cd ../x && :; git push origin ${def}`,
+      `cd . && if false; then cd ../x && :; fi; git push origin ${def}`,
+      `function cd { :; }; cd ../x && git push origin ${def}`,
+      `cd ../x && git push origin ${def}`,
+      `git -C ~ push origin ${def}`,
+      `git -C '*' push origin ${def}`,
+      `git -C '{x,y}' push origin ${def}`,
+      `git -C +x push origin ${def}`,
+      `git -C -x push origin ${def}`,
+      `git -C '$HOME' push origin ${def}`,
+      `git -C ../x -C '~+' push origin ${def}`,
+      `git -C ${nonRepo} push origin ${def}`,
+    ];
+    for (const cmd of cmds) assert.equal(decide(cmd, project), 'deny', cmd);
+  });
+
+  test(`a literal git -C to a repository without origin/${def} asks`, { skip: skipGit }, () => {
+    const { project, other, x } = setupFor(def);
+    assert.equal(decide(`git -C ${fwd(other)} push -u origin ${def}`, project), 'ask');
+    assert.equal(decide(`git -C ../x push origin ${def}`, project), 'ask');
+    assert.equal(decide(`git -C ${fwd(x)} -C . push origin ${def}`, project), 'ask'); // -C . stays in x
+    assert.equal(decide(`git -C ../x push --force origin ${def}`, project), 'deny');
+  });
+
+  test(`git -C . is the project: origin/${def} exists, so deny`, { skip: skipGit }, () => {
+    const { project } = setupFor(def);
+    assert.equal(decide(`git -C . push origin ${def}`, project), 'deny');
+  });
+}
+
+test('git -C resolves physically through a symlink', { skip: skipGit || process.platform === 'win32' }, () => {
+  const { parent, project, x } = setupFor('main');
+  mkdirSync(join(x, 'inner'));
+  symlinkSync(join(x, 'inner'), join(parent, 'lnk'));
+  // physical: ../lnk/.. is x, which lacks origin/main; lexical it would be the parent folder
+  assert.equal(decide('git -C ../lnk/.. push origin main', project), 'ask');
 });

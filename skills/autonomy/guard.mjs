@@ -4,7 +4,7 @@
 // or one JSON decision (ask | deny). It never prints allow. Always exits 0.
 // Editing .guidebook/config.json (the autonomy setting itself) always asks.
 // Level comes from <project>/.guidebook/config.json, key "autonomy" (ask | push | merge).
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -241,6 +241,20 @@ const VAL = {
 };
 
 // ---------------------------------------------------------------- git
+// where `git -C <arg>` runs, or null when the guard cannot tell. Only a safe literal is trusted: nothing
+// the shell would expand (~ * ? [ ] { } $ backtick, quotes), no leading + - =. Git changes into the
+// physical directory, so on POSIX the result goes through realpath; on Windows a lexical resolve is used.
+const UNSAFE_PATH = /[~*?[\]{}$`()<>|&;!^#"'\n\r]/;
+function chdirLiteral(base, arg) {
+  if (arg.dyn || UNSAFE_PATH.test(arg.v) || /^[-+=]/.test(arg.v)) return null;
+  try {
+    if (process.platform === 'win32') return resolve(base, arg.v);
+    return realpathSync(resolve(realpathSync(base), arg.v));
+  } catch {
+    return null;
+  }
+}
+
 function parseGit(args, c, out) {
   let i = 0;
   let foreign = c.foreign;
@@ -260,7 +274,7 @@ function parseGit(args, c, out) {
     }
     if (t === '-C') {
       foreign = true;
-      dir = dir && args[i + 1] && !args[i + 1].dyn ? resolve(dir, args[i + 1].v) : null;
+      dir = dir && args[i + 1] ? chdirLiteral(dir, args[i + 1]) : null;
       i += 2; continue;
     }
     if (/^--(git-dir|work-tree)/i.test(t)) { foreign = true; dir = null; i += t.includes('=') ? 1 : 2; continue; }
@@ -328,7 +342,14 @@ function parsePush(flags, pos, c, out) {
   const remote = repo || (pos[0] ? pos[0].v : null);
   const refs = repo ? pos : pos.slice(1);
   const target = c.foreign ? c.dir : undefined; // the repository the push runs in; null when unresolved
-  const defaults = c.defaults(target || undefined);
+  // the project's own default branches are always protected (read first); a literal -C target adds its own
+  let defaults = c.defaults(undefined);
+  let resolved = target !== null;
+  if (target) {
+    const theirs = c.defaults(target);
+    if (theirs === null) resolved = false;
+    else defaults = new Set([...defaults, ...theirs]);
+  }
   const current = c.foreign ? null : c.current();
   const usable = current && current !== 'HEAD' ? current : null;
   push();
@@ -337,9 +358,9 @@ function parsePush(flags, pos, c, out) {
   const defaultPush = (branch, deleting) => {
     if (deleting) { out.push(F('deny', 'default-branch-delete', 'Deleting the default branch')); return; }
     const r = remote || 'origin';
-    if (target !== null && c.remoteHas(r, branch, target) === false) {
+    if (resolved && c.remoteHas(r, branch, target) === false) {
       out.push(F('firstpush', 'first-push',
-        `This looks like the first push of the default branch '${branch}' to '${r}'`));
+        `The remote-tracking branch '${r}/${branch}' does not exist here, so this may be the first push of the default branch; the guard cannot confirm the remote lacks it`));
     } else out.push(F('deny', 'default-branch-push', 'Pushing to the default branch'));
   };
   const unsure = () => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve'));
@@ -482,13 +503,8 @@ function flattenStartProcess(rest) {
   return flat;
 }
 
-// A cd can be trusted to move the push only when nothing can leave the push in the session's folder:
-// not inside ( ) $( ) ` ` { } or quotes, not piped, and joined to the next command with &&.
-function cdTrusted(cmd) {
-  const re = /(^|[;&|(`"'{\n]|\$\()\s*(?:cd|pushd|popd|chdir|set-location|sl|push-location)\b([^;&|\n`()]*)(&&)?/gi;
-  for (const m of cmd.matchAll(re)) if (!['', ';', '&', '\n'].includes(m[1]) || !m[3]) return false;
-  return true;
-}
+// any cd-family command makes the push target unresolved (the guard does not track directories)
+const CD_RE = /\b(?:cd|pushd|popd|chdir|set-location|sl|push-location)\b/i;
 const CD = new Set(['cd', 'pushd', 'popd', 'chdir', 'set-location', 'sl', 'push-location']);
 function evalSegment(words, c, depth, weak, out) {
   const ws = words.slice();
@@ -513,10 +529,7 @@ function evalSegment(words, c, depth, weak, out) {
   if (!ws.length) return;
   const c0 = exeName(ws[0].v);
   const from = out.length;
-  if (CD.has(c0)) {
-    const a = ws[1];
-    c.dir = c.dir && a && !a.dyn && !a.v.startsWith('-') ? resolve(c.dir, a.v) : null;
-  }
+  if (CD.has(c0)) { c.dir = null; c.foreign = true; }
   if (c0 === 'git') parseGit(ws.slice(1), c, out);
   else if (c0 === 'gh') parseGh(ws.slice(1), out);
   else if (TEXT.has(c0)) return;
@@ -595,16 +608,17 @@ export function classify(command, opts = {}) {
   const rhRaw = opts.remoteHasBranch;
   const c = {
     nodes: 0,
-    dir: typeof opts.cwd === 'string' && opts.cwd && !/\bGIT_(DIR|WORK_TREE)\b/i.test(command) && cdTrusted(command) ? resolve(opts.cwd) : null,
-    foreign: /(^|[;&|(`"'\n]|\$\()\s*(cd|pushd|popd|chdir|set-location|sl|push-location)\b/i.test(command)
-      || /\bGIT_(DIR|WORK_TREE)\b/i.test(command),
+    dir: typeof opts.cwd === 'string' && opts.cwd && !/\bGIT_(DIR|WORK_TREE)\b/i.test(command) && !CD_RE.test(command)
+      ? resolve(opts.cwd) : null,
+    foreign: CD_RE.test(command) || /\bGIT_(DIR|WORK_TREE)\b/i.test(command),
     defaults: (dir) => {
       const k = `d:${dir || ''}`;
       if (!(k in memo)) {
         const raw = typeof dbRaw === 'function' ? dbRaw(dir) : dbRaw;
         const set = new Set(['main', 'master']);
         for (const x of Array.isArray(raw) ? raw : []) if (typeof x === 'string' && x) set.add(x.toLowerCase());
-        memo[k] = set;
+        // a failed lookup in another repository (null) makes that target unresolved; for the project it adds nothing
+        memo[k] = raw === null && dir ? null : set;
       }
       return memo[k];
     },
@@ -650,12 +664,13 @@ export function readLevel(root) {
   }
 }
 
-// at most three git calls in total, 2 s each, no network
+// at most three git calls for the project and three for a target repository, 2 s each, no network
 function gitContext(root) {
-  let calls = 0;
+  const calls = { p: 0, t: 0 };
   const run = (args, dir) => {
-    if (calls >= 3) return { ok: false, status: null, text: '' };
-    calls++;
+    const k = dir ? 't' : 'p';
+    if (calls[k] >= 3) return { ok: false, status: null, text: '' };
+    calls[k]++;
     try {
       const text = execFileSync('git', args, {
         cwd: dir || root, timeout: 2000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
@@ -667,8 +682,10 @@ function gitContext(root) {
   };
   return {
     defaultBranches: (dir) => {
-      const r = run(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], dir);
-      return r.ok && r.text ? [r.text.replace(/^origin\//, '')] : [];
+      // for-each-ref exits 0 with no output when origin/HEAD is absent; null means the lookup itself failed
+      const r = run(['for-each-ref', '--format=%(symref:short)', 'refs/remotes/origin/HEAD'], dir);
+      if (!r.ok) return null;
+      return r.text ? [r.text.replace(/^origin\//, '')] : [];
     },
     currentBranch: () => {
       const r = run(['rev-parse', '--abbrev-ref', 'HEAD']);
