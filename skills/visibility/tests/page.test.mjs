@@ -97,6 +97,16 @@ test('markup in plan text, in a code fence and in a link target is escaped', () 
   assert.ok(!h.includes('"onmouseover="'), 'quotes in a link target are escaped');
 });
 
+test('only http, https, mailto, fragment and relative targets become links', () => {
+  const bad = ['\u0001javascript:alert(1)', 'java\tscript:alert(1)', ' javascript:alert(1)', 'JAVASCRIPT:alert(1)', 'data:text/html,x', 'vbscript:x', '\u0000java\u200bscript:x'];
+  for (const b of bad) {
+    const h = page('# T\n\n[click](' + b + ')\n');
+    assert.ok(!/<a href="[^"]*(javascript|data|vbscript)/i.test(h), 'no link for ' + JSON.stringify(b));
+  }
+  const ok = page('# T\n\n[a](https://e.invalid/x) [b](HTTP://e.invalid) [m](mailto:a@e.invalid) [f](#sec) [r](docs/x.md) [u](../x.md)\n');
+  assert.equal((ok.match(/<a href=/g) || []).length, 6);
+});
+
 test('a mermaid fence keeps its source and the page loads only the pinned url with its integrity value', () => {
   const h = page('# T\n\n```mermaid\nflowchart LR\n  A[Start] --> B\n```\n');
   assert.match(h, /<pre class="mermaid">flowchart LR\n {2}A\[Start\] --&gt; B\n<\/pre>/);

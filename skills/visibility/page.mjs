@@ -13,15 +13,18 @@ export const MAX_BYTES = 500 * 1024;
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
 
+// A target is a link only when, after control characters and spaces are dropped, it is http(s), mailto, or has no scheme.
+const safeHref = (h) => { const s = h.replace(/[\u0000-\u0020\u007f-\u009f]/g, ''); const m = /^([a-z][a-z0-9+.-]*):/i.exec(s); return !m || /^(https?|mailto)$/i.test(m[1]); };
+
 // Inline: code spans, bold, links. Everything is escaped first; only http(s) and relative targets become links.
 function inline(text) {
   const codes = [];
   const held = text.replace(/\0/g, '').replace(/`([^`]+)`/g, (_, c) => `\0${codes.push(`<code>${esc(c)}</code>`) - 1}\0`);
   const html = esc(held)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, href) => (/^[a-z][a-z0-9+.-]*:/i.test(href) && !/^https?:/i.test(href)
-      ? label
-      : `<a href="${href}" rel="noopener noreferrer">${label}</a>`));
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, href) => (safeHref(href)
+      ? `<a href="${href}" rel="noopener noreferrer">${label}</a>`
+      : label));
   return html.replace(/\0(\d+)\0/g, (_, i) => codes[i]);
 }
 
