@@ -32,7 +32,7 @@ Then commit `mN: <summary>`. Tagging a milestone is a step the owner approves, a
 A task is done when its goal is met and proven, not when the code is written. Run this loop without asking the owner:
 1. Implement. Run the checks.
 2. A check fails: fix it. A trivial cause goes straight back to `guidebook:implementer`. Anything else goes to `guidebook:bug-analyst` for the root cause and a fix plan, then to `guidebook:implementer`, then to review: the main session reads the diff and runs the checks; `guidebook:gate-reviewer` at the gate.
-3. After a push, watch CI/CD to its result. A red run goes back to step 2.
+3. After a push, watch CI/CD to its result; it closes only when CI is green. A red run goes back to step 2.
 4. The same fix fails twice: move it up one model tier (`guidebook:model-routing`). It fails a third time: stop repeating it and ask `guidebook:bug-analyst` for a different approach.
 5. Repeat until green everywhere, verify at runtime, move on.
 
