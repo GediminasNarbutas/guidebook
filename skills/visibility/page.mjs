@@ -186,9 +186,11 @@ export function render(markdown, pin) {
   if (planBar) out.unshift(planBar);
 
   const h1 = blocks.find((b) => b.type === 'heading' && b.level === 1);
-  const title = (h1 ? plain(h1.text) : 'Plan').trim().slice(0, 200) || 'Plan';
+  let title = (h1 ? plain(h1.text) : 'Plan').trim().slice(0, 200) || 'Plan';
+  // The charset meta must sit within the first 1024 bytes: bound the escaped title and description by bytes.
+  while (Buffer.byteLength(esc(title)) > 240) title = title.slice(0, -5);
   let search = `${title}. ${plan.done} of ${plan.total} tasks done${list.length ? ` in ${list.length} milestones` : ''}.`.slice(0, 300);
-  while (esc(search).length > 500) search = search.slice(0, -10);
+  while (Buffer.byteLength(esc(search)) > 400) search = search.slice(0, -5);
   const values = {
     title: esc(title),
     search: esc(search),

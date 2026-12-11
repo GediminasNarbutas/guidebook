@@ -166,6 +166,13 @@ test('title comes first, then the claude:search meta under 600 characters', () =
   assert.ok(long.indexOf('<title>') < long.indexOf('claude:search'));
 });
 
+test('the charset meta stays within the first 1024 bytes for a long title of wide and escaped characters', () => {
+  for (const c of ['\u00e9\u4e2d', '&<"']) {
+    const h = page(`# ${c.repeat(300)}\n\n- [ ] a\n`);
+    assert.ok(Buffer.from(h).indexOf('<meta charset="utf-8">') < 1024);
+  }
+});
+
 test('the hash meta equals textHash of the plan, also for CRLF and a BOM', () => {
   const h = page(SAMPLE);
   assert.ok(h.includes(`<meta name="guidebook:hash" content="${textHash(SAMPLE)}">`));
