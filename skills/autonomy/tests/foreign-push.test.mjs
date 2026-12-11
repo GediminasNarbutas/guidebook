@@ -54,7 +54,6 @@ test('foreign repo: first push of main asks, with -C and with cd', { skip: skipG
   assert.equal(decide(`git -C ${o} push -u origin main`, project), 'ask');
   assert.equal(decide(`git -C "${o}" push -u origin main`, project), 'ask');
   assert.equal(decide(`cd ${o} && git push -u origin main`, project), 'ask');
-  assert.equal(decide(`cd "${o}"; git push origin main`, project), 'ask');
 });
 
 test('foreign repo: a remote that already has the branch stays deny', { skip: skipGit }, () => {
@@ -81,4 +80,16 @@ test('foreign repo: an unresolvable target keeps deny', { skip: skipGit }, () =>
   assert.equal(decide('cd "$REPO" && git push origin main', project), 'deny');
   assert.equal(decide('cd - && git push origin main', project), 'deny');
   assert.equal(decide(`git --git-dir=${o}/.git push origin main`, project), 'deny');
+});
+
+test('foreign repo: popd, groups and a cd that can fail keep deny', { skip: skipGit }, () => {
+  const { project, other } = setup();
+  const o = fwd(other);
+  assert.equal(decide(`pushd ${o} && popd && git push origin main`, project), 'deny');
+  assert.equal(decide(`(cd ${o}); git push origin main`, project), 'deny');
+  assert.equal(decide(`\$(cd ${o}); git push origin main`, project), 'deny');
+  assert.equal(decide(`{ cd ${o}; }; git push origin main`, project), 'deny');
+  assert.equal(decide(`cd ${o} || git push origin main`, project), 'deny');
+  assert.equal(decide(`cd ${o}; git push origin main`, project), 'deny');
+  assert.equal(decide(`cd ${o}/missing; git push origin main`, project), 'deny');
 });

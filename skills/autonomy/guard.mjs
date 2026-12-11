@@ -482,7 +482,14 @@ function flattenStartProcess(rest) {
   return flat;
 }
 
-const CD = new Set(['cd', 'pushd', 'chdir', 'set-location', 'sl', 'push-location']);
+// A cd can be trusted to move the push only when nothing can leave the push in the session's folder:
+// not inside ( ) $( ) ` ` { } or quotes, not piped, and joined to the next command with &&.
+function cdTrusted(cmd) {
+  const re = /(^|[;&|(`"'{\n]|\$\()\s*(?:cd|pushd|popd|chdir|set-location|sl|push-location)\b([^;&|\n`()]*)(&&)?/gi;
+  for (const m of cmd.matchAll(re)) if (!['', ';', '&', '\n'].includes(m[1]) || !m[3]) return false;
+  return true;
+}
+const CD = new Set(['cd', 'pushd', 'popd', 'chdir', 'set-location', 'sl', 'push-location']);
 function evalSegment(words, c, depth, weak, out) {
   const ws = words.slice();
   while (ws.length) {
@@ -588,7 +595,7 @@ export function classify(command, opts = {}) {
   const rhRaw = opts.remoteHasBranch;
   const c = {
     nodes: 0,
-    dir: typeof opts.cwd === 'string' && opts.cwd && !/\bGIT_(DIR|WORK_TREE)\b/i.test(command) ? resolve(opts.cwd) : null,
+    dir: typeof opts.cwd === 'string' && opts.cwd && !/\bGIT_(DIR|WORK_TREE)\b/i.test(command) && cdTrusted(command) ? resolve(opts.cwd) : null,
     foreign: /(^|[;&|(`"'\n]|\$\()\s*(cd|pushd|popd|chdir|set-location|sl|push-location)\b/i.test(command)
       || /\bGIT_(DIR|WORK_TREE)\b/i.test(command),
     defaults: (dir) => {
