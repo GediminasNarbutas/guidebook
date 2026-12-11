@@ -37,6 +37,31 @@ test('findCredential hits token and secret assignments, JSON and quoted', () => 
   }
 });
 
+test('findCredential hits unquoted secrets, Slack, Google and Stripe keys and passwords in addresses', () => {
+  const cases = [
+    ['assignment', 'password: hunter2xx'],
+    ['assignment', 'passwd=Tr0ub4dor&3'],
+    ['assignment', 'db_secret: s3cr3tValue'],
+    ['slack-token', `SLACK=${'xox'}b-${'1234567890'}-${'abcDEF1234'}`],
+    ['slack-token', `${'xox'}p-${'12345'.repeat(3)}`],
+    ['google-api-key', `key ${'AI'}za${'Sy0123456789'.repeat(3)}`],
+    ['stripe-key', `${'sk'}_live_${'4eC39HqLyjW'.repeat(2)}`],
+    ['url-credentials', `clone ${'https'}://bob:${'pa55word'}@git.example.com/r.git`],
+    ['url-credentials', `${'postgres'}://app:${'x9y8z7'}@db:5432/app`],
+  ];
+  for (const [kind, text] of cases) assert.equal(findCredential(text)?.kind, kind, text);
+});
+
+test('findCredential leaves ordinary plan text alone', () => {
+  const plan = [
+    '# Plan', '- [ ] Store the password: hashed with scrypt, never logged.', 'Secret: GITHUB_TOKEN in the CI settings.',
+    'password = ask the owner', 'See https://example.com/docs and http://localhost:3000/state.',
+    'git@github.com:owner/repo.git', 'Run `node --test` for the AIza-free fixtures.', 'sk_test_ keys only in CI.',
+    'The secret: rotate it yearly.', 'Contact: owner@example.com',
+  ].join('\n');
+  assert.equal(findCredential(plan), null);
+});
+
 test('findCredential misses plain words, a commit SHA, a sha256 digest and an integrity value', () => {
   const sha = 'a'.repeat(20) + '0123456789'.repeat(2);
   assert.equal(sha.length, 40);

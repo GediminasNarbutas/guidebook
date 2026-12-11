@@ -51,6 +51,12 @@ const CREDENTIALS = [
   ['private-key', /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----/],
   ['api-key', /\bsk-[A-Za-z0-9_-]{20,}/],
   ['assignment', /[\w-]*(?:password|token|secret)[\w-]*["']?\s*[:=]\s*["'][^"'\s]{6,}["']/i],
+  // unquoted: a value of 6 or more characters holding both a letter and a digit
+  ['assignment', /[\w-]*(?:password|passwd|secret)[\w-]*\s*[:=]\s*(?=[^\s"'`]*\d)(?=[^\s"'`]*[A-Za-z])[^\s"'`]{6,}(?=\s|$)/i],
+  ['slack-token', /\bxox[abprs]-[A-Za-z0-9-]{10,}/],
+  ['google-api-key', /\bAIza[0-9A-Za-z_-]{35}/],
+  ['stripe-key', /\bsk_live_[0-9A-Za-z]{16,}/],
+  ['url-credentials', /\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/]+:[^\s@/]+@/i],
 ];
 
 // First value that looks like a credential: {kind, line} (1-based), never the value; null when none.
