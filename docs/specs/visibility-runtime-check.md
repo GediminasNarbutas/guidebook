@@ -49,3 +49,20 @@ Windows PC, 2026-12-12. Rows marked "not yet" stay open under M5b task 7.
 | `ping: false` in `.guidebook/config.json` | both silent | not yet |
 | Hook fired for a subagent's prompt, and in `claude -p` | recorded as observed or unknown | unknown |
 | One `PushNotification` call on a real wait | delivered, skipped or tool absent | delivered, confirmed by the owner (sent while they were away). A second call while the owner is active in the terminal is skipped by the tool, as designed |
+
+## Windows runtime check (M6)
+
+Windows PC, 2026-12-12, plugin loaded from this folder, guidebook 0.3.2 installed.
+
+| Row | Expected | Actual |
+|---|---|---|
+| `map.mjs .` then `page.mjs .` | `docs/plans/harness.plan.md` created; a page for every plan; `core.plan.html` replaced | as expected: map created, five pages (four created, `core.plan.html` updated); no private name in any of them; committed `c725afa` |
+| State after generation | every plan `unpublished`, map `current` | as expected |
+| PostToolUse reminder after a plan commit without its page (second worktree) | "Plan committed with a stale page: <plan>" | as expected; silent when the page is current |
+| Panel in the browser pane, second worktree that differs | both worktrees listed; `Plan vs default` and `Rule sync` show `differs` | as expected: two worktrees, `differs` on both, harness map made by 0.3.2, CI rows listed |
+| Light, dark, 360 px | readable, no page-level horizontal scroll | as expected: dark background applies, document width equals viewport at 360 px |
+
+Observed, not a defect of the gate:
+
+- LOW: in a narrow table cell the `Tree` value wraps as "clea / n" and the path wraps one character per line at 360 px. The table scrolls inside its wrapper. Not fixed in 0.4.0.
+- LOW (guard): a worktree removal with the force flag, chained to a branch delete piped into `tail`, was blocked as a command carrying a force marker; the same steps without the flag and without the pipe pass. A false positive of the 0.3.2 catch-all for the next guard change.
