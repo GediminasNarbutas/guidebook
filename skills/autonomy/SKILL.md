@@ -5,7 +5,7 @@ description: How far the agent may act unasked on git and GitHub (push, pull req
 
 # Autonomy
 
-A PreToolUse hook (`guard.mjs`) checks every Bash and PowerShell command,, and every edit tool call on `.guidebook/config.json`. The owner sets the level in `.guidebook/config.json`, key `autonomy`. A missing file, bad JSON or an unknown value means `ask`.
+A PreToolUse hook (`guard.mjs`) checks every Bash and PowerShell command, and every edit tool call on `.guidebook/config.json`. The owner sets the level in `.guidebook/config.json`, key `autonomy`. A missing file, bad JSON or an unknown value means `ask`.
 
 | Action | `ask` (default) | `push` | `merge` |
 |---|---|---|---|
@@ -44,12 +44,23 @@ Never edit that file yourself to raise the level. Any edit or shell write to it 
 
 Claude Code's own permission prompt is separate from the guard hook. For a command that reads and writes only inside the project folder and contacts no remote:
 
-1. When the prompt appears or is about to, ask the owner once to choose "always allow" in the prompt. They may instead save the allow rule in the project's `.claude/settings.local.json` themselves. The app then remembers it for this project.
-2. Examples the owner types or picks, not something you write: `Bash(node --test)` (an exact test command) and `Bash(git status)` (a local git command). An allow rule for a script runner (`npm run`, `make`, a project script) covers whatever that script later becomes, so the owner saves one only for scripts they review.
+1. When the prompt appears or is about to, ask the owner once to choose "always allow" in the prompt. They may instead save the allow rule in the project's `.claude/settings.local.json` themselves. The app then remembers it for this project. When the approvals hook reports repeated approvals of one command prefix, offer once with the four buttons below; a subagent passes it up.
+2. Owner-typed examples: `Bash(node --test)` and `Bash(git status)`. A rule for a script runner (`npm run`, `make`) covers whatever the script later becomes, so save one only for reviewed scripts.
 3. Never approve a prompt yourself. Never edit `.claude/settings.json`, `.claude/settings.local.json` or user settings, change the permission mode, or disable a hook. The saved answer is the owner's own action.
 4. A command that reaches outside the folder, contacts the network or a remote, or is an outward step (push, PR, merge, tag, release, deploy) is never part of an "always" answer. It follows the levels above.
 5. When a subagent is stopped by a prompt, the main session tells the owner which agent waits and for what command.
-6. Every command that can raise a prompt (Bash, PowerShell, a script file, a guard `ask`) carries a `description` that says what it does and to what: one plain line, effect first, no jargon. A script with several steps names each effect. A bare command is never sent. Subagents follow the same rule. Good: description "Run the unit tests for the setup skill" with command `node --test skills/setup/tests`. Bad: the same command with no description, or a description that repeats the command.
+6. Every command that can raise a prompt (Bash, PowerShell, a script file, a guard `ask`) carries a `description` that says what it does and to what: one plain line, effect first, no jargon. A script with several steps names each effect. A bare command is never sent. Subagents follow the same rule. Good: "Run the unit tests for the setup skill". Bad: none, or one that repeats the command.
+
+### Approval suggestions
+
+`approvals.mjs` counts approvals of one command prefix. At 10 and every 10 after, its note gives the count, key, rule line and mute command. Offer once, when the test above holds:
+
+- "I'll pick 'don't ask again' next time": nothing to do.
+- "Show me the line to paste": show the rule line for `permissions.allow` in `.claude/settings.local.json`. Never write it.
+- "Not now": nothing; the next offer comes at the next multiple.
+- "Never suggest for this": run `node "<plugin>/skills/autonomy/approvals.mjs" mute "<key>"` from the note. It writes only the state file.
+
+`approvalSuggest` in `.guidebook/config.json`: whole number, default 10, `0` is off. State: `<git common dir>/guidebook/approvals.json`. The count is of approved prompts as Claude Code reports them, not proof each was the owner's click.
 
 ## Known limits
 

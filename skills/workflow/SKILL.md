@@ -56,7 +56,7 @@ Every subagent starts with no context. Its prompt contains:
 Check the report against the task before accepting it.
 
 ## Git
-- Conventional Commits: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `wip(mN)`.
+- Conventional Commits: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `wip(mN)`. No AI attribution trailer or line (rule 8).
 - One branch per piece of work, named `<type>/<short-description>`, cut from an up-to-date default branch. Never name a branch after a version.
 - Never commit to the default branch. Never force-push or rewrite pushed history.
 - Small commits inside a milestone are fine. None with failing checks, except `wip`.

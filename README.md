@@ -39,6 +39,17 @@ Details: [setup design](docs/specs/2026-12-10-setup-design.md) and [setup plan](
 
 Rule 16: for commands that stay inside the project folder, the agent asks you once to choose "always allow". You can also save the rules yourself in the project's `.claude/settings.local.json` (local to your machine, not committed). The agent never writes this file. Every approval prompt states what the command will do, in a short line above it.
 
+After you approve the same kind of command 10 times in a row, and at every 10 after that, the agent offers once to make it permanent. You choose:
+
+- "I'll pick 'don't ask again' next time": the next prompt has that choice and Claude Code saves it itself.
+- "Show me the line to paste": the agent shows the exact allow rule to put under `permissions.allow` in `.claude/settings.local.json`. You paste it; the agent never does.
+- "Not now": nothing changes; the next offer comes 10 approvals later.
+- "Never suggest for this": that kind of command is not offered again. Only a small file in the project's git folder changes, never a permission setting.
+
+A denied prompt, or one left unanswered for 10 minutes, starts the count again. Commands that reach outside the folder, use the network (curl, ssh, scp, git fetch, pull or push, npm publish, docker push, any `gh`) or are outward steps (push, pull request, merge, tag, release, deploy) are never counted or offered. A command that looks like it holds a secret (a word with `=`, `token`, `password`, a long random string) is not recorded either. The count is of approved prompts as Claude Code reports them, not proof that each was your own click. The count lives per machine and per project in `<git folder>/guidebook/approvals.json`, not committed.
+
+Switch it off or change the number with `approvalSuggest` in `.guidebook/config.json`: a whole number, default 10, `0` is off (nothing is recorded).
+
 Example, the rules used for this repository:
 
 ```json

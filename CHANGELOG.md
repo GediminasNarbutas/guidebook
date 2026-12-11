@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 - 2026-12-10
+
+- Approval suggestions: after 10 approvals in a row of one kind of command, and at every 10 after, the agent offers once with four choices: "I'll pick 'don't ask again' next time", "Show me the line to paste", "Not now", "Never suggest for this". It never writes permission settings.
+- Two new hooks, PermissionRequest and PostToolUse, run `skills/autonomy/approvals.mjs`. They only record counts in the project's git folder.
+- Config key `approvalSuggest` in `.guidebook/config.json`: whole number, default 10, `0` is off.
+- Rule 16 keeps the first-time "always allow" ask and adds the offer; a subagent passes it up.
+- Rule 8: no AI attribution in commits, pull requests and comments.
+
 ## 0.3.0 - 2026-12-10
 
 - `guidebook:setup` skill: pre-flight, detect, questions, preview, write and verify, for new and existing projects.

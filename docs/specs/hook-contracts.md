@@ -51,6 +51,27 @@ All hooks: JSON on stdin, JSON on stdout, exit 0. Common stdin fields: `session_
 - With several hooks: deny > ask > allow.
 - Not documented: whether `ask` still prompts under `acceptEdits` or `bypassPermissions`. Checked in M4.
 
+## PermissionRequest
+
+- Used by `skills/autonomy/approvals.mjs request`. Matcher: the same as PreToolUse (`Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit`).
+- Stdin read: `tool_name`, `tool_input`, `permission_suggestions` (an `addRules` entry with `ruleContent` gives the key), `cwd`. There is no `tool_use_id`, so a later PostToolUse is matched by a SHA-256 of `tool_name` and `tool_input`.
+- Stdout guidebook uses: none. The hook only records a pending entry.
+- Guidebook never emits `decision` or `updatedPermissions`, and never writes a permission setting. Whatever the owner decides in the dialog is the owner's alone.
+- Unconfirmed: whether the desktop app's dialog has a "don't ask again" choice (checked in the M3 runtime check).
+
+## PostToolUse
+
+- Used by `skills/autonomy/approvals.mjs done`. Matcher: the same as PreToolUse.
+- Stdin read: `tool_name`, `tool_input`, `cwd`, `agent_id` (present inside a subagent). A hash equal to a pending entry means the owner approved.
+- Stdout guidebook uses: nothing, or at a multiple of `approvalSuggest`:
+
+```json
+{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"text"}}
+```
+
+- Guidebook never emits `decision` or `updatedPermissions` here either.
+- Unconfirmed: whether PostToolUse fires for an approved command that exits non-zero (if not, the approval reads as a denial and `PostToolUseFailure` is added); and the desktop app's dialog, as above.
+
 ## hooks/hooks.json
 
 ```json

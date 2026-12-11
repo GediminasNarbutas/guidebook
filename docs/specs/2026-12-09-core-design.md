@@ -96,7 +96,7 @@ skills/
   workflow/            SKILL.md: resume, gate, blocker, subagent briefing
   model-routing/       SKILL.md: routing table, fallback, escalation
   ask-first/           SKILL.md: when and how to ask, where answers are recorded
-  autonomy/            SKILL.md, guard.mjs, tests
+  autonomy/            SKILL.md, guard.mjs, approvals.mjs, tests
   ecc-map/             SKILL.md: action -> ECC skill or agent
   context-keeper/      SKILL.md, position.mjs, tests
   ponytail/            SKILL.md (vendored), LICENSE
@@ -110,6 +110,7 @@ docs/specs, docs/plans
 One file, one source. Each rule is one or two lines, points to the skill holding the detail, and carries a tag: `all` (main session and subagents) or `main`.
 
 - SessionStart (startup, resume, clear, compact): `inject.mjs` injects the rules plus the position block from `position.mjs`. Rules target 7,000 characters; a test fails if rules plus the largest position block exceed 9,500.
+- PermissionRequest and PostToolUse (same matcher as PreToolUse): `approvals.mjs request` and `approvals.mjs done` count repeated approvals of one command kind and print a suggestion at every multiple of `approvalSuggest`; they only record, never decide a prompt. Design: `docs/plans/approvals.plan.md`.
 - SubagentStart: `inject.mjs` injects only the `all` rules (target 2,000 characters). If SubagentStart cannot add context, the fallback is the briefing template in `guidebook:workflow`.
 - Two modes. Full: the project has a plan file or `.guidebook/`. Light: anything else; only rules 2, 8, 9, 10, 11, 12, 15, 16 are injected, plus one line saying no plan was found.
 - Process precedence: in full mode guidebook's plan, agents and gate are the process. Other process plugins are used for technique inside it, not to replace it.
@@ -123,7 +124,7 @@ Rules:
 5. `main` Gate before a milestone is closed: tasks ticked, checks green, runtime verification done, reviewer reports no HIGH or CRITICAL, docs updated. A failed check goes through the loop in rule 15.
 6. `all` Runtime verification: a feature is done only after the real app was driven and results compared with expectations, with screenshots where there is a UI.
 7. `all` Instructions follow behaviour: when behaviour changes, every document describing it changes in the same commit. Docs describe only the current state.
-8. `all` Git: Conventional Commits, feature branches, never push to find out whether tests pass, never force-push, never bypass a check.
+8. `all` Git: Conventional Commits, feature branches, never push to find out whether tests pass, never force-push, never bypass a check, no AI attribution in commits, pull requests, comments or notes.
 9. `all` Autonomy: outward actions follow the project's `autonomy` setting and are gated by a hook.
 10. `all` GateGuard: answer its facts and retry; never disable it. Subagent prompts quote their task verbatim.
 11. `main` Communication: tables, diagrams and short blocks over prose. Markdown plans hold no filler; the visual version is generated from them.
@@ -131,7 +132,7 @@ Rules:
 13. `main` Context: delegate wide reading to subagents; tick tasks and record decisions as they happen; compact at phase boundaries.
 14. `main` Use the ECC skill or agent that fits the action (see `guidebook:ecc-map`).
 15. `all` Finish the goal: a task is not stopped until its goal is met and proven, locally and in CI/CD. A failure goes to analysis, fix, review and another run. Stop only for the owner's input, no alternative left, or a change to the approved design, a recorded decision or the plan's goals.
-16. `all` Permission prompts: for a command that stays inside the project folder and contacts no remote, ask the owner once to choose "always allow" in Claude Code's prompt, or to save the allow rule themselves. The agent never approves a prompt, edits permission settings, changes the permission mode or disables a hook. Commands outside the folder, on the network or outward are never part of "always" and follow `guidebook:autonomy`. The main session tells the owner which subagent waits and for what command. Every command sent for approval carries a description of what it does and to what; a bare command is never sent.
+16. `all` Permission prompts: for a command that stays inside the project folder and contacts no remote, ask the owner once to choose "always allow" in Claude Code's prompt, or to save the allow rule themselves. When the approvals hook reports repeated approvals of one command prefix, the agent offers once with four options: "I'll pick 'don't ask again' next time", "Show me the line to paste", "Not now", "Never suggest for this"; a subagent passes it up. The agent never approves a prompt, edits permission settings, changes the permission mode or disables a hook. Commands outside the folder, on the network or outward are never part of "always" and follow `guidebook:autonomy`. The main session tells the owner which subagent waits and for what command. Every command sent for approval carries a description of what it does and to what; a bare command is never sent.
 
 ### Agents
 
@@ -185,6 +186,7 @@ PreToolUse hook, `guard.mjs`, on Bash, PowerShell and the file-editing tools. An
 | `check` | none | The one command that runs every local check. Read by the gate, the rule 15 loop and generated CI |
 | `targets` | none | OS list the project must build and pass on (`linux`, `windows`, `macos`). Read by setup and generated CI |
 | `access` | `private` | `private` or `public`. Read by setup |
+| `approvalSuggest` | `10` | Whole number. After this many approvals in a row of one kind of command, and at every multiple, the agent offers to make it permanent or to stop asking. `0` is off; any other value reads as 10. Read by `skills/autonomy/approvals.mjs` |
 
 With no plan file, core creates nothing: answers are given in the reply and the agent offers to run setup.
 

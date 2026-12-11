@@ -17,13 +17,13 @@ const commands = () => {
 
 test('hooks.json parses and has a description', () => {
   const j = load();
-  assert.equal(j.description, 'Guidebook: standing rules and autonomy guard');
-  assert.deepEqual(Object.keys(j.hooks).sort(), ['PreToolUse', 'SessionStart', 'SubagentStart']);
+  assert.equal(j.description, 'Guidebook: standing rules, autonomy guard and approval suggestions');
+  assert.deepEqual(Object.keys(j.hooks).sort(), ['PermissionRequest', 'PostToolUse', 'PreToolUse', 'SessionStart', 'SubagentStart']);
 });
 
 test('every script path after ${CLAUDE_PLUGIN_ROOT}/ exists', () => {
   const all = commands();
-  assert.equal(all.length, 3);
+  assert.equal(all.length, 5);
   for (const h of all) {
     assert.equal(h.type, 'command');
     const m = /\$\{CLAUDE_PLUGIN_ROOT\}\/([^"\s]+)/.exec(h.command);
@@ -37,6 +37,8 @@ test('SessionStart passes "session" and SubagentStart passes "subagent"', () => 
   assert.match(by.SessionStart, /inject\.mjs"? session$/);
   assert.match(by.SubagentStart, /inject\.mjs"? subagent$/);
   assert.match(by.PreToolUse, /guard\.mjs"?$/);
+  assert.match(by.PermissionRequest, /approvals\.mjs" request$/);
+  assert.match(by.PostToolUse, /approvals\.mjs" done$/);
 });
 
 test('every hook has a timeout of 10', () => {
@@ -47,4 +49,13 @@ test('the PreToolUse matcher covers shells and file-editing tools exactly', () =
   const pre = load().hooks.PreToolUse;
   assert.equal(pre.length, 1);
   assert.equal(pre[0].matcher, 'Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit');
+});
+
+test('PermissionRequest and PostToolUse use the PreToolUse matcher, one entry each', () => {
+  const h = load().hooks;
+  for (const ev of ['PermissionRequest', 'PostToolUse']) {
+    assert.equal(h[ev].length, 1, ev);
+    assert.equal(h[ev][0].hooks.length, 1, ev);
+    assert.equal(h[ev][0].matcher, h.PreToolUse[0].matcher, ev);
+  }
 });

@@ -1,5 +1,5 @@
 {
-  "description": "Guidebook: standing rules and autonomy guard",
+  "description": "Guidebook: standing rules, autonomy guard and approval suggestions",
   "hooks": {
     "SessionStart": [
       {
@@ -32,6 +32,30 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/autonomy/guard.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/autonomy/approvals.mjs\" request",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/autonomy/approvals.mjs\" done",
             "timeout": 10
           }
         ]
