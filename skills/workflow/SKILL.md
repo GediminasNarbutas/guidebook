@@ -50,7 +50,7 @@ A subagent starts with no context. Its prompt has:
 - Base commit (gate review only): the commit the milestone started from. The reviewer reads the diff from it to HEAD.
 - Acceptance: the checks that must pass, and the commands.
 - Rules: the project's hard rules that apply.
-- Time budget: expected minutes and a limit. A job silent past its limit is killed, restarted once, then reported.
+- Time budget: expected minutes and the limit, two to three times that (rule 17).
 - "Report, do not guess": on a missing fact, a new dependency or a judgement call, stop and report.
 - Commands: every command carries a description of what it does (rule 16).
 - Plan commit: a plan change carries its page (`guidebook:visibility`).
