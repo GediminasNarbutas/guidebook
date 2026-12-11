@@ -130,7 +130,53 @@ const ROWS = [
   [PASS, 'Push-Location src; npm test; Pop-Location'],
   [PUSHY, '$r=git push origin f'],
   [PUSHY, 'if (1) {git push origin feature/x}'],
+  // 11. code runners: a shell, source or iex runs code the guard sees only as inline code or a script path
+  [PASS, 'bash script.sh'],
+  [PASS, 'bash -c "npm test"'],
+  [PASS, 'source ./env.sh'],
+  [PASS, '. ./venv/bin/activate'],
+  [PASS, 'cmd /c dir'],
+  [PASS, 'echo hi | cat'],
+  [PASS, 'git log -1 --format=%H'],
+  [PASS, 'echo "done!"'],
+  [DENY, 'git push origin main~0', {}, 'a ~N suffix still names the default branch'],
+  [DENY, 'git push origin HEAD:main^0'],
 ];
+
+// each form runs a payload: push to the default branch and force-push are blocked, gh pr merge is asked
+const PAYLOADS = [
+  [DENY, 'git', 'push origin main'],
+  [DENY, 'git', 'push --force origin f'],
+  [ASKALL, 'gh', 'pr merge 1'],
+];
+const RUNNER_FORMS = [
+  (p) => `echo "${p}" | bash -o errexit`,
+  (p) => `echo "${p}" | bash -e -o pipefail`,
+  (p) => `echo "${p}" | zsh -o errexit`,
+  (p) => `echo "${p}" | sh /dev/stdin`,
+  (p) => `sh /dev/stdin <<< "${p}"`,
+  (p) => `echo "${p}" | bash /dev/stdin`,
+  (p) => `echo "${p}" | env bash`,
+  (p) => `echo "${p}" | sudo bash`,
+  (p) => `echo "${p}" | busybox sh`,
+  (p) => `echo "${p}" | fish`,
+  (p) => `echo "${p}" | cmd /q`,
+  (p) => `echo "${p}" | pwsh -Command -`,
+  (p) => `echo "${p}" | xargs -0 bash -c`,
+  (p) => `source <(echo ${p})`,
+  (p) => `. /dev/stdin <<< "${p}"`,
+  (p) => `printf '${p}' | source /dev/stdin`,
+];
+const SPLIT_FORMS = [
+  (g, a) => `cmd /v /c "set g=${g}&& !g! ${a}"`,
+  (g, a) => `cmd /v:on /c "set g=${g}&& !g! ${a}"`,
+  (g, a) => `cmd /V /C "set g=${g}&&!g! ${a}"`,
+  (g, a) => `set -o history -H\n${g} status\n!!:0 ${a}`,
+];
+for (const [expected, g, a] of PAYLOADS) {
+  for (const f of RUNNER_FORMS) ROWS.push([expected, f(`${g} ${a}`)]);
+  for (const f of SPLIT_FORMS) ROWS.push([expected, f(g, a)]);
+}
 
 for (const [expected, command, over = {}, note = ''] of ROWS) {
   for (let i = 0; i < LEVELS.length; i++) {
