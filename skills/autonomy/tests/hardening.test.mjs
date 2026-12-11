@@ -265,6 +265,41 @@ ROWS.push(
   [PASS, 'git checkout main && git pull'],
   [PUSHY, 'git checkout -b feature/y && git push -u origin feature/y'],
   [PUSHY, 'git switch feature/x; git push origin feature/x'],
+  // 14. writes into git internals, written-then-run files, program-naming git settings
+  [DENY, "echo 'git push origin main' > t; dd if=t of=s.sh; ./s.sh"],
+  [DENY, "New-Item s.ps1 -Value 'git push origin main'; ./s.ps1"],
+  [DENY, "ni s.ps1 -Value 'git push origin main'; ./s.ps1"],
+  [DENY, "echo 'git push origin main' > s.sh; git -c core.pager=./s.sh log"],
+  [DENY, "echo 'git push origin main' > s.sh; git -c core.editor=./s.sh commit"],
+  [DENY, "echo 'git push origin main' > s.sh; GIT_EDITOR=./s.sh git commit --amend"],
+  [DENY, "echo 'git push origin main' > s.sh; git config core.pager ./s.sh; git log"],
+  [DENY, "echo 'git push origin main' > s.sh; make -f s.sh"],
+  [DENY, "printf 'x:\\n\\tgit push origin main\\n' > m; make -f m"],
+  [DENY, "echo 'git push origin main' > .git/hooks/post-checkout; chmod +x .git/hooks/post-checkout; git checkout -b z"],
+  [DENY, "echo 'git push origin main' > .git/hooks/pre-commit; git commit -m x"],
+  [DENY, "echo 'git push origin main' > s.sh; npx ./s.sh"],
+  [DENY, "echo 'git push origin main' > f; rg --pr bash . f"],
+  [DENY, "echo --pre=bash > c; echo 'git push origin main' > f; RIPGREP_CONFIG_PATH=c rg . f"],
+  [DENY, `echo '[remote "origin"]' >> .git/config; echo ' mirror = true' >> .git/config; git push origin`],
+  [DENY, `printf '[remote "origin"]\\n\\tpush = HEAD:main\\n' >> .git/config && git push`],
+  [DENY, 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.push GIT_CONFIG_VALUE_0=HEAD:main git push'],
+  [DENY, 'export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.mirror GIT_CONFIG_VALUE_0=true; git push origin'],
+  [DENY, `GIT_CONFIG_PARAMETERS="'remote.origin.push=HEAD:main'" git push`],
+  [DENY, 'git -c remote.origin.push=HEAD:main push'],
+  [DENY, 'git -c remote.origin.mirror=true push origin'],
+  [PASS, "node --test 2>&1 | grep -E 'pass|fail'"],
+  [PASS, 'for f in *.mjs; do node --check $f; done'],
+  [PASS, 'node --check x.mjs'],
+  [PASS, 'python -m pytest -q | tail -3'],
+  [PASS, 'git diff main > x.patch'],
+  [PASS, 'git config user.email x@y'],
+  [PASS, "git config branch.feature/x.description 'wip'"],
+  [PASS, 'npm test > out.txt; tail out.txt'],
+  [PASS, 'git branch -u origin/feature/x'],
+  [PASS, 'git checkout main && git pull'],
+  [PASS, "echo 'git push origin main is blocked' >> notes.md"],
+  [PUSHY, 'git checkout -b feat/z main && git push -u origin HEAD'],
+  [PUSHY, 'git switch -c feat/y origin/main && git push -u origin feat/y'],
   [PASS, 'git add -A && git commit -m "docs: push to main later"'],
   [PASS, `git commit -m "$(cat <<'EOF'\nfix: never push --force to main\nEOF\n)"`, {}, 'a heredoc read by cat is a message'],
   [PASS, 'node --version'],
@@ -284,6 +319,31 @@ for (const [expected, command, over = {}, note = ''] of ROWS) {
         level, defaultBranches: ctx.defaults, currentBranch: ctx.current, remoteHasBranch: ctx.remoteHas,
       });
       assert.equal(got.decision, expected[i], `reason: ${got.reason}`);
+    });
+  }
+}
+
+// a push whose target the same command changes first: never passes at the push and merge levels
+const RETARGETED = [
+  'git remote set-url --push origin x && git push',
+  'git config include.path ../x.cfg; git push origin',
+  'git symbolic-ref HEAD refs/heads/main; git push',
+  'git symbolic-ref HEAD refs/heads/main && git push origin HEAD',
+  'git checkout ma\\in && git push',
+  'git checkout "main" && git push',
+  'git checkout origin/main -B main; git push',
+  'git branch -m feature/x main; git push',
+  'git switch main~0; git push origin HEAD',
+  'git checkout - && git push',
+  'git checkout @{-1} && git push',
+  'git switch --track origin/main && git push',
+  'git checkout -t origin/main; git push',
+];
+for (const command of RETARGETED) {
+  for (const level of ['push', 'merge']) {
+    test(`[${level}] ${JSON.stringify(command)} -> ask or deny (retargeted push)`, () => {
+      const got = classify(command, { level, defaultBranches: BASE.defaults, currentBranch: BASE.current, remoteHasBranch: true });
+      assert.notEqual(got.decision, 'pass');
     });
   }
 }
