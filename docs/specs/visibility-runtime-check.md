@@ -16,3 +16,22 @@ Tried for the terminal tool: `claude -p` in a scratch folder. The publish stoppe
 Other facts from the terminal tool: the page's own `<title>` wins over the `title` parameter; it updates an artifact by `url`, not by a base version.
 
 P12 cap: no tool limit is under 500 KB; the cap stays 500 KB.
+
+## Gate review (M6)
+
+`guidebook:gate-reviewer` on the diff from `d34811e` to HEAD. Fixed on 2026-12-11.
+
+| # | Severity | Finding | Outcome |
+|---|---|---|---|
+| 1 | HIGH | `skills/standing-rules/core.md` rule 5 listed five gate conditions; the design and `skills/workflow/SKILL.md` gate point 6 add plan pages current before the merge | fixed, `28d06c8` |
+| 2 | MEDIUM | `page.mjs` link filter let `[x](\u0001javascript:...)` render a `javascript:` href | fixed, `e1b2a19`: control characters and spaces are dropped before the scheme test; only `http`, `https`, `mailto` and scheme-less targets are links |
+| 3 | MEDIUM | `panel.mjs` ran `claude plugin list` on every `/` and `/state` request (about 2.8 s, blocking) | fixed, `c5ba8e3`: read once at `serve()` start; state cached 3 seconds |
+| 4 | MEDIUM | `SKILL.md` step 5 sent the agent to `status.mjs` for a version the CLI did not print | fixed, `4ca0b0b` (each plan in the CLI output carries `version` when recorded) and `5892dca` (step 5) |
+| 5 | MEDIUM | The built-in `Artifact` tool updates by url with no base version | fixed, `5892dca`: read the live artifact back, compare its hash meta with the recorded hash, ask the owner on a difference or an unreadable page |
+| 6 | MEDIUM | `docs/plans/visibility.plan.md` named base `9ad1322`, which no longer exists | fixed, `4e8ed21`: `d34811e`, with a dated planner decision |
+| 7 | LOW | `writePublished` wrote the file in place | fixed, `4ca0b0b`: temporary file and rename |
+| 8 | LOW | The map input hash left out `templates/map.md.tmpl` | fixed, `ed461cc` |
+| 9 | LOW | `<meta charset>` sat after the title and description, beyond the first 1024 bytes for a long title | fixed, `c5e71d5`: a test requires the title first, so title and description are capped by escaped bytes instead |
+| 10 | LOW | Plan file names went into the session notice unchecked | fixed, `4ca0b0b`: a name shows only if it matches `^[\w.-]{1,80}$`, else it counts as "N other plan(s)" |
+| 11 | LOW | `README.md` one-line description left out visibility | fixed, `efc3c88` |
+| 12 | LOW | The panel is narrower than the design (no progress; `differs` only for the plan file) | not implemented; the narrowing is recorded in the design's Decisions, `efc3c88` |
