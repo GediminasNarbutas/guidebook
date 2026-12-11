@@ -468,6 +468,8 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
       <tr><td><code>check</code></td><td>none</td><td>The one command that runs every local check. Read by the gate, the rule 15 loop and generated CI</td></tr>
       <tr><td><code>targets</code></td><td>none</td><td>OS list the project must build and pass on (<code>linux</code>, <code>windows</code>, <code>macos</code>). Read by setup and generated CI</td></tr>
       <tr><td><code>access</code></td><td><code>private</code></td><td><code>private</code> or <code>public</code>. Read by setup</td></tr>
+      <tr><td><code>approvalSuggest</code></td><td><code>10</code></td><td>Whole number. After this many approvals in a row of one kind of command, and at every multiple, the agent offers to make it permanent or to stop asking. <code>0</code> is off; any other value reads as 10. Read by <code>skills/autonomy/approvals.mjs</code></td></tr>
+      <tr><td><code>ping</code></td><td><code>true</code></td><td><code>false</code> is off: the Notification hook's toast and bell. Rule 17 is not affected. Read by <code>skills/visibility/ping.mjs</code></td></tr>
     </tbody>
   </table>
   </div>
