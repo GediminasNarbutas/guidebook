@@ -2,7 +2,7 @@
 
 > Plan artifact · ECC plan flow · source design `docs/specs/2026-12-10-visibility-design.md` · approved by owner 2026-12-10
 
-Goal: one skill, `guidebook:visibility`, in one folder, `skills/visibility/`, released as 0.4.0. The plan builds the design and nothing more.
+Goal: one skill, `guidebook:visibility`, in one folder, `skills/visibility/`, released as 0.4.0, with owner pings and time limits in the same release (M5b, decisions 14 to 18). The plan builds the design and nothing more.
 
 Constraints: Node ES modules, zero npm dependencies, Windows and Linux, `node --test`. Logic is pure; git, `gh` and the clock are injected so tests use fixtures. Tests live in `skills/visibility/tests/` as `*.test.mjs`; templates end in `.tmpl` (except `pins.json`). Done means: the named test file passes and `npm test` is green. Base commit for the gate: `9ad1322`.
 
@@ -16,18 +16,19 @@ flowchart LR
   M3 --> M4[M4 Panel]
   M3 --> M5[M5 Skill, gate line, docs]
   M4 --> M6[M6 Gate]
-  M5 --> M6
+  M5 --> M5b[M5b Pings and time limits]
+  M5b --> M6
   M6 --> M7[M7 Release, install, first publish]
 ```
 
-`status.mjs` changes in M0, M1 and M3, so M0 to M3 run in order. M4 and M5 touch separate files and may run in parallel. M6 and M7 are sequential.
+`status.mjs` changes in M0, M1 and M3, so M0 to M3 run in order. M4 and M5 touch separate files and may run in parallel. M5b follows M5: both change `skills/visibility/SKILL.md`, `skills/workflow/SKILL.md`, `README.md` and `CHANGELOG.md`. The first two M6 reviews cover the diff without M5b; the M6 review task for M5b covers its commits; the M6 runtime checks, test publish and early push run after M5b. M6 and M7 are sequential.
 
 ## Who does what
 
 ```mermaid
 flowchart TB
   F[guidebook:planner, Fable: this plan] --> O[Main session, Opus: delegates, verifies, commits, runs the gate, publishes]
-  O --> S[guidebook:implementer, Sonnet: M0 to M5 code, tests, skill text]
+  O --> S[guidebook:implementer, Sonnet: M0 to M5b code, tests, skill text]
   O --> H[guidebook:chore-runner, Haiku: README, changelog, version]
   S --> R[Reviewers, Opus: guidebook:gate-reviewer, ecc:security-reviewer]
   H --> R
@@ -106,14 +107,30 @@ Roles: Sonnet (`guidebook:implementer`). Review: main session, Opus; `ecc:securi
 Acceptance: `npm test` and `claude plugin validate .` pass; `guidebook:visibility` is listed when the plugin is loaded from this folder; grep finds no `ecc:plan-canvas` outside `docs/` history files.
 Roles: Sonnet (`guidebook:implementer`) for `SKILL.md` and P9; Haiku (`guidebook:chore-runner`) for README and CHANGELOG. Review: main session, Opus.
 
+### M5b Pings and time limits
+
+Design: part 5 of `docs/specs/2026-12-10-visibility-design.md`. Decisions 14 to 18.
+
+- [ ] Tests first (hook). New `skills/visibility/tests/ping.test.mjs`, against an exported `ping(input, {platform, spawn, env})` that returns the stdout string, and `enabled(projectDir)`: for each of `permission_prompt`, `idle_prompt`, `elicitation_dialog`, `elicitation_url_dialog`, `agent_needs_input` the output is exactly `{"terminalSequence":"\u0007"}`; on `win32` the injected `spawn` is called once with `powershell.exe`, a fixed argument array (`-NoProfile`, `-NonInteractive`, `-WindowStyle Hidden`, `-Command`, a fixed script) that is byte-identical for any message, options `detached: true`, `windowsHide: true`, `stdio: 'ignore'`, and the child is unref'd; the text travels only in the child's environment as `GUIDEBOOK_PING_TEXT` and the title as `GUIDEBOOK_PING_TITLE` equal to `guidebook`; the text is `message` with control characters removed (newline, tab, ESC, BEL among them) and cut to 120 characters; a missing or empty `message` gives the `notification_type` as text; on `linux` and `darwin` `spawn` is never called and the bell is still printed; any other `notification_type`, or none, gives empty output and no spawn; `ping: false` in `.guidebook/config.json` (found from the input's `cwd` by `findProjectRoot` in `skills/context-keeper/position.mjs`) gives empty output and no spawn; a missing or malformed config, or a `ping` value that is not `false`, is on; a `spawn` that throws still prints the bell; the source of `ping.mjs` imports no `http`, `https`, `net`, `dgram` or `dns` module and calls no `fetch`. CLI, spawned for real with `ping: false` and with malformed, empty and non-object stdin only (no real toast in a test run): exit 0, empty stdout. Change `tests/hooks.test.mjs`: the event set gains `Notification`; eight commands; `Notification` has one group, one command ending `visibility/ping.mjs"`, matcher exactly `permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input`, timeout 10; the description assertion stays. Done: `ping.test.mjs` fails on the missing module and `tests/hooks.test.mjs` fails only on the missing entry and script.
+- [ ] `docs/specs/hook-contracts.md`: a `## Notification` section: matcher on `notification_type` and the five types used (`permission_prompt`: a prompt has waited about 6 seconds; `idle_prompt`: finished about 60 seconds ago, the owner has not typed, no background agent runs); stdin `message`, optional `title`, `notification_type` plus the common fields; the hook cannot block, exit code and stderr are ignored, `systemMessage` and `continue` are discarded, `terminalSequence` in the stdout JSON is emitted; not stated by the docs: whether it fires in `claude -p` or for subagents, and whether AskUserQuestion raises one (covered by `idle_prompt`); source https://code.claude.com/docs/en/hooks with the read date. The `## hooks/hooks.json` section names the third visibility entry. Done: the section exists with the source URL; `npm test` unchanged.
+- [ ] `skills/visibility/ping.mjs`: `ping`, `enabled` and `main` (runs only as the entry point; reads stdin, never throws, always exits 0). Toast: Windows PowerShell 5.1 (`powershell.exe`, not `pwsh`), WinRT `Windows.UI.Notifications.ToastNotificationManager`, text set as XML text nodes read from the two environment variables; no module install, no new dependency, no network. `hooks/hooks.json`: the `Notification` group from the test, description unchanged. `skills/visibility/map.mjs`: `ping` appended to `CONFIG_KEYS`. `skills/visibility/SKILL.md`: a `## Ping` section of at most 300 characters (the hook pings on a waiting prompt or an idle session: toast on Windows, bell everywhere; `ping: false` in `.guidebook/config.json` turns it off; the phone push is rule 17); if the file would pass 6,000 characters, leave the section out and report. Done: `ping.test.mjs`, `tests/hooks.test.mjs`, `skills/visibility/tests/map.test.mjs` and the three repo-wide tests pass; `npm test` green.
+- [ ] Tests first (rule). Change `skills/standing-rules/tests/inject.test.mjs`: 17 rules numbered 1 to 17 (the count in the full-mode session test and the `safePosition` test becomes 17); the light set is 2, 8, 9, 10, 11, 12, 15, 16, 17; rule 17 has scope `main` and `light` true; its line matches `PushNotification`, `Not for routine progress`, `With nothing to confirm, continue`, `rough estimate`, `two to three times`, `killed, restarted once, then reported` and ends `See guidebook:workflow.`; the 7,000 size cap, the 9,500 context cap and the 3,000 subagent cap stay as they are. Done: the file fails only on rule 17.
+- [ ] `skills/standing-rules/core.md`: add this line, unchanged, after rule 16: `17. [main,light] **Pings and time limits.** When the session stops and waits on the owner (a question, a confirmation, a blocker), call PushNotification, if the session has it, with one line saying what is needed; the tool decides delivery. Not for routine progress. With nothing to confirm, continue. Before running or delegating anything expected to take over about a minute (tests, scripts, agents, CI watches), tell the owner a rough estimate and the limit, and set the tool timeout or agent time limit to two to three times the estimate. Long jobs run in the background with a wake-up, not polled. Do not judge a result before the estimate has passed. A job past its limit is killed, restarted once, then reported. See guidebook:workflow.` `skills/workflow/SKILL.md`: the briefing line `Time budget` becomes `- Time budget: expected minutes and the limit, two to three times that (rule 17).`; nothing else is added there. If `core.md` passes 7,000 characters, report; do not trim other rules. Done: `inject.test.mjs`, `skills/visibility/tests/map.test.mjs`, `tests/no-duplicate-rules.test.mjs` and `tests/frontmatter.test.mjs` pass; `npm test` green.
+- [ ] Docs. `README.md`: a short "Pings" section (when a ping comes, toast on Windows, bell everywhere, phone only with Remote Control connected, `ping: false` turns toast and bell off, nothing leaves the machine through the hook) and one line on estimates and limits. `docs/specs/2026-12-09-core-design.md`: a `ping` row in the project contract table (default `true`; `false` is off; read by `skills/visibility/ping.mjs`), the Notification hook in the standing-rules hook list, rule 17 wherever the rules or the light set are listed. `docs/specs/2026-12-10-visibility-design.html`: part 5 and the M5b row, as in the `.md`. `CHANGELOG.md`, under `## 0.4.0`: the Notification hook with toast and bell, the config key `ping`, rule 17. Done: grep finds no "16 rules" and no light set without 17 outside `docs/plans/` and the runtime check records; `npm test` green.
+- [ ] Runtime check on the Windows PC, plugin loaded from this folder, real interactive session; owner step for what is seen and heard. Recorded as expected against actual under a `## Pings (M5b)` heading in `docs/specs/visibility-runtime-check.md`: a permission prompt left waiting shows one toast titled `guidebook` and rings the bell, no console window flashes; a session left idle for over a minute does the same (`idle_prompt`); with `ping: false` (the guard asks on that config write; the owner approves, and again on the revert) both are silent; whether the hook fired for a subagent's prompt and in `claude -p` is recorded as observed or unknown; one `PushNotification` call on a real wait is recorded as delivered, skipped or tool absent. Done: every row has an actual value; a mismatch goes through the failure loop.
+
+Acceptance: `npm test` and `claude plugin validate .` pass on Windows and Linux; the Windows runtime rows are recorded with no mismatch; `core.md` is at or under 7,000 characters and both `SKILL.md` files under 6,000.
+Roles: Sonnet (`guidebook:implementer`) for tests, `ping.mjs`, hooks, rule and skill text; Haiku (`guidebook:chore-runner`) for the two doc-only tasks; Opus main session runs the runtime check with the owner. Review: main session, Opus, reads every diff; reviewers at M6.
+
 ### M6 Gate
 
 - [ ] `guidebook:gate-reviewer` on the whole diff from base commit `9ad1322` to HEAD. Fix HIGH and CRITICAL through the failure loop; list the rest in `docs/specs/visibility-runtime-check.md`.
 - [ ] `ecc:security-reviewer` on `skills/visibility/panel.mjs`, its template, the hook path of `status.mjs` and the first-push change in `skills/autonomy/guard.mjs`: host and origin checks, methods, command spawning, escaping, content security policy, anything secret in the state or the notice. Fix HIGH and CRITICAL.
+- [ ] `guidebook:gate-reviewer` and `ecc:security-reviewer` on the M5b commits only (the diff from the commit that added M5b to this plan to HEAD). Security scope: `skills/visibility/ping.mjs` and its hook entry: the PowerShell spawn (fixed arguments, text only through the environment, no shell), control characters and markup in the message, no network, nothing secret in the toast. Fix HIGH and CRITICAL; list the rest in `docs/specs/visibility-runtime-check.md`.
 - [ ] Runtime check on the Windows PC with the plugin loaded from this folder, recorded as expected against actual in `docs/specs/visibility-runtime-check.md`: generate `docs/plans/harness.plan.md` and the pages of every plan for guidebook itself and commit them (the generated `docs/plans/core.plan.html` replaces the hand-made one); the PostToolUse reminder appears after a plan commit without its page; open the panel in the browser pane with a second worktree that differs; screenshots in light, in dark and at 360px.
 - [ ] Test publish (decision 12), asks first: the main session publishes a private throwaway test page, a copy of a generated page placed outside the repository, by the Publish procedure of `SKILL.md`, then republishes it once with the base version. No `status.mjs published`, no `.guidebook/artifacts.json`, no slug or address in any file; the address goes to the owner in chat and the owner deletes the page later. Done: publish and republish recorded as expected against actual, without the address, in `docs/specs/visibility-runtime-check.md`; `.guidebook/artifacts.json` does not exist on the feature branch.
 - [ ] Early push (decision 13), asks first: the main session asks the owner, then pushes the feature branch ahead of the gate. No pull request, no merge, nothing on `main`. Done: the branch is on the remote, or the owner declined and the dev VM check is reported as blocked.
-- [ ] Runtime check on the dev VM (`ssh user@devbox`), after the early push: the VM fetches the feature branch into a scratch folder; with the plugin loaded from that folder the notice hooks find `node` and the panel starts; owner step: the owner opens the address through VS Code port forwarding and confirms the page opens. Recorded in the same file.
+- [ ] Runtime check on the dev VM (`ssh user@devbox`), after the early push: the VM fetches the feature branch into a scratch folder; with the plugin loaded from that folder the notice hooks find `node` and the panel starts; owner step: the owner opens the address through VS Code port forwarding and confirms the page opens; owner step (M5b): in a session on the VM a permission prompt left waiting rings the bell in the owner's local SSH terminal and shows no toast. Recorded in the same file.
 
 Acceptance: no HIGH or CRITICAL finding open; both runtime checks and the test publish recorded with no mismatch; no artifact slug or address in the repository; `npm test` and `claude plugin validate .` pass.
 Roles: Opus (main session, `guidebook:gate-reviewer`, `ecc:security-reviewer`); fixes by Sonnet (`guidebook:implementer`), root causes by `guidebook:bug-analyst`; the owner approves the test publish and the early push and confirms the dev VM page.
@@ -147,6 +164,11 @@ Roles: Haiku (`guidebook:chore-runner`) for the version task; Opus main session 
 11. 2026-12-10, owner, P2 to P10 and P12: "Approve the rest (Recommended)".
 12. 2026-12-10, owner, test publish: "Throwaway test page (Recommended)" (before the merge, the test run publishes a private test page that is recorded nowhere, not in artifacts.json; the first real artifact is published from main after the merge; the owner deletes the test page later).
 13. 2026-12-10, owner, VM before merge: "Push the branch early (Recommended)" (the main session asks the owner before pushing the feature branch ahead of the gate; the VM fetches that branch into a scratch folder for the check; no merge, nothing on main).
+14. 2026-12-11, owner, pings and time limits: "add to guidebook ruleset, so the plugin would ping user, when it stops and starts to idle, needs user input, confirmation. etc. also, when certain actions are confirmed and will executed or delegated to agents, any tests, scripts, etc.. - provide rough estimation of how much time it will take, and add a reasonable guardrail for time, to avoid hanging up, stalling, timeout, premature checks, etc."
+15. 2026-12-11, owner, ping channel: "A + mobile notification if app/remote is activated" (A: a Windows desktop toast on the PC plus a terminal bell everywhere, which reaches the local terminal over SSH from the dev VM; nothing leaves the machine. Mobile: the main session's `PushNotification` tool, which pushes to the phone only when Remote Control is connected and skips itself when the owner is at the terminal).
+16. 2026-12-11, owner, when to ping: "Only when it waits on you (Recommended)": permission prompts, a question, idle waiting for input; not at every turn end.
+17. 2026-12-11, owner, release: "In 0.4.0 with piece 3 (Recommended)".
+18. 2026-12-11, owner: "if there's nothing to confirm from user - continue execution".
 
 Planner decisions (2026-12-10, not the owner's):
 
@@ -159,6 +181,10 @@ Planner decisions (2026-12-10, not the owner's):
 - The first real artifact is the harness map page.
 - 2026-12-11, after the rebase on 0.3.1: `hooks/hooks.json` already has PermissionRequest and a PostToolUse group (`approvals.mjs done`). The M3 hooks test expects the event set `PermissionRequest`, `PostToolUse`, `PreToolUse`, `SessionStart`, `SubagentStart` and seven commands; `status.mjs notice` is a second PostToolUse group with matcher `Bash|PowerShell`; the approvals group stays as it is. The M3 contract task extends the existing PostToolUse section.
 - A plan's page is its file name with `.md` replaced by `.html` (`core.plan.md` gives `core.plan.html`, design P2). The `stale-page` fixture follows this.
+- 2026-12-11, M5b: a new rule 17 tagged `[main,light]`, not an extension of rule 11 or 15. Rule 15 is tagged `all` and the subagent context is capped at 3,000 characters; `PushNotification` belongs to the main session; subagents get their limit through the briefing line. The rule points to `guidebook:workflow`, so the skill list in `inject.test.mjs` does not change.
+- 2026-12-11, M5b: the config key is `ping` (`true` by default, only `false` turns it off). It silences the hook (toast and bell), not rule 17. The `hooks/hooks.json` description stays as it is.
+- 2026-12-11, M5b: the toast text reaches PowerShell through environment variables, never through the command line, so a notification message cannot become script.
+- 2026-12-11, M5b: the dev VM bell check is part of the existing M6 dev VM task, not a task of its own, so one owner session on the VM covers both.
 
 ## Risks
 
@@ -172,6 +198,9 @@ Planner decisions (2026-12-10, not the owner's):
 | A test page or its address stays behind | Medium | Decision 12: no address in a file; the owner is told in chat and deletes it |
 | The dev VM check needs a branch that is not on the remote | High | Decision 13: early push, asked; declined means the check is reported blocked |
 | CI goes red by date when the Mermaid pin passes six months | Low | Refresh `pins.json`; the failure names the pin |
+| The Notification hook does not fire on some surface (desktop app, `claude -p`, a subagent's prompt) | Medium | The M5b runtime check records each as observed or unknown; rule 17's `PushNotification` does not depend on the hook |
+| The WinRT toast does not show from a detached, hidden PowerShell, or Windows focus mode hides it | Medium | The bell is printed regardless; a missing toast in the runtime check is reported, no module is added |
+| Rule 17 pushes `core.md` past 7,000 characters or `skills/visibility/SKILL.md` past 6,000 | Low | The tests fail; the task reports instead of trimming other text |
 
 ## Acceptance
 

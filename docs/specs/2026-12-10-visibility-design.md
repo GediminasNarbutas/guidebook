@@ -39,6 +39,7 @@ One skill, `guidebook:visibility`, shows the owner the harness, the plans and th
 - 2026-12-10, owner, P2 to P10 and P12: "Approve the rest (Recommended)".
 - 2026-12-10, owner, test publish: "Throwaway test page (Recommended)" (before the merge, the test run publishes a private test page that is recorded nowhere, not in artifacts.json; the first real artifact is published from main after the merge; the owner deletes the test page later).
 - 2026-12-10, owner, VM before merge: "Push the branch early (Recommended)" (the main session asks the owner before pushing the feature branch ahead of the gate; the VM fetches that branch into a scratch folder for the check; no merge, nothing on main).
+- 2026-12-11, owner, pings and time limits: decisions 14 to 18 in `docs/plans/visibility.plan.md`; design in part 5.
 
 ## Approved proposals
 
@@ -165,11 +166,29 @@ Security:
 - Commands run without a shell, from fixed argument lists. `gh` calls are read-only. No token, environment value or remote address with credentials is read or shown.
 - Every value from git or GitHub is escaped. A content security policy allows only the panel's own script, style and state route. The page contacts no other host.
 
+### 5 Pings and time limits (`ping.mjs`, rule 17)
+
+Added 2026-12-11 by the owner's request. The owner is pinged only when the session waits on them, never at every turn end.
+
+| Channel | Where | How |
+|---|---|---|
+| Desktop toast | Windows only | Notification hook, `ping.mjs`: built-in Windows PowerShell, no module, started detached and hidden so the hook returns at once |
+| Terminal bell | Every platform, and the local terminal over SSH | The same hook prints `{"terminalSequence":"\u0007"}` |
+| Phone | Only when Remote Control is connected | Rule 17: the main session calls `PushNotification`; the tool decides delivery and skips itself when the owner is at the terminal |
+
+- Hook: `Notification`, matcher `permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input`, timeout 10. It cannot block; only `terminalSequence` of its output is used.
+- Text: the notification's `message` without control characters, at most 120 characters; title `guidebook`. The text reaches PowerShell through an environment variable, never through the command line.
+- Nothing leaves the machine through the hook: no network call.
+- Off switch: `ping` in `.guidebook/config.json`, `true` by default, `false` silences toast and bell. It does not change rule 17.
+- Time limits (rule 17, main session): before a run or a delegation expected to take over about a minute, the owner gets a rough estimate and the limit; the tool timeout or agent time limit is two to three times the estimate; long jobs run in the background with a wake-up; a result is not judged before the estimate has passed; a job past its limit is killed, restarted once, then reported. Subagents get the limit through the briefing template in `guidebook:workflow`.
+- Not stated by the Claude Code docs, checked at runtime: whether Notification fires in `claude -p` and for subagents. A question asked with AskUserQuestion is covered by `idle_prompt` after about 60 seconds.
+
 ## Layout
 
 ```
 skills/visibility/
-  SKILL.md        procedures: map, pages, publish, panel, sync (under 6,000 characters)
+  SKILL.md        procedures: map, pages, publish, panel, sync, ping (under 6,000 characters)
+  ping.mjs        Notification hook: toast on Windows, terminal bell
   map.mjs         plugin and project facts -> docs/plans/harness.plan.md
   page.mjs        plan Markdown -> HTML next to it
   status.mjs      state per plan and per worktree, JSON out; `notice` mode for the hooks
@@ -178,7 +197,7 @@ skills/visibility/
   tests/
 ```
 
-Changed outside the folder: `hooks/hooks.json` (two entries: PostToolUse, SessionStart), `docs/specs/hook-contracts.md` (a PostToolUse row, a build task), `skills/ecc-map/SKILL.md` and `skills/workflow/SKILL.md` (P9), guidebook's own `.guidebook/config.json` (P11). No new standing rule, no new config key.
+Changed outside the folder: `hooks/hooks.json` (three entries: PostToolUse, SessionStart, Notification), `docs/specs/hook-contracts.md` (a PostToolUse row and a Notification section, build tasks), `skills/ecc-map/SKILL.md` and `skills/workflow/SKILL.md` (P9, the time budget line), `skills/standing-rules/core.md` (rule 17), guidebook's own `.guidebook/config.json` (P11). One new standing rule (17) and one new config key (`ping`), both from part 5.
 
 ## Testing
 
@@ -219,4 +238,5 @@ Changed outside the folder: `hooks/hooks.json` (two entries: PostToolUse, Sessio
 | M3 | Status, PostToolUse and SessionStart notices, publishing procedure with catch-up |
 | M4 | Control panel |
 | M5 | Skill procedure, gate line, ECC map row, PostToolUse row in `docs/specs/hook-contracts.md` |
+| M5b | Pings and time limits: Notification hook `ping.mjs`, config key `ping`, rule 17 |
 | M6 | Gate: runtime check on guidebook with a throwaway test page, early push of the feature branch (asked), runtime check on the dev VM, review |
