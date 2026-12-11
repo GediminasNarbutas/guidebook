@@ -328,7 +328,7 @@ svg .zone{fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:6 5}
   <table>
     <thead><tr><th>Shown</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td>Worktrees: path, branch, clean or dirty, ahead and behind the default branch</td><td><code>git worktree list --porcelain</code>, <code>git status</code>, <code>git rev-list --count</code></td></tr>
+      <tr><td>Worktrees: path (last two segments only), branch, clean or dirty, ahead and behind the default branch</td><td><code>git worktree list --porcelain</code>, <code>git status</code>, <code>git rev-list --count</code></td></tr>
       <tr><td>Plan position per branch: milestone, first open task, progress</td><td><code>git show &lt;branch&gt;:&lt;plan&gt;</code>, parsed as <code>position.mjs</code> does</td></tr>
       <tr><td>Plans that differ from the default branch</td><td>Text hash per branch against the default branch</td></tr>
       <tr><td>Artifact state per plan, with its address</td><td><code>status.mjs</code></td></tr>

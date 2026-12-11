@@ -152,7 +152,7 @@ Started by the skill on request; the agent gives the address. The page asks its 
 
 | Shown | Source |
 |---|---|
-| Worktrees: path, branch, clean or dirty, ahead and behind the default branch | `git worktree list --porcelain`, `git status`, `git rev-list --count` |
+| Worktrees: path (last two segments only), branch, clean or dirty, ahead and behind the default branch | `git worktree list --porcelain`, `git status`, `git rev-list --count` |
 | Plan position per branch: milestone, first open task, progress | `git show <branch>:<plan>`, parsed as `position.mjs` does |
 | Plans that differ from the default branch | Text hash per branch against the default branch |
 | Artifact state per plan, with its address | `status.mjs` |

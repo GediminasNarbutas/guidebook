@@ -68,6 +68,8 @@ function ghFacts(root, run, now) {
   return value;
 }
 
+const tail = (p) => String(p ?? '').split(/[\\/]+/).filter(Boolean).slice(-2).join('/');
+
 // {worktree, branch, ref} for each entry of `git worktree list --porcelain`.
 function listWorktrees(text) {
   const out = [];
@@ -111,7 +113,7 @@ export function state(projectDir, run = defaultRun, now = Date.now, { pluginDir 
       ? { block: textHash(block(show(ref, 'CLAUDE.md'))) === baseFacts.block ? 'same' : 'differs', config: hashOf(show(ref, CONFIG)) === baseFacts.config ? 'same' : 'differs' }
       : { block: 'unknown', config: 'unknown' };
     return {
-      path: w.path,
+      path: tail(w.path), // the last two segments only: the full path holds the user name
       branch: w.branch,
       dirty: status === null ? null : status.trim() !== '',
       ahead: counts ? Number(counts[2]) : null,
@@ -143,14 +145,13 @@ const table = (head, rows) => (rows.length
   ? `<div class="wrap"><table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
   : '<p class="note">None.</p>');
 const cut = (t, n = 120) => (t.length > n ? `${t.slice(0, n - 1)}\u2026` : t);
-const tail = (p) => String(p ?? '').split(/[\\/]+/).filter(Boolean).slice(-2).join('/');
 const num = (n) => (n === null || n === undefined ? 'unknown' : esc(n));
 
 // The state as escaped HTML. Every value goes through esc; links only for https addresses.
 export function render(s) {
   const wt = (s.worktrees ?? []).map((w) => [
     `<code class="nowrap">${esc(w.branch ?? '(detached)')}</code>`,
-    `<code title="${esc(w.path)}">${esc(tail(w.path))}</code>`,
+    `<code>${esc(tail(w.path))}</code>`,
     w.dirty === null ? 'unknown' : w.dirty ? '<span class="warn">dirty</span>' : '<span class="ok">clean</span>',
     `+${num(w.ahead)} / -${num(w.behind)}`,
     w.plan ? `<span title="${esc(w.plan.task)}">${esc(w.plan.milestone ?? 'unknown')}: ${esc(cut(String(w.plan.task ?? '')))}</span>` : '<span class="muted">none or all ticked</span>',

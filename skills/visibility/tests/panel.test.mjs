@@ -56,14 +56,16 @@ const get = (port, route = '/', headers = {}, method = 'GET') => new Promise((re
 });
 const closed = (s) => new Promise((resolve) => s.server.close(resolve));
 
+const tail2 = (p) => p.split(/[\\/]+/).filter(Boolean).slice(-2).join('/');
 test('state of two worktrees: path, branch, clean or dirty, ahead and behind', () => {
   const root = makeProject('two-worktrees');
   const s = state(root, fakeRun(), () => T0);
   assert.equal(s.worktrees.length, 2);
   const main = s.worktrees.find((w) => w.branch === 'main');
   const other = s.worktrees.find((w) => w.branch === 'other');
-  assert.ok(same(main.path, root));
-  assert.ok(same(other.path, worktreeOf(root)));
+  // only the last two path segments leave the machine's process: no home folder or user name
+  assert.equal(main.path, tail2(root));
+  assert.equal(other.path, tail2(worktreeOf(root)));
   assert.equal(main.dirty, false);
   assert.deepEqual([main.ahead, main.behind], [0, 0]);
   assert.deepEqual([other.ahead, other.behind], [1, 0]);
@@ -116,6 +118,8 @@ test('state from the light fixture is served with 200', async () => {
     assert.equal(res.status, 200);
     const body = JSON.parse(res.body);
     assert.ok(Array.isArray(body.state.worktrees));
+    const full = root.replace(/\\/g, '/');
+    assert.ok(!res.body.replace(/\\\\/g, '/').includes(full), 'the full worktree path is not sent');
     assert.equal((await get(s.port, '/')).status, 200);
   } finally {
     await closed(s);
@@ -235,7 +239,8 @@ test('plan position is cut to 120 characters with the full text escaped in title
   const html = render({ worktrees: [{ path: 'C:\\a\\b\\c\\wt', branch: 'b', dirty: false, ahead: 0, behind: 0, plan: { milestone: 'M1', task: long }, differs: false, rules: { block: 'same', config: 'same' } }] });
   assert.ok(html.includes(`title="&lt;b&gt;${'x'.repeat(200)}"`));
   assert.ok(html.includes(`M1: &lt;b&gt;${'x'.repeat(116)}\u2026</span>`));
-  assert.ok(html.includes('title="C:\\a\\b\\c\\wt">c/wt</code>'));
+  assert.ok(html.includes('<code>c/wt</code>'));
+  assert.ok(!html.includes('C:\\a'));
   assert.ok(!html.includes('<b>'));
 });
 
