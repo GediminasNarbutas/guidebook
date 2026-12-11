@@ -10,6 +10,13 @@
 - Rule 17, Pings and time limits: the main session calls `PushNotification` when it waits on you; before a long run it gives a rough estimate and a time limit.
 - Guard: the first push of a default branch from another repository is asked when the command is a single plain `git -C <path> push`; anything else, including a `cd`, stays blocked.
 
+## 0.3.2 - 2026-12-11
+
+- Guard: commands built by shell expansion (braces, globs, IFS splitting, history expansion, computed PowerShell calls, shells, interpreters, `source` and `iex` fed on stdin or a device path, named pipes, `cmd /v`, git and gh name rebinding) are asked, or blocked when they carry a force-push, default-branch push or check skip, instead of passing.
+- Guard: a command that names git or gh and has a runner, heredoc, `<` input, background `&`, subshell or a pipe into anything but a text-only consumer with plain options is blocked when its text holds a force-push, default-branch push or check skip, quoted text included.
+- Guard: a file written and run in the same command, `sort --compress-program` and `rg --pre`, and a push whose target the same command changes first (git config of push settings or upstream, checkout or switch to a default branch) are asked, or blocked with a default branch name, `mirror` or `+refs` in the text.
+- Guard: writes into `.git/`, a written file handed to any non-text command, build tools given `-f` or run after a write, git settings and variables that name a program (`core.editor`, `core.pager`, `alias.*`, `GIT_EDITOR`, `GIT_CONFIG_*` and the like), and a push after `checkout -`, `--track`, `branch -m`, `symbolic-ref HEAD` or `remote set-url` are asked, or blocked with a marker in the text. `node --test`, `node --check` and `python -m` count as inline code.
+
 ## 0.3.1 - 2026-12-10
 
 - Approval suggestions: after 10 approvals in a row of one kind of command, and at every 10 after, the agent offers once with four choices: "I'll pick 'don't ask again' next time", "Show me the line to paste", "Not now", "Never suggest for this". It never writes permission settings.

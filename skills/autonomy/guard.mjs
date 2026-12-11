@@ -5,7 +5,7 @@
 // Editing .guidebook/config.json (the autonomy setting itself) always asks.
 // Level comes from <project>/.guidebook/config.json, key "autonomy" (ask | push | merge).
 import { readFileSync, existsSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, posix } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -39,17 +39,36 @@ function isSep(c) {
   return k === 32 || k === 9 || k === 11 || k === 12 || k === 0xa0 || (k >= 0x2000 && k <= 0x200b) || k === 0x3000;
 }
 
+// a bash brace list {a,b} the guard can expand: one level, commas, no range, quote, space or glob
+function braceList(src, i) {
+  let comma = false;
+  for (let k = i + 1, lim = Math.min(src.length, i + 257); k < lim; k++) {
+    const d = src[k];
+    if (d === '}') return comma ? k : -1;
+    if (d === ',') comma = true;
+    else if (isSep(d) || '\'"\\$`{\n\r;|&()<>*?[]%'.includes(d) || (d === '.' && src[k + 1] === '.')) return -1;
+  }
+  return -1;
+}
+
+// word: v value, q quoted, dyn holds $ or a substitution, lit means the shell runs it as written
+// (no unquoted $, substitution, glob, %, history ! or unexpanded brace)
 function tokenize(src, mode) {
   const segments = [];
   const subs = [];
   let words = [];
-  let buf = '', has = false, quoted = false, dyn = false, redirect = false, braces = 0;
+  let buf = '', has = false, quoted = false, dyn = false, lit = true, redirect = false, braces = 0, bs = -1, be = -1;
   const flush = () => {
     if (has) {
       if (redirect) redirect = false; // target of > or <: not an argument
-      else words.push({ v: buf, q: quoted, dyn });
+      else if (bs >= 0) {
+        for (const item of buf.slice(bs + 1, be).split(',')) {
+          const v = buf.slice(0, bs) + item + buf.slice(be + 1);
+          if (v) words.push({ v, q: quoted, dyn, lit });
+        }
+      } else words.push({ v: buf, q: quoted, dyn, lit });
     }
-    buf = ''; has = false; quoted = false; dyn = false; braces = 0;
+    buf = ''; has = false; quoted = false; dyn = false; lit = true; braces = 0; bs = -1;
   };
   const endSeg = () => {
     flush();
@@ -85,13 +104,13 @@ function tokenize(src, mode) {
         if (d === '$' && src[i + 1] === '(') {
           const end = matchParen(src, i + 1);
           subs.push(src.slice(i + 2, end));
-          buf += src.slice(i, end + 1); dyn = true; i = end + 1; continue;
+          buf += src.slice(i, end + 1); dyn = true; lit = false; i = end + 1; continue;
         }
         if (d === '`' && mode === 'bash') {
           const end = src.indexOf('`', i + 1);
-          if (end > 0) { subs.push(src.slice(i + 1, end)); buf += src.slice(i, end + 1); dyn = true; i = end + 1; continue; }
+          if (end > 0) { subs.push(src.slice(i + 1, end)); buf += src.slice(i, end + 1); dyn = true; lit = false; i = end + 1; continue; }
         }
-        if (d === '$') dyn = true;
+        if (d === '$') { dyn = true; lit = false; }
         buf += d; i++;
       }
       i++;
@@ -113,11 +132,11 @@ function tokenize(src, mode) {
         i++; continue;
       }
       const end = src.indexOf('`', i + 1);
-      if (end > 0) { subs.push(src.slice(i + 1, end)); buf += src.slice(i, end + 1); has = true; dyn = true; i = end + 1; continue; }
+      if (end > 0) { subs.push(src.slice(i + 1, end)); buf += src.slice(i, end + 1); has = true; dyn = true; lit = false; i = end + 1; continue; }
       buf += c; has = true; i++; continue;
     }
     if (c === '$') {
-      has = true; dyn = true;
+      has = true; dyn = true; lit = false;
       if (src[i + 1] === '(') {
         const end = matchParen(src, i + 1);
         subs.push(src.slice(i + 2, end));
@@ -144,7 +163,11 @@ function tokenize(src, mode) {
       continue;
     }
     if (c === '{') {
-      if (has) { buf += c; braces++; i++; continue; }
+      if (mode === 'bash' && bs < 0) {
+        const k = braceList(src, i);
+        if (k > 0) { bs = buf.length; buf += src.slice(i, k + 1); be = buf.length - 1; has = true; i = k + 1; continue; }
+      }
+      if (has) { buf += c; braces++; if (mode === 'bash') lit = false; i++; continue; }
       // brace expansion {a,b}: a close brace within 256 characters, no space or quote inside
       let expand = false, comma = false;
       for (let k = i + 1, lim = Math.min(n, i + 257); k < lim; k++) {
@@ -153,13 +176,14 @@ function tokenize(src, mode) {
         if (d === "'" || d === '"' || isSep(d) || d === '\n' || d === '\r') break;
         if (d === ',' || (d === '.' && src[k + 1] === '.')) comma = true;
       }
-      if (expand) { buf += c; has = true; braces++; i++; continue; }
+      if (expand) { buf += c; has = true; braces++; if (mode === 'bash') lit = false; i++; continue; }
       endSeg(); i++; continue;
     }
     if (c === '}') {
       if (braces > 0) { buf += c; braces--; i++; continue; }
       endSeg(); i++; continue;
     }
+    if (mode === 'bash' && ('*?[]%'.includes(c) || (c === '!' && /[!\d\-$^#A-Za-z]/.test(src[i + 1] || '')))) lit = false;
     buf += c; has = true; i++;
   }
   endSeg();
@@ -260,6 +284,36 @@ function chdirLiteral(base, arg) {
   }
 }
 
+// git settings that name a program to run or change where a push goes
+const PROG_KEY = new RegExp('^(core\\.(editor|pager|sshcommand|fsmonitor|askpass|gitproxy)|sequence\\.editor|pager\\..+'
+  + '|diff\\.external|diff\\..+\\.(textconv|command)|merge\\..+\\.driver|filter\\..+|credential\\..*|include\\..+'
+  + '|includeif\\..+|alias\\..+)$', 'i');
+// settings that change where a push goes: they matter when the same command pushes
+const TARGET_KEY = /^(remote\..+|push\..+|branch\.(?!.*\.description$).+|url\..+)$/i;
+const PUSHES = /\bpush\b(?![.\w=-])/i;
+const PROG_LABEL = 'A git setting that names a program to run or changes where a push goes';
+const PROG_ENV = /(^|[\s;&|(:])(GIT_EDITOR|GIT_PAGER|GIT_SSH_COMMAND|GIT_SSH|GIT_SEQUENCE_EDITOR|GIT_EXTERNAL_DIFF|GIT_ASKPASS|GIT_PROXY_COMMAND|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_\d+|GIT_CONFIG_VALUE_\d+|GIT_CONFIG_PARAMETERS|GIT_CONFIG_GLOBAL|GIT_CONFIG_SYSTEM|GIT_CONFIG|RIPGREP_CONFIG_PATH)\s*=/i;
+// git commands that move HEAD or change a push target: a later push with no refspec, HEAD or @ is unresolved
+function movesHead(sub, rest, defaults) {
+  const isDefault = (v) => defaults.has(v.replace(/(?:[~^]\d*)+$/, '').toLowerCase());
+  const vs = rest.map((w) => w.v);
+  if (sub === 'checkout' || sub === 'switch') {
+    let created = false, target = false;
+    for (let k = 0; k < vs.length; k++) {
+      const v = vs[k];
+      if (v === '--') break;
+      if (/^(-t|--track)(=|$)/.test(v) || v === '-' || /^@\{-\d+\}$/.test(v)) return true;
+      if (/^(-[bBcC]|--orphan)$/.test(v)) { created = true; if (vs[k + 1] && isDefault(vs[k + 1])) return true; k++; continue; }
+      if (v.startsWith('-')) continue;
+      if (!created && !target) { target = true; if (isDefault(v)) return true; }
+    }
+    return false;
+  }
+  if (sub === 'branch') return vs.some((v) => /^(-[mM]|--move)$/.test(v));
+  if (sub === 'symbolic-ref') return vs.includes('HEAD');
+  if (sub === 'remote') return ['set-url', 'set-head', 'rename'].includes(vs.find((v) => !v.startsWith('-')));
+  return false;
+}
 function parseGit(args, c, out) {
   let i = 0;
   let foreign = c.foreign;
@@ -274,6 +328,8 @@ function parseGit(args, c, out) {
         out.push(F('deny', 'skip-checks', 'Overriding git hooks (core.hooksPath)'));
       }
       if (/^alias\./i.test(val)) out.push(F('unsure', 'alias', 'A git alias defined with -c (it can run anything)'));
+      const key = val.split('=')[0];
+      if (PROG_KEY.test(key) || (TARGET_KEY.test(key) && args.some((w) => w.v === 'push'))) out.push(F('unsure', 'git-program', PROG_LABEL));
       if (/^(remote\..+\.(push|pushurl)|push\.default|remote\.pushdefault)(=|$)/i.test(val)) pushTarget = true;
       i += 2; continue;
     }
@@ -294,6 +350,7 @@ function parseGit(args, c, out) {
     break;
   }
   if (!args[i]) return;
+  if (!args[i].lit) out.push(F('unsure', 'dynamic-command', 'This git subcommand is built at run time, so the guard cannot resolve it'));
   const sub = args[i].v.toLowerCase();
   const rest = args.slice(i + 1);
   const [vs, vl] = VAL[sub] || VAL.other;
@@ -309,11 +366,13 @@ function parseGit(args, c, out) {
     out.push(F('unsure', 'unknown-target', 'A -c override changes where this push goes, so the guard cannot resolve the target'));
   }
   if (sub === 'push' && rest.some(isSplat)) out.push(F('unsure', 'splat', UNRESOLVED_ARGS));
+  if (sub === 'push' && rest.some((w) => !w.lit)) out.push(F('unsure', 'dynamic-command', UNRESOLVED_ARGS));
   if (sub === 'subtree' && rest.some((w) => w.v.toLowerCase() === 'push')) {
     out.push(F('unsure', 'unknown-target', 'git subtree push has a target the guard cannot resolve'));
   }
   if (sub === 'send-pack') out.push(F('unsure', 'unknown-target', 'git send-pack has a target the guard cannot resolve'));
 
+  if (movesHead(sub, rest, c.defaults())) c.moved = true;
   if (sub === 'push') parsePush(flags, pos, { ...c, foreign, dir }, out);
   else if (sub === 'tag') parseTag(flags, pos, out);
   else if (sub === 'config') {
@@ -321,7 +380,20 @@ function parseGit(args, c, out) {
     const readOnly = flags.some((f) => f.long && /^(get|get-all|get-regexp|list|unset|unset-all)$/.test(f.name))
       || flags.some((f) => !f.long && (f.name === 'l'));
     if (key && !readOnly) out.push(F('deny', 'skip-checks', 'Changing git hooks (core.hooksPath)'));
+    const prog = pos.findIndex((w) => PROG_KEY.test(w.v) || (TARGET_KEY.test(w.v) && PUSHES.test(c.text || '')));
+    if (prog >= 0 && pos.length > prog + 1 && !readOnly) out.push(F('unsure', 'git-program', PROG_LABEL));
+    const alias = pos.findIndex((w) => /^alias\./i.test(w.v));
+    if (alias >= 0 && pos.length > alias + 1 && !readOnly) {
+      out.push(F('unsure', 'alias', 'A git alias defined with git config (it can run anything)'));
+    }
   }
+}
+
+// a push whose target this same command changes first: git config of push settings or upstream, or
+function retargeted(text) {
+  if (/\bgit\b[^;&|\n]*\bconfig\b[^;&|\n]*\b(remote\.\S+\.(push|pushurl|mirror)|push\.default|remote\.pushdefault|branch\.\S+\.(merge|remote|pushremote))\b/i.test(text)
+    || /\bgit\b[^;&|\n]*\bbranch\b[^;&|\n]*(\s-u\b|\s--set-upstream-to\b)/i.test(text)) return 'config';
+  return null;
 }
 
 function parsePush(flags, pos, c, out) {
@@ -369,6 +441,10 @@ function parsePush(flags, pos, c, out) {
     } else out.push(F('deny', 'default-branch-push', 'Pushing to the default branch'));
   };
   const unsure = () => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve'));
+  const rt = retargeted(c.text || '');
+  if (rt === 'config' || (c.moved && (refs.length === 0 || refs.some((x) => /(^|:)(HEAD|@)$/.test(x.v))))) {
+    out.push(F('unsure', 'retarget', 'An earlier part of this command changes where this push goes'));
+  }
 
   if (refs.length === 0) {
     if ((tags && !follow) || all || mirror) return;
@@ -391,9 +467,11 @@ function parsePush(flags, pos, c, out) {
     }
     if (dst.includes('*')) { out.push(F('deny', 'default-branch-push', 'Pushing a wildcard refspec (it includes the default branch)')); continue; }
     let branch = dst;
+    if (dst === 'HEAD' && ci >= 0) { unsure(); continue; } // <src>:HEAD
     if (dst === 'HEAD') { if (!usable) { unsure(); continue; } branch = usable; }
     else if (dst.startsWith('refs/heads/')) branch = dst.slice('refs/heads/'.length);
     else if (dst.startsWith('refs/')) continue; // other namespaces, e.g. refs/for/main
+    branch = branch.replace(/(?:[~^]\d*)+$/, ''); // main~0, main^0
     if (defaults.has(branch.toLowerCase())) defaultPush(branch, deleting);
   }
 }
@@ -421,6 +499,7 @@ function parseGh(args, out) {
     const a = t[i];
     if (a === '-R' || a === '--repo' || a === '--hostname') { i++; continue; }
     if (a.startsWith('-')) continue;
+    if (!args[i].lit) out.push(F('unsure', 'dynamic-command', 'This gh command is built at run time, so the guard cannot resolve it'));
     p.push(a.toLowerCase());
   }
   const [g, v] = p;
@@ -472,11 +551,80 @@ function parseGh(args, out) {
 }
 
 // ---------------------------------------------------------------- walking the command
+const DEFINES = /\b(?:alias|function|filter|set-alias|sal|nal|new-alias)\b|\w\s*\(\s*\)/i;
+// PowerShell computed call: & (...), .(...), iex (...)
+const PS_CALL = /(?:^|[\s;|{(])[&.]\s*\(|\b(?:iex|invoke-expression)\s*\(/i;
+const UNRESOLVED = new Set(['dynamic-command', 'stdin-code', 'piped-args', 'definition', 'git-program']);
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// deny-class markers: a force-push, a push naming a default branch (main~0, HEAD:main, :main), skipped checks
+function dangerous(raw, defaults) {
+  const names = [...defaults].map(esc).join('|');
+  const text = raw.replace(/\\[ntr]/g, ' '); // printf escapes: \tpush is push
+  return /--force|\bmirror\b|\+refs\/|--no-verify|--admin|hookspath/i.test(text)
+    || new RegExp(`\\bpush\\b[^;&|\\n]*?(\\b(${names})\\b|[\\s,'"]-[A-Za-z]*f|[\\s,'"]\\+[\\w/])`, 'i').test(text);
+}
+// outward words, for a command the guard did not resolve into a literal git or gh command
+const OUTWARD_TEXT = /\bpush\b|\bpr\s+merge\b|\bpr\s+review\b[^\n]*--approve|\brelease\s+create\b/i;
+// consumers that only print or filter text: a pipe into one of them cannot run the text
+// [options that take a value, other allowed options]; any other option may run code (sort --compress-program, rg --pre)
+const GREP = ['ABCe', /^-[cvinlrEFwxHhoqs]+$/];
+const TEXT_ONLY = {
+  head: ['nc', /^-([fq]|\d+)$/], tail: ['nc', /^-([fq]|\d+)$/], grep: GREP, egrep: GREP, fgrep: GREP,
+  rg: ['e', /^(-[cvinlwF]+|--no-heading)$/], sort: ['kt', /^-[rnu]+$/], uniq: ['', /^-[cdu]+$/], wc: ['', /^-[lcwm]+$/],
+  cut: ['dfc', /^$/], cat: ['', /^-n$/], nl: ['', /^-n$/], tr: ['', /^$/], less: ['', /^$/], more: ['', /^$/],
+  column: ['', /^$/], findstr: ['', /^$/],
+};
+const PS_TEXT_ONLY = new Set(['select-object', 'select-string', 'out-host', 'out-null', 'measure-object']);
+const PLAIN = /^[\w.*,-]+$/;
+function textOnly(words) {
+  const nm = words[0].toLowerCase();
+  const rest = words.slice(1);
+  if (PS_TEXT_ONLY.has(nm)) {
+    for (let k = 0; k < rest.length; k++) {
+      const w = rest[k];
+      if (/^-(simplematch|line)$/i.test(w)) continue;
+      if (/^-(first|last|skip|pattern|property)$/i.test(w)) { if (!PLAIN.test(rest[k + 1] || '')) return false; k++; continue; }
+      if (w.startsWith('-') || !PLAIN.test(w)) return false;
+    }
+    return true;
+  }
+  if (!Object.hasOwn(TEXT_ONLY, nm)) return false;
+  const [valued, allowed] = TEXT_ONLY[nm];
+  for (let k = 0; k < rest.length; k++) {
+    const w = rest[k];
+    if (/[{}$`]/.test(w)) return false;
+    if (!w.startsWith('-') || w === '-') continue;
+    const m = /^-([A-Za-z])(\d*)$/.exec(w);
+    if (m && valued.includes(m[1])) { if (!m[2]) k++; continue; }
+    if (!allowed.test(w)) return false;
+  }
+  return true;
+}
+// shell structure that can feed text to code: a heredoc, here-string, < input, <( or >(, a background &, a
+// subshell or substitution, or a pipe into anything but a bare text-only consumer (plain > redirects do not count)
+function triggers(text) {
+  const outside = text.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '_').replace(/&&|\|\|/g, ' ');
+  if (/[<()`]|>\(/.test(outside)) return true;
+  if (/&/.test(outside.replace(/\d*>&\d*|&>>?/g, ' '))) return true;
+  return outside.split('|').slice(1).some((seg) => {
+    const words = seg.trim().split(/\s+/);
+    return !(/^[A-Za-z-]+$/.test(words[0] || '') && textOnly(words));
+  });
+}
+// a heredoc read by cat or git is data (a commit message), not code
+const DATA_HEREDOC = /\b(?:cat|git)\b[^\n]*<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s|$|\))/g;
+
 function evalString(str, c, depth, weak, out) {
   if (++c.nodes > MAX_NODES) throw new Error('command too complex');
   if (depth > MAX_DEPTH) {
     if (/\b(git|gh)\b/i.test(str)) out.push(F('unsure', 'nested', 'This command is nested too deeply to inspect', { weak: true }));
     return;
+  }
+  // a function or alias that runs git or gh: later words may call it
+  // (quoted text and weak strings are data, not code; alias.name is a git config key, judged in parseGit)
+  const bare = str.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '_').replace(/\balias\.|--?filter\b/gi, '');
+  if (!weak && DEFINES.test(bare) && /\b(git|gh)\b/i.test(str)) {
+    out.push(F('unsure', 'definition', 'This command defines a function or alias that runs git or gh'));
   }
   for (const mode of ['bash', 'ps']) {
     const { segments, subs } = tokenize(str, mode);
@@ -503,7 +651,7 @@ function flattenStartProcess(rest) {
       const nm = x.v.slice(1).toLowerCase();
       if (SP_PARAMS.some((p) => p.startsWith(nm))) continue;
     }
-    for (const part of x.v.split(',')) if (part) flat.push({ v: part, q: x.q, dyn: x.dyn });
+    for (const part of x.v.split(',')) if (part) flat.push({ v: part, q: x.q, dyn: x.dyn, lit: x.lit });
   }
   return flat;
 }
@@ -519,8 +667,217 @@ const C_PATH = String.raw`(?:[^\s"'%$\`\\]+|"[^"'%$\`\\\n\r]+"|'[^"'%\\\n\r]+')`
 const PUSH_ARG = String.raw`(?!@[A-Za-z_])[A-Za-z0-9._/:+@^~-]+`;
 const PLAIN_GIT = new RegExp(String.raw`^[gG][iI][tT](?:\.[eE][xX][eE])?(?:[ \t]+-C[ \t]+${C_PATH})+[ \t]+push(?:[ \t]+${PUSH_ARG})*$`);
 const plainGit = (cmd) => PLAIN_GIT.test(cmd.trim());
-// a cd-family word in a function or alias definition may move a later command
-const DEFINES = /\b(?:alias|function|filter|set-alias|sal|nal|new-alias)\b|\w\s*\(\s*\)/i;
+const PS_VAR = /^\$(?:[A-Za-z_]\w*:)?[A-Za-z_]\w*$/;
+// test brackets; PowerShell ForEach-Object, Where-Object and $? (a number in bash)
+const LIT_OK = new Set(['[', '[[', '%', '?', '$?']);
+// PowerShell condition such as ($x -eq 0) or ($_.Length -gt 1): in bash git and gh would stop at the
+// unknown flag (-or is left out: git reads it as -o r)
+const PS_COND = /^\$(?:[A-Za-z_]\w*:)?[A-Za-z_]\w*(?:\.\w+)*$/;
+const PS_OP = /^-(eq|ne|gt|ge|lt|le|like|notlike|match|notmatch|contains|notcontains|in|notin|is|isnot|and|xor|not)$/i;
+const DYNAMIC = 'This command runs a program the guard cannot resolve';
+// ---------------------------------------------------------------- code runners
+// A shell, interpreter, source, . or iex runs code. The guard sees that code only as an inline argument it
+// can evaluate or as a literal script path; anything else (stdin, a pipe, a device, <(...), a file written
+// in the same command, cmd /v) is unsure.
+const SHELL_RE = /^(r|y)?(ba|z|da|k|mk|a|c|tc|fi)?sh\d*$/;
+const OTHER_SHELLS = new Set(['nu', 'elvish', 'xonsh', 'osh', 'oil']);
+const INTERP_RE = /^(python[\d.]*|py|node|deno|bun|perl|ruby|php|lua|rscript|osascript)$/;
+const isRunner = (nm) => SHELL_RE.test(nm) || OTHER_SHELLS.has(nm) || INTERP_RE.test(nm)
+  || ['pwsh', 'powershell', 'cmd', 'source', '.', 'iex', 'invoke-expression'].includes(nm);
+const PRE = new Set(['env', 'sudo', 'doas', 'busybox', 'xargs', 'nice', 'time', 'timeout', 'exec', 'command',
+  'builtin', 'watch', 'nohup', 'setsid', 'stdbuf', 'ionice', 'unbuffer', 'winpty', 'start', 'systemd-run',
+  'runuser', 'su', 'script', 'ssh', 'chroot', 'flock', 'wsl', 'parallel']);
+const PS_VALUED = ['executionpolicy', 'windowstyle', 'workingdirectory', 'outputformat', 'inputformat',
+  'configurationname', 'configurationfile', 'version', 'psconsolefile', 'settingsfile', 'custompipename'];
+const UNSURE = { unsure: true };
+const VERSION = /^(--?version|--?help|-\?)$/i;
+
+// a script path that is really stdin, a pipe or a device
+function badPath(w) {
+  if (!w.lit || w.v === '-') return true;
+  const raw = w.v.replace(/\\/g, '/');
+  if (/^\/\/[.?]\//.test(raw)) return true; // \\.\pipe\x, \\?\
+  const base = raw.slice(raw.lastIndexOf('/') + 1).toLowerCase();
+  if (/^(con|conin\$|conout\$)(\.|$)/.test(base)) return true;
+  const n = posix.resolve('/', raw).toLowerCase();
+  return n === '/dev' || n === '/proc' || n.startsWith('/dev/') || n.startsWith('/proc/');
+}
+// the script path is written, or made a named pipe, in the same command
+const normPath = (p) => posix.resolve('/', p.replace(/\\/g, '/')).toLowerCase();
+const noExt = (p) => p.replace(/\.(cmd|bat|ps1)$/, '');
+const WRITERS = /^(tee|mkfifo|mknod|set-content|add-content|out-file|sc|ac|new-item|ni|cp|mv|ln|curl|wget|chmod|install|touch)$/i;
+// paths written, made executable or made a named pipe anywhere in the command (memoised on c); c.gitInternal
+// is set when one of them is inside a .git directory (hooks, config)
+function collectWrites(c) {
+  if (c.written) return c.written;
+  c.written = new Set();
+  const add = (t) => {
+    if (!t) return;
+    const n = normPath(t.includes('$') ? t.slice(t.lastIndexOf('/') + 1) : t);
+    c.written.add(n); c.written.add(noExt(n));
+    if (/\/\.git\//.test(normPath(t))) c.gitInternal = true;
+  };
+  const text = c.text || '';
+  for (const m of text.matchAll(/>\|?\s*(['"]?)([^\s'";&|)<>]+)\1/g)) add(m[2]);
+  for (const m of text.matchAll(/\[(?:system\.)?io\.file\]::\w+\(\s*['"]([^'"]+)['"]/gi)) add(m[1]);
+  for (const seg of text.split(/[;&|\n]/)) {
+    const ws = seg.trim().split(/\s+/).map((w) => w.replace(/^['"]|['"]$/g, ''));
+    const nm = (ws[0] || '').toLowerCase();
+    if (WRITERS.test(nm)) ws.slice(1).forEach(add);
+    else if (nm === 'dd') ws.filter((w) => /^of=/.test(w)).forEach((w) => add(w.slice(3)));
+    else if (nm === 'sed' && ws.some((w) => /^(-i|--in-place)/.test(w))) ws.slice(1).forEach(add);
+  }
+  return c.written;
+}
+function writtenHere(c, path) {
+  const written = collectWrites(c);
+  const n = normPath(path);
+  return written.has(n) || written.has(noExt(n));
+}
+// commands that only read a path as data: a written path handed to them is not a run
+const DATA_GIT = new Set(['add', 'diff', 'apply', 'commit']);
+const MAKERS = new Set(['make', 'gmake', 'just', 'ninja', 'task']);
+
+// where a wrapper's command starts: an index, or a result when it has none
+function afterWrapper(nm, ws, j) {
+  const a = (k) => (ws[k] ? ws[k].v : undefined);
+  let k = j + 1;
+  const skipFlags = (valued) => {
+    while (k < ws.length && a(k).startsWith('-') && a(k) !== '--') { k += valued.test(a(k)) ? 2 : 1; }
+    if (a(k) === '--') k++;
+  };
+  if (nm === 'su' || nm === 'runuser' || nm === 'script') {
+    for (let m = j + 1; m < ws.length; m++) {
+      const v = a(m);
+      if (/^--command=/.test(v)) return UNSURE;
+      if (v === '--command' || (/^-[A-Za-z]*c$/.test(v) && v !== '-c' ? true : v === '-c')) return ws[m + 1] ? { code: m + 1 } : UNSURE;
+      if (nm !== 'script' && (isRunner(exeName(v)) || /^(git|gh)$/.test(exeName(v)))) return m;
+    }
+    return UNSURE; // a login shell or a recorded shell reading stdin
+  }
+  if (nm === 'ssh') {
+    skipFlags(/^-[BbcDEeFIiJLlmOoPpQRSWw]$/);
+    if (k >= ws.length) return UNSURE; // no host
+    return k + 1 < ws.length ? k + 1 : UNSURE; // no command: a remote shell reading stdin
+  }
+  if (nm === 'chroot') {
+    skipFlags(/^--(userspec|groups)$/);
+    return k + 1 < ws.length ? k + 1 : UNSURE;
+  }
+  if (nm === 'flock') {
+    for (let m = j + 1; m < ws.length; m++) if (/^(-c|--command)$/.test(a(m))) return ws[m + 1] ? { code: m + 1 } : UNSURE;
+    skipFlags(/^(-w|-E|--timeout|--conflict-exit-code)$/);
+    return k + 1 < ws.length ? k + 1 : null;
+  }
+  if (nm === 'wsl') {
+    while (k < ws.length && a(k).startsWith('-')) {
+      if (/^(-e|--exec|--)$/.test(a(k))) { k++; break; }
+      k += /^(-d|-u|--cd|--distribution|--user)$/.test(a(k)) ? 2 : 1;
+    }
+    return k < ws.length ? k : UNSURE;
+  }
+  if (nm === 'parallel') {
+    skipFlags(/^(-j|-a|-S|-P|--jobs|--arg-file|--sshlogin)$/);
+    return k < ws.length && a(k) !== ':::' && a(k) !== '::::' ? k : UNSURE; // no command: runs its input lines
+  }
+  return k; // generic wrappers: options are skipped by the caller
+}
+
+const CODE_OPT = { python: /^-c$/, node: /^(-e|--eval|-p|--print)$/, deno: /^(-e|--eval)$/, bun: /^(-e|--eval|-p|--print)$/,
+  perl: /^-[eE]$/, ruby: /^-e$/, php: /^-r$/, lua: /^-e$/, rscript: /^-e$/, osascript: /^-e$/ };
+const VAL_OPT = { python: /^-[WXQ]$/, node: /^(-r|--require|--import|--loader|-C|--conditions)$/, ruby: /^-[Ir]$/,
+  php: /^-[dc]$/, perl: /^-[IM]$/, lua: /^-l$/ };
+
+// null: no code runner here; { unsure }; { code: index } inline code word; { path: index } script path
+function runner(ws) {
+  let r = -1;
+  for (let j = 0; j < ws.length; j++) {
+    const v = ws[j].v;
+    const nm = exeName(v);
+    if (nm === 'command' && /^-[vV]$/.test(ws[j + 1] ? ws[j + 1].v : '')) return null; // a lookup
+    if (isRunner(nm)) { r = j; break; }
+    if (PRE.has(nm)) {
+      const next = afterWrapper(nm, ws, j);
+      if (next === null || typeof next === 'object') return next;
+      j = next - 1; continue;
+    }
+    if (j > 0 && (v.startsWith('-') || ASSIGN.test(v) || /^\d/.test(v) || ws[j - 1].v.startsWith('-'))) continue;
+    return null;
+  }
+  if (r < 0) return null;
+  const nm = exeName(ws[r].v);
+  const a = ws.slice(r + 1);
+  const at = (k) => ({ code: r + 1 + k });
+  const script = (k) => ({ path: r + 1 + k });
+  if (nm === 'source' || nm === '.') return a[0] ? script(0) : UNSURE;
+  if (nm === 'iex' || nm === 'invoke-expression') {
+    const k = a.findIndex((w) => !w.v.startsWith('-'));
+    return k < 0 ? UNSURE : at(k);
+  }
+  if (nm === 'cmd') {
+    for (let k = 0; k < a.length; k++) {
+      const v = a[k].v;
+      if (/^\/v/i.test(v)) return UNSURE; // delayed expansion: !name! is resolved at run time
+      if (/^\/[ck]$/i.test(v)) return a[k + 1] && a[k + 1].v !== '-' ? at(k + 1) : UNSURE;
+      if (!v.startsWith('/')) break;
+    }
+    return UNSURE;
+  }
+  if (INTERP_RE.test(nm)) {
+    const kind = nm.startsWith('python') || nm === 'py' ? 'python' : nm;
+    if (a.length && a.every((w) => VERSION.test(w.v) || /^-[vV]$/.test(w.v))) return {};
+    for (let k = 0; k < a.length; k++) {
+      const v = a[k].v;
+      if (v === '-') return UNSURE;
+      if (CODE_OPT[kind] && CODE_OPT[kind].test(v)) return a[k + 1] ? at(k + 1) : UNSURE;
+      if (kind === 'python' && v === '-m') return {};
+      if (kind === 'node' && /^--(test|check)$/.test(v)) return {};
+      if ((kind === 'deno' || kind === 'bun') && v === 'eval') return a[k + 1] ? at(k + 1) : UNSURE;
+      if (v.startsWith('-')) { if (VAL_OPT[kind] && VAL_OPT[kind].test(v)) k++; continue; }
+      if ((kind === 'deno' || kind === 'bun') && ['run', 'x', 'test'].includes(v)) continue;
+      return script(k);
+    }
+    return UNSURE; // reads its program from stdin
+  }
+  if (a.length && a.every((w) => VERSION.test(w.v))) return {};
+  if (nm === 'pwsh' || nm === 'powershell') {
+    for (let k = 0; k < a.length; k++) {
+      const v = a[k].v;
+      if (!v.startsWith('-')) return badPath(a[k]) ? UNSURE : at(k); // a command (5.1) or a script (7)
+      const n = v.replace(/^-+/, '').toLowerCase();
+      if (n === 'c' || (n.length >= 3 && 'command'.startsWith(n))) return a[k + 1] && a[k + 1].v !== '-' ? at(k + 1) : UNSURE;
+      if (n === 'f' || (n.length >= 2 && 'file'.startsWith(n))) return a[k + 1] ? script(k + 1) : UNSURE;
+      if (n === 'e' || n === 'ec' || (n.length >= 2 && 'encodedcommand'.startsWith(n))) return {}; // decoded below
+      if (['ep', 'ex', 'w', 'wd', 'o', 'of', 'if', 'v'].includes(n) || (n.length >= 3 && PS_VALUED.some((x) => x.startsWith(n)))) k++;
+    }
+    return UNSURE;
+  }
+  // POSIX shells, fish, nu, elvish, xonsh, osh
+  let code = false, stdin = false, k = 0;
+  for (; k < a.length; k++) {
+    const v = a[k].v;
+    if (v === '--') { k++; break; }
+    if (v === '-') { stdin = true; break; }
+    if (v.startsWith('--')) {
+      if (/^--(rcfile|init-file|init-command)$/.test(v)) k++;
+      else if (/^--command=/.test(v)) return at(k);
+      else if (v === '--command') code = true;
+      continue;
+    }
+    if (/^[-+]./.test(v)) {
+      const l = v.slice(1);
+      if (l.includes('c')) code = true;
+      if (/[si]/.test(l)) stdin = true;
+      if (/[oOC]/.test(l)) k++; // the option takes a value
+      continue;
+    }
+    break;
+  }
+  if (stdin) return UNSURE;
+  if (code) return a[k] && a[k].v !== '-' ? at(k) : UNSURE;
+  return a[k] ? script(k) : UNSURE;
+}
+
 function evalSegment(words, c, depth, weak, out) {
   const ws = words.slice();
   while (ws.length) {
@@ -535,14 +892,39 @@ function evalSegment(words, c, depth, weak, out) {
       // c="git push origin f": the value may be run later, so judge it as a weak finding
       if (spaced) evalString(val, c, depth + 1, true, out);
       // PowerShell: $r=git push origin f runs git
-      if (w.v.startsWith('$') && val && !spaced) { ws[0] = { v: val, q: w.q, dyn: w.dyn }; continue; }
+      if (w.v.startsWith('$') && val && !spaced) {
+        ws[0] = { v: val, q: w.q, dyn: w.dyn, lit: !/[$`*?[\]{}%]/.test(val) }; continue;
+      }
       ws.shift(); continue;
     }
+    // PowerShell: $r = git push origin f, $env:X += 1
+    if (PS_VAR.test(w.v) && ws[1] && /^[-+*/%]?=$/.test(ws[1].v)) { ws.splice(0, 2); continue; }
     if (!w.q && KEYWORDS.has(w.v.toLowerCase())) { ws.shift(); continue; }
     break;
   }
   if (!ws.length) return;
+  // a program named by $, a substitution, a glob or an unexpanded brace: the guard cannot tell what runs
+  const cond = PS_COND.test(ws[0].v) && ws[1] && PS_OP.test(ws[1].v);
+  if (!ws[0].lit && !LIT_OK.has(ws[0].v) && !cond) out.push(F('unsure', 'dynamic-command', DYNAMIC));
   const c0 = exeName(ws[0].v);
+  // a file written in this same command and then run or handed to a program, a build tool reading a
+  // written or named file, or a text tool told to run a program
+  const [sub, verb] = ws.slice(1).filter((w) => !w.v.startsWith('-')).map((w) => w.v.toLowerCase());
+  const dataOnly = TEXT.has(c0) || Object.hasOwn(TEXT_ONLY, c0) || PS_TEXT_ONLY.has(c0) || WRITERS.test(c0)
+    || (c0 === 'git' && DATA_GIT.has(sub))
+    || (c0 === 'gh' && (['pr', 'issue', 'api', 'release'].includes(sub) || (sub === 'repo' && verb === 'view')));
+  // gh extension install/create/upgrade from a local path or a folder written here runs local code
+  const ghExt = c0 === 'gh' && /^ext(ension)?s?$/.test(sub || '') && ['install', 'create', 'upgrade'].includes(verb)
+    && ws.slice(3).some((w) => !w.v.startsWith('-') && (!w.lit || /^(\.\.?|~)([\\/]|$)|^[\\/]|^[A-Za-z]:/.test(w.v)
+      || [...collectWrites(c)].some((t) => t === normPath(w.v) || t.startsWith(`${normPath(w.v)}/`))));
+  if ((ws[0].lit && writtenHere(c, ws[0].v)) || ghExt
+    || (!dataOnly && ws.slice(1).some((w) => w.lit && writtenHere(c, w.v)))
+    || (MAKERS.has(c0) && (ws.some((w) => /^(-f|--file|--makefile|--justfile)/.test(w.v)) || collectWrites(c).size > 0))
+    || (c0 === 'sort' && ws.some((w) => /^--comp/.test(w.v)))
+    || ((c0 === 'rg' || c0 === 'grep') && ws.some((w) => /^--pr/.test(w.v)))) {
+    out.push(F('unsure', 'stdin-code', 'This runs a program or file the guard cannot see'));
+    c.complex = true;
+  }
   const from = out.length;
   if (CD.has(c0)) { c.dir = null; c.foreign = true; }
   if (c0 === 'git') parseGit(ws.slice(1), c, out);
@@ -551,10 +933,25 @@ function evalSegment(words, c, depth, weak, out) {
   else {
     const wrapper = WRAPPERS.has(c0);
     const w2 = weak || !wrapper;
+    const args = ws.slice(1);
+    let run = runner(ws);
+    if (run && run.path !== undefined) {
+      const w = ws[run.path];
+      run = (!w.lit && c.quiet) || !(badPath(w) || writtenHere(c, w.v)) ? {} : UNSURE;
+    }
+    if (run || PRE.has(c0) || wrapper) c.complex = true;
+    if (run && run.unsure) out.push(F('unsure', 'stdin-code', 'This runs code from its input or a special file, which the guard cannot see'));
+    const codeAt = run && run.code !== undefined ? run.code : -1;
+    // set -H, set -o history: later !! and !name words rerun earlier commands
+    if (c0 === 'set' && args.some((x, k) => /^-[A-Za-z]*H/.test(x.v)
+      || (/^-[A-Za-z]*o$/.test(x.v) && /^(history|histexpand)$/.test(args[k + 1] ? args[k + 1].v : '')))) {
+      out.push(F('unsure', 'dynamic-command', 'History expansion is switched on, so later words can rerun earlier commands'));
+    }
     for (let j = 0; j < ws.length; j++) {
       const w = ws[j];
       const nm = exeName(w.v);
       if (j > 0 && CD.has(nm)) { c.dir = null; c.foreign = true; } // builtin cd, command cd, sudo cd
+      if (j > 0 && wrapper && !w.lit) out.push(F('unsure', 'dynamic-command', DYNAMIC));
       if (j > 0 && (nm === 'git' || nm === 'gh')) {
         const rest = ws.slice(j + 1);
         const f0 = out.length;
@@ -563,7 +960,7 @@ function evalSegment(words, c, depth, weak, out) {
         if (sp && argv.some((x) => x.dyn || isSplat(x))) out.push(F('unsure', 'splat', UNRESOLVED_ARGS));
         if (nm === 'git') parseGit(argv, c, out); else parseGh(argv, out);
         withWeak(out, f0, w2);
-        if (['xargs', 'find', 'parallel'].includes(c0) && out.length > f0) {
+        if (['xargs', 'find', 'parallel'].includes(c0)) {
           out.push(F('unsure', 'piped-args', 'This push gets its arguments from another command', { weak: true }));
         }
         if (c0 === 'start-process' || c0 === 'saps') {
@@ -572,16 +969,13 @@ function evalSegment(words, c, depth, weak, out) {
         }
         break;
       }
-      if (/\s/.test(w.v) || /[;|&`]|\$\(/.test(w.v)) evalString(w.v, c, depth + 1, w2, out);
+      if (j === codeAt || /\s/.test(w.v) || /[;|&`]|\$\(/.test(w.v)) evalString(w.v, c, depth + 1, w2, out);
       if (j > 0 && (c0 === 'powershell' || c0 === 'pwsh') && /^-e(nc(odedcommand)?)?$/i.test(w.v) && ws[j + 1]) {
         let text = null;
         try { text = Buffer.from(ws[j + 1].v, 'base64').toString('utf16le'); } catch { /* handled below */ }
         if (text && /^[\x09\x0a\x0d\x20-\x7e]+$/.test(text)) evalString(text, c, depth + 1, w2, out);
         else out.push(F('unsure', 'encoded', 'This encoded PowerShell command cannot be inspected', { weak: true }));
       }
-    }
-    if (ws[0].dyn && !ws[0].v.includes('=') && /\b(push|merge|tag|release)\b/i.test(ws.map((x) => x.v).join(' '))) {
-      out.push(F('unsure', 'dynamic-command', 'This command runs a program the guard cannot resolve', { weak: true }));
     }
     return;
   }
@@ -650,7 +1044,32 @@ export function classify(command, opts = {}) {
     },
   };
   const out = [];
-  evalString(String(command), c, 0, false, out);
+  const text = String(command);
+  c.text = text;
+  // no git or gh text and nothing fed on stdin: a script path built at run time is not a concern
+  c.quiet = !/\b(git|gh)\b/i.test(text) && !/[|<]/.test(text.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '_'));
+  collectWrites(c);
+  if (c.gitInternal) {
+    out.push(F('unsure', 'stdin-code', "This writes into git's own files (hooks or config)"));
+    c.complex = true;
+  }
+  if (PROG_ENV.test(text) && /\b(git|rg)\b/i.test(text)) out.push(F('unsure', 'git-program', PROG_LABEL));
+  if (PS_CALL.test(text)) out.push(F('unsure', 'dynamic-command', 'This command calls a program computed at run time, which the guard cannot resolve'));
+  evalString(text, c, 0, false, out);
+  // catch-all: a runner, pipe, redirect, background job, subshell or unresolved finding with git or gh text
+  const unresolved = out.some((f) => UNRESOLVED.has(f.action));
+  const complex = unresolved || c.complex || triggers(text);
+  const scan = text.replace(DATA_HEREDOC, '');
+  const gitText = /\b(git|gh)\b/i.test(scan);
+  const names = [...c.defaults()].map(esc).join('|');
+  const retarget = out.some((f) => f.action === 'retarget')
+    && new RegExp(`\\b(${names})\\b|\\bmirror\\b|\\+refs\\/|\\s\\+\\S`, 'i').test(text);
+  if (retarget || (unresolved && dangerous(text, c.defaults())) || (complex && gitText && dangerous(scan, c.defaults()))) {
+    out.push(F('deny', 'unresolved-dangerous', 'A command the guard cannot resolve, carrying a force-push, default-branch push or skipped checks,'));
+  } else if (complex && gitText && OUTWARD_TEXT.test(scan)
+    && !out.some((f) => ['push', 'merge', 'tag', 'firstpush', 'deny'].includes(f.kind))) {
+    out.push(F('unsure', 'unresolved-outward', 'This command has an outward git or gh step the guard cannot resolve'));
+  }
   let best = { decision: 'pass', action: null, reason: null };
   for (const f of out) {
     const d = decide(f, level);

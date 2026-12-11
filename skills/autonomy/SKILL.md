@@ -28,7 +28,6 @@ Exception: a missing `refs/remotes/<remote>/<branch>` may mean a first push, so 
 
 - Asked: state what you are about to do and why, then let the owner decide in the prompt.
 - Denied: stop. Do not rephrase, split, wrap or script the command to get past the guard. Tell the owner what you wanted to do and that they can run it themselves.
-- A command that parses as outward but whose target cannot be resolved (for example `git push origin $BRANCH`) is asked.
 
 ## Changing the level
 
@@ -64,8 +63,8 @@ Claude Code's own permission prompt is separate from the guard hook. For a comma
 
 ## Known limits
 
-- Shell aliases, functions and scripts that push internally (`./release.sh`, `npm run deploy`) cannot be seen. Deploy commands are covered by the standing rule on outward actions, not by the hook.
-- Commands built at run time (`& $tool push`), piped into a shell, or hidden in a script file are not resolved.
-- Text that only mentions a command (`echo "git push"`, a commit message, `grep`) is ignored. A command inside a quoted string passed to an unknown program is asked, never blocked.
-- Pushes that go through a program the guard cannot see into (`git subtree push`, `git send-pack`, `-c remote.<name>.push=...`, `@args` splats, run-time `gh api graphql` queries) are asked, not judged.
+- Asked at every level: built by expansion or history, a computed PowerShell call, a code runner without inline code or a script path, a file written and run in one command, a write into `.git/`, a git setting or variable naming a program, a push retargeted earlier in it, a name bound to git or gh, `@args` splats, run-time targets.
+- Such a command, or one naming git or gh with a runner, a non-text pipe, `<`, `&` or subshell, is blocked when its text holds a force-push, default-branch push or check skip, quotes included. A split marker (`${b}in`) is asked.
+- Not seen: a script written earlier and run alone, an alias from an earlier command, an encoded payload, a custom hooks directory. Server branch protection is the backstop; deploys: rule 9.
+- Mentions in a plain command (`echo "git push"`, a commit message) are ignored.
 - The hook watches the shells and the four edit tools. A tool that writes files some other way is not seen, so the rule above matters.
