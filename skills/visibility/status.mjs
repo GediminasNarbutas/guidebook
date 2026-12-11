@@ -81,7 +81,7 @@ const commonDirOf = (root, git) => {
 };
 
 // The default branch as a ref `git show` can read: the local branch when it exists, else origin's; null when unknown.
-function defaultBranch(root, git) {
+export function defaultBranch(root, git) {
   const has = (ref) => git(root, ['rev-parse', '--verify', '--quiet', ref]) !== null;
   const head = git(root, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']);
   const name = head && head.trim().replace(/^origin\//, '');

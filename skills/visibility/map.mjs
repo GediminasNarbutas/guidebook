@@ -8,7 +8,7 @@ import { findCredential, textHash } from './status.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = 'docs/plans/harness.plan.md';
-const BLOCK = /<!-- guidebook:start -->[\s\S]*?<!-- guidebook:end -->/;
+export const BLOCK = /<!-- guidebook:start -->[\s\S]*?<!-- guidebook:end -->/;
 // Keys of .guidebook/config.json; the first three are the ones a project is expected to set.
 export const CONFIG_KEYS = ['autonomy', 'planPath', 'check', 'decisionsPath', 'questionsPath', 'targets', 'access', 'approvalSuggest'];
 const EXPECTED = ['autonomy', 'planPath', 'check'];
