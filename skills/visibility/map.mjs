@@ -100,10 +100,11 @@ export function mapInputs(pluginDir, projectDir) {
   const skillFiles = names(path.join(pluginDir, 'skills'), (d) => d.isDirectory() && fs.existsSync(path.join(pluginDir, 'skills', d.name, 'SKILL.md')))
     .map((d) => [`skills/${d}/SKILL.md`, read(path.join(pluginDir, 'skills', d, 'SKILL.md'))]);
   const version = JSON.parse(read(path.join(pluginDir, '.claude-plugin', 'plugin.json'))).version;
+  const template = readOr(path.join(pluginDir, 'skills', 'visibility', 'templates', 'map.md.tmpl'));
   const configText = readOr(path.join(projectDir, '.guidebook', 'config.json'));
   const claudeText = readOr(path.join(projectDir, 'CLAUDE.md'));
   const block = claudeText && BLOCK.exec(claudeText);
-  const hash = textHash([['core', core], ['hooks', hooksText], ...agentFiles, ...skillFiles, ['config', configText || ''], ['block', block ? block[0] : '']]
+  const hash = textHash([['core', core], ['hooks', hooksText], ...agentFiles, ...skillFiles, ['template', template], ['config', configText || ''], ['block', block ? block[0] : '']]
     .map(([k, t]) => `${k}\n${textHash(t)}`).join('\n'));
   return { core, hooksText, agentFiles, skillFiles, version, hash };
 }

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseRules } from '../../standing-rules/inject.mjs';
-import { build, CONFIG_KEYS } from '../map.mjs';
+import { build, CONFIG_KEYS, mapInputs } from '../map.mjs';
 import { cleanup, makeProject, write } from './fixtures.mjs';
 
 test.after(cleanup);
@@ -182,4 +183,19 @@ test('an internal error prints {"error"} and exits 1', () => {
   const missing = spawnSync('node', [MAP, path.join(PLUGIN, 'no-such-folder-x')], { encoding: 'utf8' });
   assert.equal(missing.status, 1);
   assert.equal(typeof JSON.parse(missing.stdout).error, 'string');
+});
+
+test('the input hash includes the map template text', () => {
+  const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'gb-map-'));
+  try {
+    for (const d of ['agents', 'hooks', '.claude-plugin']) fs.cpSync(path.join(PLUGIN, d), path.join(copy, d), { recursive: true });
+    fs.cpSync(path.join(PLUGIN, 'skills'), path.join(copy, 'skills'), { recursive: true, filter: (s) => !/[\\/](tests|node_modules)$/.test(s) });
+    const root = makeProject('full');
+    const a = mapInputs(copy, root).hash;
+    const tmpl = path.join(copy, 'skills', 'visibility', 'templates', 'map.md.tmpl');
+    fs.appendFileSync(tmpl, '\nchanged\n');
+    assert.notEqual(mapInputs(copy, root).hash, a);
+  } finally {
+    fs.rmSync(copy, { recursive: true, force: true });
+  }
 });
