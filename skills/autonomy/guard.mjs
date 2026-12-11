@@ -866,10 +866,15 @@ function evalSegment(words, c, depth, weak, out) {
   const c0 = exeName(ws[0].v);
   // a file written in this same command and then run or handed to a program, a build tool reading a
   // written or named file, or a text tool told to run a program
-  const sub = c0 === 'git' ? (ws.slice(1).find((w) => !w.v.startsWith('-')) || {}).v : null;
+  const [sub, verb] = ws.slice(1).filter((w) => !w.v.startsWith('-')).map((w) => w.v.toLowerCase());
   const dataOnly = TEXT.has(c0) || Object.hasOwn(TEXT_ONLY, c0) || PS_TEXT_ONLY.has(c0) || WRITERS.test(c0)
-    || (c0 === 'git' && DATA_GIT.has(sub)) || c0 === 'gh';
-  if ((ws[0].lit && writtenHere(c, ws[0].v))
+    || (c0 === 'git' && DATA_GIT.has(sub))
+    || (c0 === 'gh' && (['pr', 'issue', 'api', 'release'].includes(sub) || (sub === 'repo' && verb === 'view')));
+  // gh extension install/create/upgrade from a local path or a folder written here runs local code
+  const ghExt = c0 === 'gh' && /^ext(ension)?s?$/.test(sub || '') && ['install', 'create', 'upgrade'].includes(verb)
+    && ws.slice(3).some((w) => !w.v.startsWith('-') && (!w.lit || /^(\.\.?|~)([\\/]|$)|^[\\/]|^[A-Za-z]:/.test(w.v)
+      || [...collectWrites(c)].some((t) => t === normPath(w.v) || t.startsWith(`${normPath(w.v)}/`))));
+  if ((ws[0].lit && writtenHere(c, ws[0].v)) || ghExt
     || (!dataOnly && ws.slice(1).some((w) => w.lit && writtenHere(c, w.v)))
     || (MAKERS.has(c0) && (ws.some((w) => /^(-f|--file|--makefile|--justfile)/.test(w.v)) || collectWrites(c).size > 0))
     || (c0 === 'sort' && ws.some((w) => /^--comp/.test(w.v)))
