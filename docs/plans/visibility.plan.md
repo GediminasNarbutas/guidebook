@@ -156,6 +156,8 @@ Planner decisions (2026-12-10, not the owner's):
 - The P9 gate line is gate point 6, so the gate heading counts six. The `hooks/hooks.json` description stays as it is.
 - The throwaway test page is a copy of a generated page outside the repository; the M0 test pages follow decision 12 too (no address in a file).
 - The first real artifact is the harness map page.
+- 2026-12-11, after the rebase on 0.3.1: `hooks/hooks.json` already has PermissionRequest and a PostToolUse group (`approvals.mjs done`). The M3 hooks test expects the event set `PermissionRequest`, `PostToolUse`, `PreToolUse`, `SessionStart`, `SubagentStart` and seven commands; `status.mjs notice` is a second PostToolUse group with matcher `Bash|PowerShell`; the approvals group stays as it is. The M3 contract task extends the existing PostToolUse section.
+- A plan's page is its file name with `.md` replaced by `.html` (`core.plan.md` gives `core.plan.html`, design P2). The `stale-page` fixture follows this.
 
 ## Risks
 
