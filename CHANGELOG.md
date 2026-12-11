@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- Visibility skill `guidebook:visibility`: harness map, a plan page next to each plan, artifact publish after a merge to the default branch (owner asked first), and a read-only control panel on 127.0.0.1.
+- Two new hook entries: SessionStart and PostToolUse (Bash and PowerShell) run `skills/visibility/status.mjs notice`. They only add context.
+- Workflow gate point 6: plan pages current before the merge, artifact published after it or shown behind.
+- ECC map drops the plan canvas row.
+- Guard: the first push of a default branch from another repository is asked, not blocked.
+
 ## 0.3.1 - 2026-12-10
 
 - Approval suggestions: after 10 approvals in a row of one kind of command, and at every 10 after, the agent offers once with four choices: "I'll pick 'don't ask again' next time", "Show me the line to paste", "Not now", "Never suggest for this". It never writes permission settings.
