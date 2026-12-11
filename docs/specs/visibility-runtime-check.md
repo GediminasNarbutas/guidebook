@@ -35,3 +35,17 @@ P12 cap: no tool limit is under 500 KB; the cap stays 500 KB.
 | 10 | LOW | Plan file names went into the session notice unchecked | fixed, `4ca0b0b`: a name shows only if it matches `^[\w.-]{1,80}$`, else it counts as "N other plan(s)" |
 | 11 | LOW | `README.md` one-line description left out visibility | fixed, `efc3c88` |
 | 12 | LOW | The panel is narrower than the design (no progress; `differs` only for the plan file) | not implemented; the narrowing is recorded in the design's Decisions, `efc3c88` |
+
+## Pings (M5b)
+
+Windows PC, 2026-12-12. Rows marked "not yet" stay open under M5b task 7.
+
+| Row | Expected | Actual |
+|---|---|---|
+| `ping.mjs` run by hand with a `permission_prompt` payload | one toast titled `guidebook` with the message, bell rings, no console window | as expected, confirmed by the owner (run twice) |
+| `ping.mjs` run by hand with an `idle_prompt` payload | same | as expected, confirmed by the owner |
+| A real permission prompt left waiting in an interactive session | hook fires after about 6 s, toast and bell | not yet |
+| A real session left idle over a minute | hook fires, toast and bell | not yet |
+| `ping: false` in `.guidebook/config.json` | both silent | not yet |
+| Hook fired for a subagent's prompt, and in `claude -p` | recorded as observed or unknown | unknown |
+| One `PushNotification` call on a real wait | delivered, skipped or tool absent | tool present; reported "Mobile push requested"; arrival on the phone not confirmed |
