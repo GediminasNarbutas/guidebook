@@ -215,7 +215,7 @@ export function handle(mode, raw, deps = {}) {
 }
 
 // stdin up to MAX_STDIN characters; null when it is larger
-async function readStdin() {
+export async function readStdin() {
   const chunks = [];
   let n = 0;
   for await (const c of process.stdin) {

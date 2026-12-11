@@ -200,7 +200,7 @@ export function render(markdown, pin) {
 
 const posix = (p) => path.posix.normalize(String(p).replace(/\\/g, '/'));
 const inside = (p) => !p.startsWith('..') && !path.posix.isAbsolute(p) && !/^[a-z]:/i.test(p);
-const pageName = (plan) => (/\.md$/i.test(plan) ? plan.replace(/\.md$/i, '.html') : `${plan}.html`);
+export const pageName = (plan) => (/\.md$/i.test(plan) ? plan.replace(/\.md$/i, '.html') : `${plan}.html`);
 
 // Plan files of a project: the planPath file and every docs/plans/*.plan.md, once each, as posix paths.
 export function plans(projectDir) {

@@ -27,7 +27,7 @@ const KINDS = {
   // The page's hash meta no longer matches the plan text.
   'stale-page': () => ({
     ...full(),
-    'docs/plans/app.html': '<!doctype html>\n<title>App plan</title>\n<meta name="guidebook:hash" content="0000">\n',
+    'docs/plans/app.plan.html': '<!doctype html>\n<title>App plan</title>\n<meta name="guidebook:hash" content="0000">\n',
   }),
   published: () => ({
     ...full(),

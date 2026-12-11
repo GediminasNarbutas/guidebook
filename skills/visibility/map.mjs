@@ -91,6 +91,23 @@ function gaps(rawConfig, isLight) {
   return rows.length ? ['| Gap | Effect |', '|---|---|', ...rows].join('\n') : 'No gaps.';
 }
 
+// What the map is made from: plugin files and the project's config and CLAUDE.md block, and their input hash.
+export function mapInputs(pluginDir, projectDir) {
+  const core = read(path.join(pluginDir, 'skills', 'standing-rules', 'core.md'));
+  const hooksText = read(path.join(pluginDir, 'hooks', 'hooks.json'));
+  const agentFiles = names(path.join(pluginDir, 'agents'), (d) => d.isFile() && d.name.endsWith('.md'))
+    .map((f) => [`agents/${f}`, read(path.join(pluginDir, 'agents', f))]);
+  const skillFiles = names(path.join(pluginDir, 'skills'), (d) => d.isDirectory() && fs.existsSync(path.join(pluginDir, 'skills', d.name, 'SKILL.md')))
+    .map((d) => [`skills/${d}/SKILL.md`, read(path.join(pluginDir, 'skills', d, 'SKILL.md'))]);
+  const version = JSON.parse(read(path.join(pluginDir, '.claude-plugin', 'plugin.json'))).version;
+  const configText = readOr(path.join(projectDir, '.guidebook', 'config.json'));
+  const claudeText = readOr(path.join(projectDir, 'CLAUDE.md'));
+  const block = claudeText && BLOCK.exec(claudeText);
+  const hash = textHash([['core', core], ['hooks', hooksText], ...agentFiles, ...skillFiles, ['config', configText || ''], ['block', block ? block[0] : '']]
+    .map(([k, t]) => `${k}\n${textHash(t)}`).join('\n'));
+  return { core, hooksText, agentFiles, skillFiles, version, hash };
+}
+
 // Returns {path, action} with action created, updated, unchanged, skipped (light mode without force)
 // or stopped (a credential: also kind, line, file; never the value).
 export function build(pluginDir, projectDir, { force = false } = {}) {
@@ -109,18 +126,9 @@ export function build(pluginDir, projectDir, { force = false } = {}) {
   const isLight = detectMode(projectDir, config) === 'light';
   if (isLight && !force) return { path: OUT, action: 'skipped' };
 
-  const core = read(path.join(pluginDir, 'skills', 'standing-rules', 'core.md'));
-  const hooksText = read(path.join(pluginDir, 'hooks', 'hooks.json'));
+  const { core, hooksText, agentFiles, skillFiles, version, hash } = mapInputs(pluginDir, projectDir);
   const hooks = hookList(JSON.parse(hooksText));
-  const agentFiles = names(path.join(pluginDir, 'agents'), (d) => d.isFile() && d.name.endsWith('.md'))
-    .map((f) => [`agents/${f}`, read(path.join(pluginDir, 'agents', f))]);
-  const skillFiles = names(path.join(pluginDir, 'skills'), (d) => d.isDirectory() && fs.existsSync(path.join(pluginDir, 'skills', d.name, 'SKILL.md')))
-    .map((d) => [`skills/${d}/SKILL.md`, read(path.join(pluginDir, 'skills', d, 'SKILL.md'))]);
   const agents = agentFiles.map(([, t]) => frontmatter(t)).map((f) => ({ name: f.name, model: f.model || 'inherit' }));
-  const version = JSON.parse(read(path.join(pluginDir, '.claude-plugin', 'plugin.json'))).version;
-
-  const hash = textHash([['core', core], ['hooks', hooksText], ...agentFiles, ...skillFiles, ['config', configText || ''], ['block', block ? block[0] : '']]
-    .map(([k, t]) => `${k}\n${textHash(t)}`).join('\n'));
   let rawConfig = null;
   try { rawConfig = JSON.parse(configText); } catch { /* gaps list every key */ }
   if (!rawConfig || typeof rawConfig !== 'object' || Array.isArray(rawConfig)) rawConfig = null;

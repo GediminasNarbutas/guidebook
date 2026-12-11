@@ -9,7 +9,7 @@ test.after(cleanup);
 const EXPECTED = {
   light: ['README.md'],
   full: ['.guidebook/config.json', 'docs/plans/app.plan.md', 'CLAUDE.md'],
-  'stale-page': ['.guidebook/config.json', 'docs/plans/app.plan.md', 'CLAUDE.md', 'docs/plans/app.html'],
+  'stale-page': ['.guidebook/config.json', 'docs/plans/app.plan.md', 'CLAUDE.md', 'docs/plans/app.plan.html'],
   published: ['.guidebook/config.json', 'docs/plans/app.plan.md', 'CLAUDE.md', '.guidebook/artifacts.json'],
   'two-worktrees': ['.guidebook/config.json', 'docs/plans/app.plan.md', 'CLAUDE.md'],
 };
