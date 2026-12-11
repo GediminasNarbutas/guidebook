@@ -11,7 +11,7 @@ A Claude Code plugin that shares agent rules, model routing, workflow gates and 
 
 Requires the ECC plugin 2.2 or newer.
 
-Private. All rights reserved. `skills/ponytail` is MIT, see its LICENSE.
+MIT, see `LICENSE`. `skills/ponytail` keeps its own MIT licence, see its `LICENSE`.
 
 ## Set up a project
 
