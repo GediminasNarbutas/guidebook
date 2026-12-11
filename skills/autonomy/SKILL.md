@@ -63,8 +63,8 @@ Claude Code's own permission prompt is separate from the guard hook. For a comma
 
 ## Known limits
 
-- Unresolved commands are asked at every level: built by expansion or history, a computed PowerShell call, a shell, interpreter, `source` or `iex` without inline code or a plain script path, a name bound to git or gh, `git subtree push`, `send-pack`, `-c remote.<name>.push`, `@args` splats, run-time targets or graphql queries.
-- Such a command, or one naming git or gh with a runner, a non-text pipe, `<`, `&` or subshell, is blocked when its text holds a force-push, default-branch push or check skip, quotes included.
-- Not seen: a script written in an earlier command and run alone (`./release.sh`), an alias from an earlier command, an encoded payload. Server branch protection is the backstop; deploys: rule 9.
-- Text that only mentions a command (`echo "git push"`, a commit message, `grep`) in a plain command is ignored.
+- Unresolved, so asked at every level: built by expansion or history, a computed PowerShell call, a shell, interpreter, `source` or `iex` without inline code or a script path, a file written and run in one command, a push retargeted earlier in it, a name bound to git or gh, `subtree push`, `@args` splats, run-time targets.
+- Such a command, or one naming git or gh with a runner, a non-text pipe, `<`, `&` or subshell, is blocked when its text holds a force-push, default-branch push or check skip, quotes included. A split marker (`${b}in`) is asked.
+- Not seen: a script written earlier and run alone, an alias from an earlier command, an encoded payload. Server branch protection is the backstop; deploys: rule 9.
+- Text that only mentions a command (`echo "git push"`, a commit message) in a plain command is ignored.
 - The hook watches the shells and the four edit tools. A tool that writes files some other way is not seen, so the rule above matters.

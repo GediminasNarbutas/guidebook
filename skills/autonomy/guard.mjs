@@ -330,6 +330,16 @@ function parseGit(args, c, out) {
   }
 }
 
+// a push whose target this same command changes first: git config of push settings or upstream, or
+// git checkout/switch to (or -B/-C creating) a default branch
+function retargeted(text, defaults) {
+  if (/\bgit\b[^;&|\n]*\bconfig\b[^;&|\n]*\b(remote\.\S+\.(push|pushurl|mirror)|push\.default|remote\.pushdefault|branch\.\S+\.(merge|remote|pushremote))\b/i.test(text)
+    || /\bgit\b[^;&|\n]*\bbranch\b[^;&|\n]*(\s-u\b|\s--set-upstream-to\b)/i.test(text)) return 'config';
+  const names = [...defaults].map(esc).join('|');
+  if (new RegExp(`\\bgit\\b[^;&|\\n]*\\b(checkout|switch)\\b(\\s+-\\S+)*\\s+(${names})(?=$|[\\s;&|])`, 'i').test(text)) return 'switch';
+  return null;
+}
+
 function parsePush(flags, pos, c, out) {
   let force = false, tags = false, follow = false, mirror = false, all = false, del = false, repo = null;
   for (const f of flags) {
@@ -367,6 +377,10 @@ function parsePush(flags, pos, c, out) {
     } else out.push(F('deny', 'default-branch-push', 'Pushing to the default branch'));
   };
   const unsure = () => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve'));
+  const rt = retargeted(c.text || '', defaults);
+  if (rt === 'config' || (rt === 'switch' && (refs.length === 0 || refs.some((x) => /(^|:)(HEAD|@)$/.test(x.v))))) {
+    out.push(F('unsure', 'retarget', 'An earlier part of this command changes where this push goes'));
+  }
 
   if (refs.length === 0) {
     if ((tags && !follow) || all || mirror) return;
@@ -389,6 +403,7 @@ function parsePush(flags, pos, c, out) {
     }
     if (dst.includes('*')) { out.push(F('deny', 'default-branch-push', 'Pushing a wildcard refspec (it includes the default branch)')); continue; }
     let branch = dst;
+    if (dst === 'HEAD' && ci >= 0) { unsure(); continue; } // <src>:HEAD
     if (dst === 'HEAD') { if (!usable) { unsure(); continue; } branch = usable; }
     else if (dst.startsWith('refs/heads/')) branch = dst.slice('refs/heads/'.length);
     else if (dst.startsWith('refs/')) continue; // other namespaces, e.g. refs/for/main
@@ -480,14 +495,46 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // deny-class markers: a force-push, a push naming a default branch (main~0, HEAD:main, :main), skipped checks
 function dangerous(text, defaults) {
   const names = [...defaults].map(esc).join('|');
-  return /--force|--mirror|--no-verify|--admin|hookspath/i.test(text)
+  return /--force|\bmirror\b|\+refs\/|--no-verify|--admin|hookspath/i.test(text)
     || new RegExp(`\\bpush\\b[^;&|\\n]*?(\\b(${names})\\b|[\\s,'"]-[A-Za-z]*f|[\\s,'"]\\+[\\w/])`, 'i').test(text);
 }
 // outward words, for a command the guard did not resolve into a literal git or gh command
 const OUTWARD_TEXT = /\bpush\b|\bpr\s+merge\b|\bpr\s+review\b[^\n]*--approve|\brelease\s+create\b/i;
 // consumers that only print or filter text: a pipe into one of them cannot run the text
-const TEXT_ONLY = new Set(['tail', 'head', 'grep', 'egrep', 'fgrep', 'rg', 'findstr', 'cat', 'sort', 'uniq', 'wc', 'less',
-  'more', 'cut', 'tr', 'column', 'nl', 'select-object', 'select-string', 'out-host', 'out-null', 'measure-object']);
+// [options that take a value, other allowed options]; any other option may run code (sort --compress-program, rg --pre)
+const GREP = ['ABCe', /^-[cvinlrEFwxHhoqs]+$/];
+const TEXT_ONLY = {
+  head: ['nc', /^-([fq]|\d+)$/], tail: ['nc', /^-([fq]|\d+)$/], grep: GREP, egrep: GREP, fgrep: GREP,
+  rg: ['e', /^(-[cvinlwF]+|--no-heading)$/], sort: ['kt', /^-[rnu]+$/], uniq: ['', /^-[cdu]+$/], wc: ['', /^-[lcwm]+$/],
+  cut: ['dfc', /^$/], cat: ['', /^-n$/], nl: ['', /^-n$/], tr: ['', /^$/], less: ['', /^$/], more: ['', /^$/],
+  column: ['', /^$/], findstr: ['', /^$/],
+};
+const PS_TEXT_ONLY = new Set(['select-object', 'select-string', 'out-host', 'out-null', 'measure-object']);
+const PLAIN = /^[\w.*,-]+$/;
+function textOnly(words) {
+  const nm = words[0].toLowerCase();
+  const rest = words.slice(1);
+  if (PS_TEXT_ONLY.has(nm)) {
+    for (let k = 0; k < rest.length; k++) {
+      const w = rest[k];
+      if (/^-(simplematch|line)$/i.test(w)) continue;
+      if (/^-(first|last|skip|pattern|property)$/i.test(w)) { if (!PLAIN.test(rest[k + 1] || '')) return false; k++; continue; }
+      if (w.startsWith('-') || !PLAIN.test(w)) return false;
+    }
+    return true;
+  }
+  if (!Object.hasOwn(TEXT_ONLY, nm)) return false;
+  const [valued, allowed] = TEXT_ONLY[nm];
+  for (let k = 0; k < rest.length; k++) {
+    const w = rest[k];
+    if (/[{}$`]/.test(w)) return false;
+    if (!w.startsWith('-') || w === '-') continue;
+    const m = /^-([A-Za-z])(\d*)$/.exec(w);
+    if (m && valued.includes(m[1])) { if (!m[2]) k++; continue; }
+    if (!allowed.test(w)) return false;
+  }
+  return true;
+}
 // shell structure that can feed text to code: a heredoc, here-string, < input, <( or >(, a background &, a
 // subshell or substitution, or a pipe into anything but a bare text-only consumer (plain > redirects do not count)
 function triggers(text) {
@@ -495,8 +542,8 @@ function triggers(text) {
   if (/[<()`]|>\(/.test(outside)) return true;
   if (/&/.test(outside.replace(/\d*>&\d*|&>>?/g, ' '))) return true;
   return outside.split('|').slice(1).some((seg) => {
-    const w = seg.trim().split(/\s+/)[0] || '';
-    return !(/^[A-Za-z-]+$/.test(w) && TEXT_ONLY.has(w.toLowerCase()));
+    const words = seg.trim().split(/\s+/);
+    return !(/^[A-Za-z-]+$/.test(words[0] || '') && textOnly(words));
   });
 }
 // a heredoc read by cat or git is data (a commit message), not code
@@ -580,10 +627,22 @@ function badPath(w) {
   return n === '/dev' || n === '/proc' || n.startsWith('/dev/') || n.startsWith('/proc/');
 }
 // the script path is written, or made a named pipe, in the same command
-function writtenHere(text, path) {
-  const pe = esc(path);
-  return new RegExp(`>\\s*['"]?${pe}(?=$|[\\s'";&|)])`).test(text)
-    || new RegExp(`\\b(tee|mkfifo|mknod|set-content|add-content|out-file|cp|mv|ln|curl|wget)\\b[^;&|\\n]*?[\\s'"]${pe}(?=$|[\\s'";&|)])`, 'i').test(text);
+const normPath = (p) => posix.resolve('/', p.replace(/\\/g, '/')).toLowerCase();
+const noExt = (p) => p.replace(/\.(cmd|bat|ps1)$/, '');
+const WRITERS = /^(tee|mkfifo|mknod|set-content|add-content|out-file|sc|ac|cp|mv|ln|curl|wget|chmod|install|touch)$/i;
+// paths written, made executable or made a named pipe anywhere in the command (memoised on c)
+function writtenHere(c, path) {
+  if (!c.written) {
+    c.written = new Set();
+    const add = (t) => { if (t) { c.written.add(normPath(t)); c.written.add(noExt(normPath(t))); } };
+    for (const m of (c.text || '').matchAll(/>\|?\s*(['"]?)([^\s'";&|)<>]+)\1/g)) add(m[2]);
+    for (const seg of (c.text || '').split(/[;&|\n]/)) {
+      const ws = seg.trim().split(/\s+/).map((w) => w.replace(/^['"]|['"]$/g, ''));
+      if (WRITERS.test(ws[0] || '')) ws.slice(1).forEach(add);
+    }
+  }
+  const n = normPath(path);
+  return c.written.has(n) || c.written.has(noExt(n));
 }
 
 // where a wrapper's command starts: an index, or a result when it has none
@@ -754,6 +813,13 @@ function evalSegment(words, c, depth, weak, out) {
   const cond = PS_COND.test(ws[0].v) && ws[1] && PS_OP.test(ws[1].v);
   if (!ws[0].lit && !LIT_OK.has(ws[0].v) && !cond) out.push(F('unsure', 'dynamic-command', DYNAMIC));
   const c0 = exeName(ws[0].v);
+  // a file written in this same command and then run, or a text tool told to run a program
+  if ((ws[0].lit && writtenHere(c, ws[0].v))
+    || (c0 === 'sort' && ws.some((w) => /^--compress-prog/.test(w.v)))
+    || ((c0 === 'rg' || c0 === 'grep') && ws.some((w) => /^--pre(=|$)/.test(w.v)))) {
+    out.push(F('unsure', 'stdin-code', 'This runs a program or file the guard cannot see'));
+    c.complex = true;
+  }
   const from = out.length;
   if (c0 === 'git') parseGit(ws.slice(1), c, out);
   else if (c0 === 'gh') parseGh(ws.slice(1), out);
@@ -763,7 +829,7 @@ function evalSegment(words, c, depth, weak, out) {
     const w2 = weak || !wrapper;
     const args = ws.slice(1);
     let run = runner(ws);
-    if (run && run.path !== undefined) run = badPath(ws[run.path]) || writtenHere(c.text, ws[run.path].v) ? UNSURE : {};
+    if (run && run.path !== undefined) run = badPath(ws[run.path]) || writtenHere(c, ws[run.path].v) ? UNSURE : {};
     if (run || PRE.has(c0) || wrapper) c.complex = true;
     if (run && run.unsure) out.push(F('unsure', 'stdin-code', 'This runs code from its input or a special file, which the guard cannot see'));
     const codeAt = run && run.code !== undefined ? run.code : -1;
@@ -870,7 +936,10 @@ export function classify(command, opts = {}) {
   const complex = unresolved || c.complex || triggers(text);
   const scan = text.replace(DATA_HEREDOC, '');
   const gitText = /\b(git|gh)\b/i.test(scan);
-  if ((unresolved && dangerous(text, c.defaults())) || (complex && gitText && dangerous(scan, c.defaults()))) {
+  const names = [...c.defaults()].map(esc).join('|');
+  const retarget = out.some((f) => f.action === 'retarget')
+    && new RegExp(`\\b(${names})\\b|\\bmirror\\b|\\+refs\\/|\\s\\+\\S`, 'i').test(text);
+  if (retarget || (unresolved && dangerous(text, c.defaults())) || (complex && gitText && dangerous(scan, c.defaults()))) {
     out.push(F('deny', 'unresolved-dangerous', 'A command the guard cannot resolve, carrying a force-push, default-branch push or skipped checks,'));
   } else if (complex && gitText && OUTWARD_TEXT.test(scan)
     && !out.some((f) => ['push', 'merge', 'tag', 'firstpush', 'deny'].includes(f.kind))) {
