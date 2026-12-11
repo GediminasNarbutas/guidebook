@@ -198,7 +198,7 @@ New config keys, all optional, added to core's project contract table in the sam
 
 ### 6 Verify
 
-1. Run the check command locally. Red: the failure loop of rule 15. The session must run in the project folder: the guard blocks a default-branch push in another repository.
+1. Run the check command locally. Red: the failure loop of rule 15. The session must run in the project folder: the guard blocks a default-branch push from another repository unless it is one plain `git -C <path> push`.
 2. New repository: after asking, `gh repo create` with the chosen name and visibility; the remote is added explicitly in the protocol the owner chooses; one initial commit on the default branch (README only) and its first push, which the guard asks about.
 3. Commit the setup files on `chore/guidebook-setup`.
 4. Push and open a ready (not draft) pull request, as the autonomy level allows. Watch CI on every target OS to its result.

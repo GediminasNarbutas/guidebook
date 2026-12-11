@@ -397,7 +397,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
   <h2>Verify</h2>
   <div class="card">
     <ul>
-      <li>Run the check command locally. Red: the failure loop of rule 15. The session must run in the project folder: the guard blocks a default-branch push in another repository.</li>
+      <li>Run the check command locally. Red: the failure loop of rule 15. The session must run in the project folder: the guard blocks a default-branch push from another repository unless it is one plain <code>git -C &lt;path&gt; push</code>.</li>
       <li>New repository: after asking, <code>gh repo create</code> with the chosen name and visibility; the remote is added explicitly in the protocol you choose; one initial commit on the default branch (README only) and its first push, which the guard asks about.</li>
       <li>Commit the setup files on <code>chore/guidebook-setup</code>.</li>
       <li>Push and open a ready (not draft) pull request, as the autonomy level allows. Watch CI on every target OS to its result.</li>
