@@ -19,7 +19,7 @@ Local commits, fetch, pull, branch, checkout and read-only `git`/`gh` commands a
 ## Always blocked, at every level
 
 - Force-push in any form (`-f`, `--force`, `--force-with-lease`, `--force-if-includes`, a `+` refspec, `--mirror`).
-- Pushing to the default branch (`main`, `master`, and whatever `origin/HEAD` names), `git push --all`, deleting the default branch.
+- Pushing to the default branch (`main`, `master`, and whatever `origin/HEAD` names; without it only those two), `git push --all`, deleting the default branch.
 - Skipping checks: `--no-verify` on any git command, or `-n` on `git commit` (on `push` it is a dry run and on `merge` it means no stat, so those are not blocked); `gh pr merge --admin`; `git -c core.hooksPath=...`; `git config core.hooksPath`.
 
 Exception: a missing `refs/remotes/<remote>/<branch>` may mean a first push, so it is asked at every level. Another repository is read only for one plain `git -C <path> push`; otherwise a push there is asked, or denied for a default branch. Force still blocks.
