@@ -1,6 +1,6 @@
 # guidebook
 
-A Claude Code plugin that shares agent rules, model routing, workflow gates and an autonomy guard across every project.
+A Claude Code plugin that shares agent rules, model routing, workflow gates and an autonomy guard across every project, and shows project state: a harness map, plan pages and a local panel.
 
 ## Install
 

@@ -40,6 +40,7 @@ One skill, `guidebook:visibility`, shows the owner the harness, the plans and th
 - 2026-12-10, owner, test publish: "Throwaway test page (Recommended)" (before the merge, the test run publishes a private test page that is recorded nowhere, not in artifacts.json; the first real artifact is published from main after the merge; the owner deletes the test page later).
 - 2026-12-10, owner, VM before merge: "Push the branch early (Recommended)" (the main session asks the owner before pushing the feature branch ahead of the gate; the VM fetches that branch into a scratch folder for the check; no merge, nothing on main).
 - 2026-12-11, owner, pings and time limits: decisions 14 to 18 in `docs/plans/visibility.plan.md`; design in part 5.
+- 2026-12-11, planner, panel scope narrowed at the M6 gate: the panel shows plan position (milestone and next task) and flags `differs` only for the plan file, not task progress per branch and not other files. Not implemented further.
 
 ## Approved proposals
 
