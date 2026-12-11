@@ -84,6 +84,30 @@ test('foreign repo: an unresolvable target keeps deny', { skip: skipGit }, () =>
   assert.equal(decide(`git --git-dir=${o}/.git push origin main`, project), 'deny');
 });
 
+test('a cd word inside a commit message leaves a bare push in the project denied', { skip: skipGit }, () => {
+  const { project } = setupFor('main'); // level push, on main with origin/main
+  assert.equal(decide('git commit -m "fix cd step" && git push', project), 'deny');
+  assert.equal(decide('git commit -m "fix cd" && git push origin main', project), 'deny');
+});
+
+test('a wrapped cd (builtin, command, sudo) still makes the push foreign', { skip: skipGit }, () => {
+  // the project lacks origin/main (a first push would ask); ../x already has it
+  const parent = tmp('gb-par-');
+  const bare = tmp('gb-bare-');
+  git(bare, 'init', '-q', '--bare', '-b', 'main');
+  mkdirSync(join(parent, 'proj'));
+  mkdirSync(join(parent, 'x'));
+  const project = repo(join(parent, 'proj'), bare);
+  mkdirSync(join(project, '.guidebook'));
+  writeFileSync(join(project, '.guidebook', 'config.json'), '{"autonomy":"push"}');
+  const x = repo(join(parent, 'x'), bare);
+  git(x, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  assert.equal(decide('git push origin main', project), 'ask');
+  for (const w of ['builtin', 'command', 'sudo']) {
+    assert.equal(decide(`${w} cd ../x && git push origin main`, project), 'deny', w);
+  }
+});
+
 test('foreign repo: popd, groups and a cd that can fail keep deny', { skip: skipGit }, () => {
   const { project, other } = setup();
   const o = fwd(other);
@@ -166,6 +190,28 @@ for (const def of ['main', 'develop']) {
       `git -C ../x push origin ${def} && true`,
       `git -C ../x push origin ${def} | cat`,
       `git -C ../x:y push origin ${def}`,
+    ];
+    for (const cmd of cmds) assert.equal(decide(cmd, project), 'deny', cmd);
+  });
+
+  // only `git -C <path>... push <plain args>` is trusted: PowerShell's --% expands %NAME% afterwards,
+  // and any other global option before push is refused
+  test(`stop-parsing and other global options keep ${def} denied`, { skip: skipGit }, () => {
+    const { project } = setupFor(def);
+    const bare = tmp('gb-bare-');
+    git(bare, 'init', '-q', '--bare', '-b', def);
+    const pct = join(project, '%PWD%');
+    mkdirSync(pct);
+    repo(pct, bare, def); // a nested repository literally named %PWD%, without origin/<def>
+    const cmds = [
+      `git --% -C %PWD% push origin ${def}`,
+      `git -C %PWD% push origin ${def}`,
+      `git -C ../x --% push origin ${def}`,
+      `git -C ../x push --% origin ${def}`,
+      `git --exec-path=x -C ../x push origin ${def}`,
+      `git --bare -C ../x push origin ${def}`,
+      `git -C ../x --bare push origin ${def}`,
+      `git -C ../x push "origin" ${def}`,
     ];
     for (const cmd of cmds) assert.equal(decide(cmd, project), 'deny', cmd);
   });

@@ -246,7 +246,7 @@ const VAL = {
 // physical directory, so on POSIX the result goes through realpath; on Windows a lexical resolve is used.
 // A ':' is allowed only as a drive letter's; on Windows a rooted path without a drive is untrusted
 // (Git Bash rewrites /c/... for native git).
-const UNSAFE_PATH = /[~*?[\]{}$`()<>|&;!^#"'\n\r]/;
+const UNSAFE_PATH = /[~*?[\]{}$`()<>|&;!^#%"'\n\r]/;
 function chdirLiteral(base, arg) {
   if (arg.dyn || UNSAFE_PATH.test(arg.v) || /^[-+=]/.test(arg.v)) return null;
   const drive = /^[a-z]:[\\/]/i.test(arg.v);
@@ -508,16 +508,19 @@ function flattenStartProcess(rest) {
   return flat;
 }
 
-// any cd-family command makes the push target unresolved (the guard does not track directories)
+// the guard does not track directories: any cd-family word in the text makes a `git -C` target untrusted; only a cd-family command (or one inside a
+// function or alias definition) makes a push foreign, so a commit message saying "cd" changes nothing
 const CD_RE = /\b(?:cd|pushd|popd|chdir|set-location|sl|push-location)\b/i;
 const CD = new Set(['cd', 'pushd', 'popd', 'chdir', 'set-location', 'sl', 'push-location']);
-// a `git -C` target is trusted only in one plain git command: no shell syntax, functions, aliases,
-// GIT_* environment or -c/--config options that could send git to another repository than the guard checks
-const plainGit = (cmd) => {
-  const s = cmd.trim();
-  return /^git(\.exe)?\s/i.test(s) && !/[;&|\n\r(){}$`<>]|GIT_/i.test(s)
-    && !/\b(alias|function|set-alias|sal|nal|new-alias)\b/i.test(s) && !/\s(-c|--config)/.test(s);
-};
+// a `git -C` target is trusted only when the whole command is, token by token, `git -C <path>... push <args>`:
+// a path is bare or quoted without quotes, % $ ` or \ inside; push arguments use only [A-Za-z0-9._/:+@^~-],
+// with no PowerShell splat (@name). Anything else (shell syntax, --%, -c, other global options) is untrusted.
+const C_PATH = String.raw`(?:[^\s"'%$\`\\]+|"[^"'%$\`\\\n\r]+"|'[^"'%\\\n\r]+')`;
+const PUSH_ARG = String.raw`(?!@[A-Za-z_])[A-Za-z0-9._/:+@^~-]+`;
+const PLAIN_GIT = new RegExp(String.raw`^[gG][iI][tT](?:\.[eE][xX][eE])?(?:[ \t]+-C[ \t]+${C_PATH})+[ \t]+push(?:[ \t]+${PUSH_ARG})*$`);
+const plainGit = (cmd) => PLAIN_GIT.test(cmd.trim());
+// a cd-family word in a function or alias definition may move a later command
+const DEFINES = /\b(?:alias|function|filter|set-alias|sal|nal|new-alias)\b|\w\s*\(\s*\)/i;
 function evalSegment(words, c, depth, weak, out) {
   const ws = words.slice();
   while (ws.length) {
@@ -551,6 +554,7 @@ function evalSegment(words, c, depth, weak, out) {
     for (let j = 0; j < ws.length; j++) {
       const w = ws[j];
       const nm = exeName(w.v);
+      if (j > 0 && CD.has(nm)) { c.dir = null; c.foreign = true; } // builtin cd, command cd, sudo cd
       if (j > 0 && (nm === 'git' || nm === 'gh')) {
         const rest = ws.slice(j + 1);
         const f0 = out.length;
@@ -622,7 +626,7 @@ export function classify(command, opts = {}) {
     nodes: 0,
     dir: typeof opts.cwd === 'string' && opts.cwd && !/\bGIT_(DIR|WORK_TREE)\b/i.test(command) && !CD_RE.test(command)
       ? resolve(opts.cwd) : null,
-    foreign: CD_RE.test(command) || /\bGIT_(DIR|WORK_TREE)\b/i.test(command),
+    foreign: (CD_RE.test(command) && DEFINES.test(command)) || /\bGIT_(DIR|WORK_TREE)\b/i.test(command),
     plain: plainGit(String(command)),
     defaults: (dir) => {
       const k = `d:${dir || ''}`;
