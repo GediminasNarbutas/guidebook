@@ -52,3 +52,7 @@ On request: `node panel.mjs .` (from the project root) prints `{"url": ...}`; gi
 ## Sync
 
 Rule sync compares each worktree's `CLAUDE.md` guidebook block and `.guidebook/config.json` with the default branch. When the panel or the owner reports `differs`, merge the default branch into that branch only on request, then run the checks.
+
+## Ping
+
+The Notification hook pings when a prompt or the idle session waits on the owner: a toast on Windows, a bell everywhere. `ping: false` in `.guidebook/config.json` turns it off. The phone push is rule 17.

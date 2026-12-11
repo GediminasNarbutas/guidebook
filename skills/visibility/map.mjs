@@ -10,7 +10,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = 'docs/plans/harness.plan.md';
 export const BLOCK = /<!-- guidebook:start -->[\s\S]*?<!-- guidebook:end -->/;
 // Keys of .guidebook/config.json; the first three are the ones a project is expected to set.
-export const CONFIG_KEYS = ['autonomy', 'planPath', 'check', 'decisionsPath', 'questionsPath', 'targets', 'access', 'approvalSuggest'];
+export const CONFIG_KEYS = ['autonomy', 'planPath', 'check', 'decisionsPath', 'questionsPath', 'targets', 'access', 'approvalSuggest', 'ping'];
 const EXPECTED = ['autonomy', 'planPath', 'check'];
 const GROUPS = [['Session start', ['SessionStart', 'SubagentStart']], ['Guard and tool hooks', null]];
 

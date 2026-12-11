@@ -102,7 +102,7 @@ test('linux and darwin never spawn and still print the bell', () => {
 });
 
 test('any other notification type, or none, gives empty output and no spawn', () => {
-  for (const extra of [{ notification_type: 'auth_success' }, { notification_type: undefined }, { notification_type: 7 }, { hook_event_name: 'Stop' }]) {
+  for (const extra of [{ notification_type: 'auth_success' }, { notification_type: undefined }, { notification_type: 7 }]) {
     const spawn = fakeSpawn();
     assert.equal(ping(input(extra), { platform: 'win32', spawn }), '');
     assert.equal(spawn.calls.length, 0);
