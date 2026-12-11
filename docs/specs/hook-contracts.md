@@ -74,13 +74,21 @@ All hooks: JSON on stdin, JSON on stdout, exit 0. Common stdin fields: `session_
 - Context added here: `additionalContext` inside `hookSpecificOutput` with `hookEventName` `PostToolUse`; Claude Code puts the string next to the tool result as a system reminder. Plain stdout is not added for this event. Each string is capped at 10,000 characters; the notice stays under 300. Source: https://code.claude.com/docs/en/hooks (read 2026-12-11; the tool_response field was not in the part read and is not used). If a runtime check shows PostToolUse context is dropped, the fallback is the SessionStart notice alone.
 - Unconfirmed: whether PostToolUse fires for an approved command that exits non-zero (if not, the approval reads as a denial and `PostToolUseFailure` is added); and the desktop app's dialog, as above.
 
+## Notification
+
+- Used by `skills/visibility/ping.mjs`. The matcher filters on `notification_type`. Guidebook uses five types: `permission_prompt` (a permission prompt has waited about 6 seconds), `idle_prompt` (the session finished about 60 seconds ago, the owner has not typed and no background agent runs), `elicitation_dialog`, `elicitation_url_dialog` and `agent_needs_input`. Matcher: `permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input`.
+- Stdin: `message`, optional `title`, `notification_type`, plus the common fields (`session_id`, `cwd`, `hook_event_name`, ...).
+- The hook cannot block. Its exit code and stderr are ignored; `systemMessage` and `continue` are discarded; `terminalSequence` in the stdout JSON is emitted to the terminal. Guidebook prints `{"terminalSequence":"\u0007"}` (the bell) and, on Windows, starts a toast.
+- Not stated by the docs, checked at runtime: whether it fires in `claude -p` or for subagents, and whether AskUserQuestion raises one (`idle_prompt` covers it after about 60 seconds).
+- Source: https://code.claude.com/docs/en/hooks (read 2026-12-11).
+
 ## hooks/hooks.json
 
 ```json
 {"description":"...","hooks":{"<Event>":[{"matcher":"...","hooks":[{"type":"command","command":"node \"${CLAUDE_PLUGIN_ROOT}/path/script.mjs\"","timeout":30}]}]}}
 ```
 
-- Visibility adds two entries: a second SessionStart command (`status.mjs notice`, next to `inject.mjs session`) and a second PostToolUse group (`status.mjs notice`, matcher `Bash|PowerShell`). The description is unchanged.
+- Visibility adds three entries: a second SessionStart command (`status.mjs notice`, next to `inject.mjs session`), a second PostToolUse group (`status.mjs notice`, matcher `Bash|PowerShell`) and a Notification group (`ping.mjs`, matcher above). The description is unchanged.
 - Default command timeout is 600 seconds; guidebook hooks set 10.
 - `Bash|PowerShell` is a valid matcher.
 
