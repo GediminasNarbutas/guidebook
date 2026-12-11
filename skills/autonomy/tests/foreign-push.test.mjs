@@ -120,6 +120,25 @@ test('foreign repo: popd, groups and a cd that can fail keep deny', { skip: skip
   assert.equal(decide(`cd ${o}/missing; git push origin main`, project), 'deny');
 });
 
+test('an unresolved foreign target asks for a push of any branch at every level', { skip: skipGit }, () => {
+  const { project, other } = setup();
+  const o = fwd(other);
+  const nonrepo = fwd(tmp('gb-none-'));
+  mkdirSync(join(project, '.guidebook'));
+  for (const level of ['ask', 'push', 'merge']) {
+    writeFileSync(join(project, '.guidebook', 'config.json'), `{"autonomy":"${level}"}`);
+    for (const cmd of [`git -C ${o} push origin trunk && echo ok`, `git -C ${nonrepo} push origin trunk`,
+      `git --git-dir=${o}/.git push origin trunk`]) {
+      assert.notEqual(decide(cmd, project), 'pass', `${level}: ${cmd}`);
+    }
+    // a resolved target is unchanged: a feature branch passes from the push level up
+    assert.equal(decide(`git -C ${fwd(project)} push origin feature/x`, project), level === 'ask' ? 'ask' : 'pass', level);
+    assert.equal(decide(`git -C ${o} push origin feature/x`, project), level === 'ask' ? 'ask' : 'pass', level);
+    // the setup step: a plain first push of the default branch still asks
+    assert.equal(decide(`git -C ${o} push -u origin main`, project), 'ask', level);
+  }
+});
+
 // a project whose default branch is `def` (its origin/<def> exists, level push), a sibling repository
 // ../x and an empty-remote repository, and a nested repository literally named ~+
 function setupFor(def) {

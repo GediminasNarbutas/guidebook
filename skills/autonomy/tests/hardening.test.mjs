@@ -13,6 +13,9 @@ const LEVELS = ['ask', 'push', 'merge'];
 const BASE = { defaults: ['main', 'master'], current: 'feature/x', remoteHas: true };
 
 const ROWS = [
+  // 0. a foreign push whose target repository the guard cannot resolve
+  [ASKALL, 'git -C F push origin trunk && echo ok', {}, 'not one plain git -C push'],
+  [ASKALL, 'git --git-dir=F/.git push origin feature/x'],
   // 1. -n is --no-verify only on git commit
   [PUSHY, 'git push -n origin feature/x', {}, '-n on push is a dry run'],
   [PUSHY, 'git push -nu origin feature/x'],
