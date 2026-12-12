@@ -65,7 +65,7 @@ function proseLines(text) {
   return out;
 }
 
-function planFacts(text) {
+export function planFacts(text) {
   let milestone = null;
   for (const line of proseLines(text)) {
     const h = /^#{1,6}\s+(.*\S)\s*$/.exec(line);

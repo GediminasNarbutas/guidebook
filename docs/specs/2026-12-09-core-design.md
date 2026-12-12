@@ -23,7 +23,7 @@ Core is the part every later piece builds on: standing rules, agents with model 
 ## Non-goals (later pieces)
 
 - Project setup questionnaire, generated CI, release and Docker files, git login pre-flight (piece 2).
-- Harness map, plan artifacts generator, control panel (piece 3).
+- Harness map, plan artifacts generator, control panel (piece 3; see the visibility design, `2026-12-10-visibility-design.md`).
 - Lessons file and approved rule evolution loop (piece 4).
 - TLA+, bombadil, pstack add-ons (piece 5).
 - Cloud sessions and non-Claude tools.
@@ -111,8 +111,9 @@ One file, one source. Each rule is one or two lines, points to the skill holding
 
 - SessionStart (startup, resume, clear, compact): `inject.mjs` injects the rules plus the position block from `position.mjs`. Rules target 7,000 characters; a test fails if rules plus the largest position block exceed 9,500.
 - PermissionRequest and PostToolUse (same matcher as PreToolUse): `approvals.mjs request` and `approvals.mjs done` count repeated approvals of one command kind and print a suggestion at every multiple of `approvalSuggest`; they only record, never decide a prompt. Design: `docs/plans/approvals.plan.md`.
+- Notification (`permission_prompt`, `idle_prompt`, `elicitation_dialog`, `elicitation_url_dialog`, `agent_needs_input`): `skills/visibility/ping.mjs` prints the terminal bell and, on Windows, starts a toast. Off with `ping: false`. Design: part 5 of `docs/specs/2026-12-10-visibility-design.md`.
 - SubagentStart: `inject.mjs` injects only the `all` rules (target 2,000 characters). If SubagentStart cannot add context, the fallback is the briefing template in `guidebook:workflow`.
-- Two modes. Full: the project has a plan file or `.guidebook/`. Light: anything else; only rules 2, 8, 9, 10, 11, 12, 15, 16 are injected, plus one line saying no plan was found.
+- Two modes. Full: the project has a plan file or `.guidebook/`. Light: anything else; only rules 2, 8, 9, 10, 11, 12, 15, 16, 17 are injected, plus one line saying no plan was found.
 - Process precedence: in full mode guidebook's plan, agents and gate are the process. Other process plugins are used for technique inside it, not to replace it.
 
 Rules:
@@ -121,7 +122,7 @@ Rules:
 2. `all` Ask, do not assume: ambiguous requirement, new dependency, missing secret, destructive action outside the repo. Ask with selectable options; record the answer in the decisions log.
 3. `main` Model routing table and "an agent never verifies its own output".
 4. `main` The main session orchestrates: picks a task, delegates, verifies, commits. It does no bulk implementation.
-5. `main` Gate before a milestone is closed: tasks ticked, checks green, runtime verification done, reviewer reports no HIGH or CRITICAL, docs updated. A failed check goes through the loop in rule 15.
+5. `main` Gate before a milestone is closed: tasks ticked, checks green, runtime verification done, reviewer reports no HIGH or CRITICAL, docs updated, plan pages current before the merge. A failed check goes through the loop in rule 15.
 6. `all` Runtime verification: a feature is done only after the real app was driven and results compared with expectations, with screenshots where there is a UI.
 7. `all` Instructions follow behaviour: when behaviour changes, every document describing it changes in the same commit. Docs describe only the current state.
 8. `all` Git: Conventional Commits, feature branches, never push to find out whether tests pass, never force-push, never bypass a check, no AI attribution in commits, pull requests, comments or notes.
@@ -133,6 +134,7 @@ Rules:
 14. `main` Use the ECC skill or agent that fits the action (see `guidebook:ecc-map`).
 15. `all` Finish the goal: a task is not stopped until its goal is met and proven, locally and in CI/CD. A failure goes to analysis, fix, review and another run. Stop only for the owner's input, no alternative left, or a change to the approved design, a recorded decision or the plan's goals.
 16. `all` Permission prompts: for a command that stays inside the project folder and contacts no remote, ask the owner once to choose "always allow" in Claude Code's prompt, or to save the allow rule themselves. When the approvals hook reports repeated approvals of one command prefix, the agent offers once with four options: "I'll pick 'don't ask again' next time", "Show me the line to paste", "Not now", "Never suggest for this"; a subagent passes it up. The agent never approves a prompt, edits permission settings, changes the permission mode or disables a hook. Commands outside the folder, on the network or outward are never part of "always" and follow `guidebook:autonomy`. The main session tells the owner which subagent waits and for what command. Every command sent for approval carries a description of what it does and to what; a bare command is never sent.
+17. `main` Pings and time limits: when the session waits on the owner it sends a push notification; before a long run it gives an estimate and a limit of two to three times that; a job past its limit is killed, restarted once, then reported.
 
 ### Agents
 
@@ -150,7 +152,7 @@ Rules:
 
 ### ECC map (`skills/ecc-map`)
 
-One table, action to ECC skill or specialist agent: plan review in the browser (`ecc:plan-canvas`), architecture, TDD guidance, language reviewers, security review, end-to-end and browser checks, verification loop, harness audit, strategic compact, checkpoints, session save and resume. It lists no ECC agent that duplicates a guidebook agent. A test checks every name in the table exists in the installed ECC, and is skipped when ECC is absent.
+One table, action to ECC skill or specialist agent: architecture, TDD guidance, language reviewers, security review, end-to-end and browser checks, verification loop, harness audit, strategic compact, checkpoints, session save and resume. It lists no ECC agent that duplicates a guidebook agent. A test checks every name in the table exists in the installed ECC, and is skipped when ECC is absent.
 
 ### Autonomy guard (`skills/autonomy`)
 
@@ -187,6 +189,7 @@ PreToolUse hook, `guard.mjs`, on Bash, PowerShell and the file-editing tools. An
 | `targets` | none | OS list the project must build and pass on (`linux`, `windows`, `macos`). Read by setup and generated CI |
 | `access` | `private` | `private` or `public`. Read by setup |
 | `approvalSuggest` | `10` | Whole number. After this many approvals in a row of one kind of command, and at every multiple, the agent offers to make it permanent or to stop asking. `0` is off; any other value reads as 10. Read by `skills/autonomy/approvals.mjs` |
+| `ping` | `true` | `false` is off: the Notification hook's toast and bell. Rule 17 is not affected. Read by `skills/visibility/ping.mjs` |
 
 With no plan file, core creates nothing: answers are given in the reply and the agent offers to run setup.
 

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head><title>Guidebook approval suggestions: design and build plan</title>
+<meta name="claude:search" content="Guidebook approval suggestions: design and build plan. 22 of 22 tasks done in 4 milestones.">
+<meta name="guidebook:hash" content="f52a672c6ef63c88d9fe4dee3e92803a248aae58fea867606b5341fc0d96a8f3">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>
+:root { --bg: #fafaf9; --fg: #1c1917; --muted: #57534e; --line: #d6d3d1; --card: #fff; --accent: #2563eb; --done: #16a34a; --code: #f1f5f9; }
+@media (prefers-color-scheme: dark) { :root { --bg: #14110f; --fg: #e7e5e4; --muted: #a8a29e; --line: #44403c; --card: #1c1917; --accent: #60a5fa; --done: #4ade80; --code: #1e293b; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 56rem; margin: 0 auto; padding: 1rem; overflow-wrap: anywhere; }
+h1, h2, h3, h4 { line-height: 1.25; }
+h1 { font-size: 1.7rem; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+a { color: var(--accent); }
+blockquote { margin: 1rem 0; padding: .1rem 1rem; border-left: 4px solid var(--accent); color: var(--muted); }
+code { background: var(--code); padding: .1em .3em; border-radius: 4px; font: .9em ui-monospace, Consolas, monospace; }
+pre { background: var(--code); padding: .75rem; border-radius: 6px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+pre.mermaid { white-space: pre; }
+.tablewrap { overflow-x: auto; margin: 1rem 0; border: 1px solid var(--line); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; vertical-align: top; padding: .4rem .6rem; border-bottom: 1px solid var(--line); }
+th { background: var(--card); }
+ul, ol { padding-left: 1.5rem; }
+li.task { list-style: none; margin-left: -1.25rem; }
+li.task.done { color: var(--muted); }
+progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; accent-color: var(--done); }
+.plan-progress, .ms-progress { margin: .5rem 0 1rem; color: var(--muted); font-size: .9rem; }
+.milestone { background: var(--card); border: 1px solid var(--line); border-left-width: 6px; border-radius: 6px; padding: .25rem 1rem .5rem; margin: 1rem 0; }
+.milestone.done { border-left-color: var(--done); }
+.milestone.current { border-left-color: var(--accent); }
+.milestone.waiting { border-left-color: var(--line); opacity: .85; }
+.milestone h3 { margin: .5rem 0 0; }
+.cards { display: grid; gap: .6rem; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .8rem; }
+.card time { font-weight: 600; margin-right: .4rem; color: var(--accent); }
+@media (max-width: 480px) { main { padding: .5rem; } .milestone { padding: .25rem .6rem .5rem; } }
+</style>
+</head>
+<body>
+<main>
+<h1 id="guidebook-approval-suggestions-design-and-build-plan">Guidebook approval suggestions: design and build plan</h1>
+<div class="plan-progress"><progress value="22" max="22">22 of 22</progress> <span>22 of 22 tasks done</span></div>
+<blockquote>
+<p>Plan artifact · ECC plan flow · design in this file · owner&#39;s request and answers 2026-12-10 · branch <code>feat/approval-suggestions</code> · release 0.3.1</p>
+</blockquote>
+<p>Goal: after the owner approves the same kind of command 10 times in a row, and at every 10 after that, the agent offers once to make it permanent, or to stop being asked about that kind. The owner&#39;s request: &quot;update plugin skills and rules in a way, that after 10 consecutive confirms (and every 10 later on) for the same/similar script an option or suggestion would to update approval/config file either via button click or manually for the user; or to ignore such proposals for the type of command/execution request - that way it stays organic and adaptive if not disabled by the user&quot;.</p>
+<p>Constraints: Node ES modules, zero npm dependencies, Windows and Linux, <code>node --test</code>. The hook records and suggests only: it never emits a permission decision or <code>updatedPermissions</code>, and neither it nor the agent writes permission settings (rule 16). One folder: <code>skills/autonomy/</code>. Base commit for the gate: <code>9ad1322</code>.</p>
+<h2 id="design">Design</h2>
+<ul>
+<li>One script, <code>skills/autonomy/approvals.mjs</code>, three modes: <code>request</code> (PermissionRequest hook), <code>done</code> (PostToolUse hook), <code>mute &quot;&lt;key&gt;&quot;</code> (run by the agent). Exported pure functions take the state, the hook input and a clock; <code>main(argv)</code> runs only as the entry point. Every mode exits 0 and prints nothing on any error.</li>
+<li>State: <code>&lt;git common dir&gt;/guidebook/approvals.json</code>, <code>{&quot;counts&quot;:{key:n},&quot;pending&quot;:{key:{hash,at,paste}},&quot;muted&quot;:[key]}</code>. Per machine, per project, not committed, shared by worktrees. Written to a temp file, then renamed. A missing or malformed file reads as empty. Outside a git repository the script does nothing.</li>
+<li>Key: <code>tool_name</code> plus the <code>ruleContent</code> of the first allow <code>addRules</code> entry in <code>permission_suggestions</code>. Without one: <code>tool_name</code> plus the first two words of the command (Bash, PowerShell) or the file&#39;s directory relative to the project (Edit, Write, MultiEdit, NotebookEdit). Keys are cut to 80 printable characters with no quotes, backticks or newlines.</li>
+<li>Match: <code>pending</code> holds a SHA-256 of <code>tool_name</code> and <code>tool_input</code>, never the input itself. PermissionRequest carries no <code>tool_use_id</code>, so a PostToolUse with the same hash means the owner approved.</li>
+<li>Consecutive: a pending entry older than 10 minutes, or replaced by a new PermissionRequest for the same key, counts as a denial and sets that key&#39;s count to 0. An answer given after 10 minutes therefore also resets.</li>
+<li>Switch: <code>approvalSuggest</code> in <code>.guidebook/config.json</code>, a whole number, default 10, 0 is off (nothing is recorded). Any other value reads as 10. The guard already asks before that file changes.</li>
+<li>Not recorded: a command the guard would ask about or block (import the classifier from <code>guard.mjs</code>, do not copy it), and any write to <code>.guidebook/config.json</code>. Also never recorded, checked in <code>approvals.mjs</code> itself: network and outward commands, commands naming a path outside the project root, and edits outside it (see Planner decisions). Outward commands are never offered an &quot;always&quot; answer (rule 16).</li>
+<li>Trigger: when a key&#39;s count reaches a multiple of <code>approvalSuggest</code> and the key is not muted, <code>done</code> prints <code>additionalContext</code> with the count, the key, the rule line (for example <code>&quot;Bash(npm test *)&quot;</code>), the file to paste it into (<code>.claude/settings.local.json</code>, <code>permissions.allow</code>) and the mute command with the plugin&#39;s absolute path. The Edit and Write fallback key has no rule line: the offer names the dialog only.</li>
+<li>The agent then asks once, only when rule 16&#39;s test holds (inside the project folder, no remote), with four buttons: &quot;I&#39;ll pick &#39;don&#39;t ask again&#39; next time&quot;, &quot;Show me the line to paste&quot;, &quot;Not now&quot;, &quot;Never suggest for this&quot;. The last runs <code>node &lt;plugin&gt;/skills/autonomy/approvals.mjs mute &quot;&lt;key&gt;&quot;</code>, which writes only the state file. &quot;Not now&quot; does nothing; the next offer comes at the next multiple.</li>
+<li>Subagents: their approvals count the same. The context tells a subagent to pass the suggestion up in its report; the main session asks.</li>
+</ul>
+<div class="tablewrap"><table>
+<thead><tr><th>Hook</th><th>Matcher</th><th>Command</th><th>Reads</th><th>Writes</th><th>Prints</th></tr></thead>
+<tbody>
+<tr><td>PermissionRequest</td><td><code>Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit</code></td><td><code>approvals.mjs request</code></td><td><code>tool_name</code>, <code>tool_input</code>, <code>permission_suggestions</code>, <code>cwd</code></td><td><code>pending</code>, a reset on a denial</td><td>nothing</td></tr>
+<tr><td>PostToolUse</td><td>same</td><td><code>approvals.mjs done</code></td><td><code>tool_name</code>, <code>tool_input</code>, <code>cwd</code>, <code>agent_id</code></td><td><code>counts</code>, clears <code>pending</code></td><td><code>additionalContext</code> at a multiple, else nothing</td></tr>
+</tbody>
+</table></div>
+<h2 id="tasks">Tasks</h2>
+<section class="milestone done">
+<h3 id="m1-script">M1 Script</h3>
+<div class="ms-progress"><progress value="2" max="2">2 of 2</progress> <span>2 of 2 tasks done</span></div>
+<ul>
+<li class="task done"><input type="checkbox" disabled checked> Tests first: <code>skills/autonomy/tests/approvals.test.mjs</code>, projects built in <code>os.tmpdir()</code> with a real <code>git init</code>, an injected clock. Cases: <code>request</code> records a pending hash and no raw input; a matching <code>done</code> raises the count by 1 and clears the pending entry; a non-matching <code>done</code> changes nothing; key from <code>permission_suggestions</code>, and each fallback (Bash, PowerShell, Edit, Write); a pending entry past 10 minutes resets the count; a second <code>request</code> for the same key while one is pending resets it; context is printed at N and 2N and not at N+1; <code>approvalSuggest</code> 3 triggers at 3; 0 records nothing and prints nothing; a bad value reads as 10; a muted key counts but prints nothing; <code>mute</code> adds the key once; malformed and missing state files read as empty and are repaired on the next write; outside a git repository every mode exits 0, prints nothing and writes nothing; two worktrees share one state file; a command the guard asks about or blocks is not recorded; a key with a newline, quote or backtick is cleaned; stdout of <code>request</code> is always empty and no output of any mode contains <code>decision</code>, <code>updatedPermissions</code> or <code>permissionDecision</code>; the state file never contains the command text beyond the key. Done: the file fails only because <code>approvals.mjs</code> is missing.</li>
+<li class="task done"><input type="checkbox" disabled checked> <code>skills/autonomy/approvals.mjs</code> per the Design: git common dir through <code>execFileSync(&#39;git&#39;, [&#39;rev-parse&#39;, &#39;--git-common-dir&#39;])</code> with a timeout and <code>windowsHide: true</code>, mirroring <code>gitContext</code> in <code>skills/autonomy/guard.mjs</code>; config read mirroring <code>readConfig</code> in <code>skills/context-keeper/position.mjs</code>; export the classifier from <code>guard.mjs</code> if it is not exported yet. Done: <code>approvals.test.mjs</code> passes and <code>npm test</code> is green.</li>
+</ul>
+<p>Acceptance: <code>npm test</code> green on Windows; <code>guard.mjs</code> behaviour unchanged (its three test files pass untouched).
+Roles: Sonnet (<code>guidebook:implementer</code>). Review: main session, Opus, reads the diff.</p>
+</section>
+<section class="milestone done">
+<h3 id="m2-hooks-rule-and-docs">M2 Hooks, rule and docs</h3>
+<div class="ms-progress"><progress value="6" max="6">6 of 6</progress> <span>6 of 6 tasks done</span></div>
+<ul>
+<li class="task done"><input type="checkbox" disabled checked> Tests first, then the file: <code>tests/hooks.test.mjs</code> expects five events (adds <code>PermissionRequest</code>, <code>PostToolUse</code>), five commands, the description &quot;Guidebook: standing rules, autonomy guard and approval suggestions&quot;, <code>approvals.mjs&quot; request</code> and <code>approvals.mjs&quot; done</code> at the ends of the two new commands, both new matchers equal to the PreToolUse matcher, one entry per event, timeout 10. Then <code>hooks/hooks.json</code> gets the two entries. Done: <code>tests/hooks.test.mjs</code> passes.</li>
+<li class="task done"><input type="checkbox" disabled checked> <code>docs/specs/hook-contracts.md</code>: sections <code>PermissionRequest</code> and <code>PostToolUse</code> with the stdin fields from the Design table, the stdout guidebook uses (none; <code>additionalContext</code>), the statement that guidebook never emits <code>decision</code> or <code>updatedPermissions</code>, and the two unconfirmed points (PostToolUse after a failed command; the desktop app&#39;s dialog). Done: <code>npm test</code> green.</li>
+<li class="task done"><input type="checkbox" disabled checked> Rule 16, test first: in <code>skills/standing-rules/tests/inject.test.mjs</code> assert rule 16 names the four-option offer and still forbids approving a prompt and editing permission settings; then in <code>skills/standing-rules/core.md</code> keep the first-time ask and add wording for: when the approvals hook reports repeated approvals, offer once with its four options; a subagent passes the report up (decision 5). Done: <code>inject.test.mjs</code> passes, rules text at or under 7,000 characters, still 16 rules.</li>
+<li class="task done"><input type="checkbox" disabled checked> <code>skills/autonomy/SKILL.md</code>, section &quot;Permission prompts&quot;: point 1 follows rule 16&#39;s new wording; add the four buttons with what each does, the mute command, the <code>approvalSuggest</code> key (default 10, 0 off) and where the state lives. Done: <code>tests/frontmatter.test.mjs</code>, <code>tests/references.test.mjs</code>, <code>tests/no-duplicate-rules.test.mjs</code> pass; file under 6,000 characters.</li>
+<li class="task done"><input type="checkbox" disabled checked> <code>README.md</code>, section &quot;Fewer permission prompts&quot;: what the owner sees after 10 approvals, the four choices, the line to paste and its file, how to switch it off; add <code>approvalSuggest</code> wherever the README lists config keys. <code>docs/specs/2026-12-09-core-design.md</code>: an <code>approvalSuggest</code> row in the project contract table. <code>docs/plans/core.plan.md</code>: one dated line under <code>## Decisions</code> pointing to this plan. Done: <code>npm test</code> green.</li>
+<li class="task done"><input type="checkbox" disabled checked> <code>CHANGELOG.md</code>: a <code>## 0.3.1</code> section (approval suggestions, two hooks, the config key, rule 16 wording). Version <code>0.3.1</code> in <code>package.json</code> and <code>.claude-plugin/plugin.json</code>. Done: <code>npm test</code> and <code>claude plugin validate .</code> pass.</li>
+</ul>
+<p>Acceptance: <code>npm test</code> and <code>claude plugin validate .</code> pass on Windows; a session loaded with <code>claude --plugin-dir .</code> lists five guidebook hooks.
+Roles: Sonnet (<code>guidebook:implementer</code>) for the first and third tasks; Haiku (<code>guidebook:chore-runner</code>) for the rest. Review: main session, Opus.</p>
+</section>
+<section class="milestone done">
+<h3 id="m3-gate">M3 Gate</h3>
+<div class="ms-progress"><progress value="3" max="3">3 of 3</progress> <span>3 of 3 tasks done</span></div>
+<ul>
+<li class="task done"><input type="checkbox" disabled checked> <code>guidebook:gate-reviewer</code> on the whole diff from <code>9ad1322</code> to HEAD. Fix HIGH and CRITICAL through the failure loop; list the rest in <code>docs/specs/approvals-runtime-check.md</code>.</li>
+<li class="task done"><input type="checkbox" disabled checked> <code>ecc:security-reviewer</code> on <code>skills/autonomy/approvals.mjs</code> and <code>hooks/hooks.json</code>: command text reaching the agent&#39;s context through the key (prompt injection), the state file path, secrets in the state file, any path by which the hook or the mute command could decide a prompt or change permission settings, behaviour under a hostile or huge state file. Fix HIGH and CRITICAL.</li>
+<li class="task done"><input type="checkbox" disabled checked> Runtime check in a real session, plugin loaded from this folder, scratch project with <code>approvalSuggest</code> set to 3 by the owner. Record expected against actual in <code>docs/specs/approvals-runtime-check.md</code>: PermissionRequest fires and its stdin has <code>permission_suggestions</code>; three approvals of one command give the suggestion with the four buttons and the exact rule line; a denial resets the count; &quot;Never suggest for this&quot; runs the mute command and the sixth approval is silent; <code>approvalSuggest</code> 0 is silent; whether PostToolUse fires for an approved command that exits non-zero; the same run in the desktop app&#39;s Code tab; no change to any <code>.claude/settings*.json</code> file by the agent or the hook.</li>
+</ul>
+<p>Acceptance: no HIGH or CRITICAL finding open; the runtime check recorded with no mismatch, or each mismatch fixed and re-run; <code>npm test</code> and <code>claude plugin validate .</code> pass.
+Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:security-reviewer</code>); fixes by Sonnet (<code>guidebook:implementer</code>).</p>
+</section>
+<section class="milestone done">
+<h3 id="m4-release-and-install-each-outward-step-asks-first">M4 Release and install (each outward step asks first)</h3>
+<div class="ms-progress"><progress value="5" max="5">5 of 5</progress> <span>5 of 5 tasks done</span></div>
+<ul>
+<li class="task done"><input type="checkbox" disabled checked> Set the release date on the <code>## 0.3.1</code> heading in <code>CHANGELOG.md</code>; push <code>feat/approval-suggestions</code> and open a ready pull request to <code>main</code>; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.</li>
+<li class="task done"><input type="checkbox" disabled checked> Merge the pull request after the owner approves; watch CI on <code>main</code> to green.</li>
+<li class="task done"><input type="checkbox" disabled checked> Tag <code>guidebook--v0.3.1</code> on <code>main</code> and push the tag, only after CI is green on <code>main</code>.</li>
+<li class="task done"><input type="checkbox" disabled checked> Update <code>guidebook@guidebook</code> on this PC and on the dev VM (<code>ssh user@devbox</code>); <code>claude plugin list</code> shows 0.3.1 on both.</li>
+<li class="task done"><input type="checkbox" disabled checked> Rebase <code>feat/visibility</code> on <code>main</code> locally (no force-push; if the branch is already pushed, stop and ask the owner); <code>npm test</code> green on it.</li>
+</ul>
+<p>Acceptance: CI green on the pull request and on <code>main</code>, both OS; tag <code>guidebook--v0.3.1</code> on the green commit; both machines report 0.3.1; <code>feat/visibility</code> contains the 0.3.1 commit.
+Roles: Opus main session; the owner approves push, pull request, merge and tag.</p>
+</section>
+<h2 id="decisions">Decisions</h2>
+<div class="cards">
+<div class="card decision"><time>2026-12-10</time> owner, offer: &quot;Dialog click + paste line (Recommended)&quot;. Buttons: &quot;I&#39;ll pick &#39;don&#39;t ask again&#39; next time&quot; (Claude Code&#39;s own dialog then saves it), &quot;Show me the line to paste&quot; (exact allow rule for <code>.claude/settings.local.json</code>), &quot;Not now&quot;, &quot;Never suggest for this&quot;. Nothing is written to permission settings by the agent.</div>
+<div class="card decision"><time>2026-12-10</time> owner, state: &quot;Per machine, per project (Recommended)&quot;. In the project&#39;s git common dir, not committed, shared by its worktrees.</div>
+<div class="card decision"><time>2026-12-10</time> owner, switch: &quot;Config key, default on, 10 (Recommended)&quot;. <code>approvalSuggest</code> in <code>.guidebook/config.json</code>: a number, default 10, 0 switches it off; the guard asks before that file changes.</div>
+<div class="card decision"><time>2026-12-10</time> owner, when: &quot;Own branch, 0.3.1 first (Recommended)&quot;.</div>
+<div class="card decision"><time>2026-12-10</time> owner, after the runtime check (three cases seen live, others covered by unit tests only, see <code>docs/specs/approvals-runtime-check.md</code>): &quot;Yes, release&quot;.</div>
+<div class="card decision"><time>2026-12-10</time> owner, first ask: &quot;Keep both&quot;. Rule 16 keeps the first-time ask for &quot;always allow&quot; and adds the offer at every multiple of <code>approvalSuggest</code>.</div>
+<div class="card decision"><time>2026-12-11</time> release record, as reported by the main session (no owner quote on file): the repository went public under the same name, with its history rewritten to generic names and an MIT licence; the old private repository is kept as <code>guidebook-archive</code>. 0.3.1 was merged in the old repository (PR 4); CI there never ran on <code>main</code> because of a billing block. In the new public repository CI passed on <code>main</code> after the licence pull request (PR 1) merged, and <code>guidebook--v0.3.1</code> is tagged on that merge commit. Both machines show 0.3.1. <code>feat/visibility</code> is rebased onto the licence commit; <code>npm test</code>: 1480 pass.</div>
+</div>
+<p>Planner decisions (2026-12-10, not the owner&#39;s):</p>
+<ul>
+<li>Key, matching by hash, the 10 minute denial window and the reset rules are as in the Design. &quot;Similar&quot; means the same rule prefix, not a fuzzy match.</li>
+<li>Commands the guard asks about or blocks are never recorded. The guard passes some outward commands, so <code>approvals.mjs</code> also skips: (a) network commands (curl, wget, ssh, scp, sftp, ftp, nc, rsync with a host:, Invoke-WebRequest, iwr, Invoke-RestMethod, irm, git fetch, pull, push, clone, ls-remote and remote, npm, pnpm and yarn publish, docker push, pull and login, and any <code>gh</code>); (b) a Bash or PowerShell command naming a path outside the project root (a <code>..</code> that leaves it, an absolute path not under it, <code>~</code>, <code>$HOME</code>); (c) Edit, Write, MultiEdit or NotebookEdit on a file outside the root.</li>
+<li>A key holding a word with <code>=</code>, or bearer, token, secret, password, passwd, apikey, api_key, authorization, or 24 or more base64 or hex-like characters, is never recorded; fallback keys drop words with <code>=</code>. The paste line is offered only when the key is Claude Code&#39;s own suggestion unchanged (<code>pending</code> keeps a <code>paste</code> flag). Mutes keep the newest 200. Stdin over 1 MB is ignored.</li>
+<li>The four option names live in <code>guidebook:autonomy</code>; rule 16 points to them, to keep the subagent context under its 3,000-character test cap; the M2 rule 16 test checks <code>autonomy/SKILL.md</code> for them.</li>
+<li>The Edit and Write fallback key gets no paste line, because the path rule syntax is not confirmed.</li>
+<li>A subagent passes the suggestion up in its report; there is no queue in the state file.</li>
+<li>One script serves both hook events and the mute command; hook timeout stays 10.</li>
+<li>The hooks description becomes &quot;Guidebook: standing rules, autonomy guard and approval suggestions&quot;.</li>
+</ul>
+<p>Cut: fuzzy similarity; a count or reset command for the owner; a queue that holds a subagent&#39;s suggestion for the main session; validation of <code>approvalSuggest</code> in <code>guidebook:setup</code>; a setup question for the key; any use of <code>updatedPermissions</code>.</p>
+<h2 id="risks">Risks</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>Risk</th><th>Likelihood</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>PostToolUse does not fire for an approved command that fails, so the approval reads as a denial</td><td>Medium</td><td>Checked in M3; if so, add <code>PostToolUseFailure</code> to the same script, as a design change the owner sees</td></tr>
+<tr><td>Piece 3 (<code>feat/visibility</code>) adds its own PostToolUse hook</td><td>High</td><td>One script per event: piece 3 calls into or wraps the existing entry; decided when it is rebased in M4</td></tr>
+<tr><td>Command text steers the agent through the suggestion</td><td>Medium</td><td>Key cleaned and cut to 80 characters; security review in M3</td></tr>
+<tr><td>A guard <code>ask</code> prompt reaches PermissionRequest and is counted</td><td>Medium</td><td>Guard-classified commands are skipped before recording; tested in M1</td></tr>
+<tr><td>The desktop app&#39;s dialog has no &quot;don&#39;t ask again&quot; choice</td><td>Medium</td><td>Checked in M3; the paste line works in both</td></tr>
+<tr><td>Two agents write the state file at once</td><td>Low</td><td>Temp file and rename; a lost count delays the offer by one approval</td></tr>
+<tr><td>A node start after every tool call slows the session</td><td>Low</td><td>The script exits before any git call when the tool is not matched or the key is off</td></tr>
+</tbody>
+</table></div>
+<h2 id="acceptance">Acceptance</h2>
+<ul>
+<li class="task done"><input type="checkbox" disabled checked> All tasks ticked</li>
+<li class="task done"><input type="checkbox" disabled checked> <code>npm test</code> and <code>claude plugin validate .</code> pass on Windows and Linux</li>
+<li class="task done"><input type="checkbox" disabled checked> Runtime check recorded with no mismatch</li>
+<li class="task done"><input type="checkbox" disabled checked> No HIGH or CRITICAL finding open</li>
+<li class="task done"><input type="checkbox" disabled checked> No permission setting written by the hook or the agent</li>
+<li class="task done"><input type="checkbox" disabled checked> CI green on <code>main</code>; tag <code>guidebook--v0.3.1</code> on that commit; both machines on 0.3.1</li>
+</ul>
+</main>
+
+</body>
+</html>

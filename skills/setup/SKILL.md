@@ -5,7 +5,7 @@ description: Load when the owner asks to set up a project for guidebook, or when
 
 # Setup
 
-Main session only: a subagent cannot ask the owner. `P` is the project folder. `S` is this skill's base directory, shown at load. The session must run in `P`: the guard blocks a default-branch push in another repository. If not, before step 5 ask the owner to add `P` or restart there. Never route around the guard. Never ask for a token, password or secret value.
+Main session only: a subagent cannot ask the owner. `P` is the project folder. `S` is this skill's base directory, shown at load. The session must run in `P`: the guard blocks a default-branch push from another repository unless it is one plain `git -C <path> push`. If not, before step 5 ask the owner to add `P` or restart there. Never route around the guard. Never ask for a token, password or secret value.
 
 ## 1 Pre-flight
 1. Run `node "S/preflight.mjs" P`. Add `--image` once the owner wants an image.

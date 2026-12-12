@@ -75,7 +75,7 @@ svg .disk{fill:var(--bg);stroke:var(--line);stroke-width:1.5}
 .chip.opus{color:var(--opus);background:var(--opus-bg)}
 .chip.sonnet{color:var(--sonnet);background:var(--sonnet-bg)}
 .chip.haiku{color:var(--haiku);background:var(--haiku-bg)}
-.gate{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.gate{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
 .gate div{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:8px;padding:12px;font-size:.92rem}
 .gate b{display:block;font-family:var(--mono);font-size:.75rem;color:var(--muted);font-weight:500}
 .strike{background:var(--warn-bg);border:1px solid var(--warn);color:var(--ink);border-radius:8px;padding:12px 14px;font-size:.95rem}
@@ -168,7 +168,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
       <h3>Non-goals (later pieces)</h3>
       <ul>
         <li>Project setup questionnaire, generated CI, release and Docker files, git login pre-flight (piece 2).</li>
-        <li>Harness map, plan artifacts generator, control panel (piece 3).</li>
+        <li>Harness map, plan artifacts generator, control panel (piece 3; see the visibility design, <code>2026-12-10-visibility-design.md</code>).</li>
         <li>Lessons file and approved rule evolution loop (piece 4).</li>
         <li>TLA+, bombadil, pstack add-ons (piece 5).</li>
         <li>Cloud sessions and non-Claude tools.</li>
@@ -352,7 +352,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
 
 <section>
   <h2>ECC map</h2>
-  <p>One table, action to ECC skill or specialist agent: plan review in the browser (<code>ecc:plan-canvas</code>), architecture, TDD guidance, language reviewers, security review, end-to-end and browser checks, verification loop, harness audit, strategic compact, checkpoints, session save and resume. It lists no ECC agent that duplicates a guidebook agent. A test checks every name in the table exists in the installed ECC, and is skipped when ECC is absent.</p>
+  <p>One table, action to ECC skill or specialist agent: architecture, TDD guidance, language reviewers, security review, end-to-end and browser checks, verification loop, harness audit, strategic compact, checkpoints, session save and resume. It lists no ECC agent that duplicates a guidebook agent. A test checks every name in the table exists in the installed ECC, and is skipped when ECC is absent.</p>
 </section>
 
 <section>
@@ -363,6 +363,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     <div><b>3</b>Real app driven, results match</div>
     <div><b>4</b>Reviewer: no HIGH or CRITICAL</div>
     <div><b>5</b>Docs match the new behaviour</div>
+    <div><b>6</b>Pages current before the merge, artifact published after it</div>
   </div>
   <div class="strike"><strong>A failure is not a stop:</strong> it goes to bug analysis, a fix and review until checks are green locally and in CI. The agent stops only for your input, when no alternative is left, or for a change to the design.</div>
 </section>
@@ -397,7 +398,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
 
 <section>
   <h2>Standing rules in every session</h2>
-  <p class="muted">Sixteen short rules, under 10,000 characters in total (rules target 7,000; a test fails above 9,500 with the largest position block). Helper agents receive the nine tagged <code>all</code>, about 2,000 characters. Outside a planned project (light mode) only rules 2, 8, 9, 10, 11, 12, 15 and 16 are injected, plus one line saying no plan was found. In full mode guidebook's plan, agents and gate are the process; other process plugins give technique inside it.</p>
+  <p class="muted">Seventeen short rules, under 10,000 characters in total (rules target 7,000; a test fails above 9,500 with the largest position block). Helper agents receive the nine tagged <code>all</code>, about 2,000 characters. Outside a planned project (light mode) only rules 2, 8, 9, 10, 11, 12, 15, 16 and 17 are injected, plus one line saying no plan was found. In full mode guidebook's plan, agents and gate are the process; other process plugins give technique inside it.</p>
   <div class="rules">
     <div class="rule"><span class="n">01</span><h3>The plan is the record</h3><p>Milestone checkboxes show progress. Each session resumes from the first unticked task.</p></div>
     <div class="rule"><span class="n">02</span><h3>Ask, never assume</h3><p>Questions come with options to pick. Answers go in the decisions log.</p></div>
@@ -415,6 +416,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     <div class="rule"><span class="n">14</span><h3>Use ECC where it fits</h3><p>One table maps each kind of action to its ECC skill or agent.</p></div>
     <div class="rule"><span class="n">15</span><h3>Finish the goal</h3><p>A task stops only when its goal is met and proven, locally and in CI/CD. A failure goes to analysis, fix, review, rerun. Stop only for your input, no alternative left, or a change to the approved design, a recorded decision or the plan's goals.</p></div>
     <div class="rule"><span class="n">16</span><h3>Permission prompts</h3><p>For a command inside the project folder with no remote contact, you are asked once to choose "always allow" or to save the rule yourself. After repeated approvals of one command prefix the agent offers once: "I'll pick 'don't ask again' next time", "Show me the line to paste", "Not now" or "Never suggest for this"; a subagent passes it up. The agent never approves a prompt, edits permission settings or mode, or disables a hook. Outside the folder, network and outward commands follow autonomy. The main session tells you which subagent waits and for what command. Every command sent for approval carries a one-line description of what it does.</p></div>
+    <div class="rule"><span class="n">17</span><h3>Pings and time limits</h3><p>When the session waits on you it sends a push notification. Before a long run it gives you an estimate and a limit of two to three times that; a job past its limit is killed, restarted once, then reported.</p></div>
   </div>
 </section>
 
@@ -466,6 +468,8 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
       <tr><td><code>check</code></td><td>none</td><td>The one command that runs every local check. Read by the gate, the rule 15 loop and generated CI</td></tr>
       <tr><td><code>targets</code></td><td>none</td><td>OS list the project must build and pass on (<code>linux</code>, <code>windows</code>, <code>macos</code>). Read by setup and generated CI</td></tr>
       <tr><td><code>access</code></td><td><code>private</code></td><td><code>private</code> or <code>public</code>. Read by setup</td></tr>
+      <tr><td><code>approvalSuggest</code></td><td><code>10</code></td><td>Whole number. After this many approvals in a row of one kind of command, and at every multiple, the agent offers to make it permanent or to stop asking. <code>0</code> is off; any other value reads as 10. Read by <code>skills/autonomy/approvals.mjs</code></td></tr>
+      <tr><td><code>ping</code></td><td><code>true</code></td><td><code>false</code> is off: the Notification hook's toast and bell. Rule 17 is not affected. Read by <code>skills/visibility/ping.mjs</code></td></tr>
     </tbody>
   </table>
   </div>
@@ -509,7 +513,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
         <li><strong>Ponytail is copied in as one skill</strong> (MIT), as project-a does. The full ponytail plugin adds hooks that overlap ECC's.</li>
         <li><strong>ECC is a required dependency</strong>, version 2.2 or newer within 2.x.</li>
         <li><strong>A fifth agent, bug-analyst</strong>, covers your "Opus analyses, Sonnet fixes" rule.</li>
-        <li><strong>Light mode outside planned projects:</strong> a folder with no plan gets only rules 2, 8, 9, 10, 11, 12, 15 and 16.</li>
+        <li><strong>Light mode outside planned projects:</strong> a folder with no plan gets only rules 2, 8, 9, 10, 11, 12, 15, 16 and 17.</li>
         <li><strong>Where your projects disagree, the stricter rule wins.</strong> project-b's anti-bot rule is left out.</li>
       </ul>
     </div>
@@ -541,7 +545,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     <ol>
       <li>The scope of piece 1 as shown in the table.</li>
       <li>The five agents and their models.</li>
-      <li>The sixteen standing rules and the five-point gate.</li>
+      <li>The seventeen standing rules and the six-point gate.</li>
       <li>The autonomy table.</li>
       <li>The calls listed above.</li>
     </ol>

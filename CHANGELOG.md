@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 - 2026-12-12
+
+- Visibility skill `guidebook:visibility`: harness map, a plan page next to each plan, artifact publish after a merge to the default branch (owner asked first), and a read-only control panel on 127.0.0.1.
+- Two new hook entries: SessionStart and PostToolUse (Bash and PowerShell) run `skills/visibility/status.mjs notice`. They only add context.
+- Workflow gate point 6: plan pages current before the merge, artifact published after it or shown behind.
+- ECC map drops the plan canvas row.
+- Notification hook `skills/visibility/ping.mjs`: when a session waits on you, a Windows toast and a terminal bell. Config key `ping` in `.guidebook/config.json`, default `true`; `false` silences toast and bell.
+- Rule 17, Pings and time limits: the main session calls `PushNotification` when it waits on you; before a long run it gives a rough estimate and a time limit.
+- Guard: the first push of a default branch from another repository is asked when the command is a single plain `git -C <path> push`; anything else, including a `cd`, stays blocked. A push of any branch other than this project's default branch into a repository the guard cannot read (after a `cd`, not one plain `git -C`, not a repository, a lookup that failed) is asked at every level.
+
 ## 0.3.2 - 2026-12-11
 
 - Guard: commands built by shell expansion (braces, globs, IFS splitting, history expansion, computed PowerShell calls, shells, interpreters, `source` and `iex` fed on stdin or a device path, named pipes, `cmd /v`, git and gh name rebinding) are asked, or blocked when they carry a force-push, default-branch push or check skip, instead of passing.

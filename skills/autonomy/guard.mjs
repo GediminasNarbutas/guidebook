@@ -4,7 +4,7 @@
 // or one JSON decision (ask | deny). It never prints allow. Always exits 0.
 // Editing .guidebook/config.json (the autonomy setting itself) always asks.
 // Level comes from <project>/.guidebook/config.json, key "autonomy" (ask | push | merge).
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve, posix } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -265,6 +265,31 @@ const VAL = {
 };
 
 // ---------------------------------------------------------------- git
+// where `git -C <arg>` runs, or null when the guard cannot tell. Only a safe literal is trusted: nothing
+// the shell would expand (~ * ? [ ] { } $ backtick, quotes), no leading + - =. Git changes into the
+// physical directory, so on POSIX the result goes through realpath; on Windows a lexical resolve is used.
+// A ':' is allowed only as a drive letter's; on Windows a rooted path without a drive is untrusted
+// (Git Bash rewrites /c/... for native git).
+const UNSAFE_PATH = /[~*?[\]{}$`()<>|&;!^#%"'\n\r]/;
+function chdirLiteral(base, arg) {
+  if (arg.dyn || UNSAFE_PATH.test(arg.v) || /^[-+=]/.test(arg.v)) return null;
+  const drive = /^[a-z]:[\\/]/i.test(arg.v);
+  if (arg.v.slice(drive ? 2 : 0).includes(':')) return null;
+  if (process.platform === 'win32' && !drive && /^[\\/]/.test(arg.v)) return null;
+  try {
+    if (process.platform === 'win32') return resolve(base, arg.v);
+    // walk the segments: a symlink is resolved before the `..` after it, as git's chdir does
+    let cur = /^\//.test(arg.v) ? '/' : realpathSync(base);
+    for (const seg of arg.v.split('/')) {
+      if (seg === '' || seg === '.') continue;
+      cur = seg === '..' ? dirname(cur) : realpathSync(join(cur, seg));
+    }
+    return realpathSync(cur);
+  } catch {
+    return null;
+  }
+}
+
 // git settings that name a program to run or change where a push goes
 const PROG_KEY = new RegExp('^(core\\.(editor|pager|sshcommand|fsmonitor|askpass|gitproxy)|sequence\\.editor|pager\\..+'
   + '|diff\\.external|diff\\..+\\.(textconv|command)|merge\\..+\\.driver|filter\\..+|credential\\..*|include\\..+'
@@ -298,6 +323,7 @@ function movesHead(sub, rest, defaults) {
 function parseGit(args, c, out) {
   let i = 0;
   let foreign = c.foreign;
+  let dir = c.dir;
   let pushTarget = false;
   while (i < args.length) {
     const t = args[i].v;
@@ -313,8 +339,12 @@ function parseGit(args, c, out) {
       if (/^(remote\..+\.(push|pushurl)|push\.default|remote\.pushdefault)(=|$)/i.test(val)) pushTarget = true;
       i += 2; continue;
     }
-    if (t === '-C') { foreign = true; i += 2; continue; }
-    if (/^--(git-dir|work-tree)/i.test(t)) { foreign = true; i += t.includes('=') ? 1 : 2; continue; }
+    if (t === '-C') {
+      foreign = true;
+      dir = dir && c.plain && args[i + 1] ? chdirLiteral(dir, args[i + 1]) : null;
+      i += 2; continue;
+    }
+    if (/^--(git-dir|work-tree)/i.test(t)) { foreign = true; dir = null; i += t.includes('=') ? 1 : 2; continue; }
     if (/^--config-env/i.test(t)) {
       if (/hookspath/i.test(t + (args[i + 1] ? args[i + 1].v : ''))) {
         out.push(F('deny', 'skip-checks', 'Overriding git hooks (core.hooksPath)'));
@@ -349,7 +379,7 @@ function parseGit(args, c, out) {
   if (sub === 'send-pack') out.push(F('unsure', 'unknown-target', 'git send-pack has a target the guard cannot resolve'));
 
   if (movesHead(sub, rest, c.defaults())) c.moved = true;
-  if (sub === 'push') parsePush(flags, pos, { ...c, foreign }, out);
+  if (sub === 'push') parsePush(flags, pos, { ...c, foreign, dir }, out);
   else if (sub === 'tag') parseTag(flags, pos, out);
   else if (sub === 'config') {
     const key = pos.find((w) => /^core\.hookspath$/i.test(w.v));
@@ -394,7 +424,15 @@ function parsePush(flags, pos, c, out) {
 
   const remote = repo || (pos[0] ? pos[0].v : null);
   const refs = repo ? pos : pos.slice(1);
-  const defaults = c.defaults();
+  const target = c.foreign ? c.dir : undefined; // the repository the push runs in; null when unresolved
+  // the project's own default branches are always protected (read first); a literal -C target adds its own
+  let defaults = c.defaults(undefined);
+  let resolved = target !== null;
+  if (target) {
+    const theirs = c.defaults(target);
+    if (theirs === null) resolved = false;
+    else defaults = new Set([...defaults, ...theirs]);
+  }
   const current = c.foreign ? null : c.current();
   const usable = current && current !== 'HEAD' ? current : null;
   push();
@@ -403,12 +441,14 @@ function parsePush(flags, pos, c, out) {
   const defaultPush = (branch, deleting) => {
     if (deleting) { out.push(F('deny', 'default-branch-delete', 'Deleting the default branch')); return; }
     const r = remote || 'origin';
-    if (!c.foreign && c.remoteHas(r, branch) === false) {
+    if (resolved && c.remoteHas(r, branch, target) === false) {
       out.push(F('firstpush', 'first-push',
-        `This looks like the first push of the default branch '${branch}' to '${r}'`));
+        `The remote-tracking branch '${r}/${branch}' does not exist here, so this may be the first push of the default branch; the guard cannot confirm the remote lacks it`));
     } else out.push(F('deny', 'default-branch-push', 'Pushing to the default branch'));
   };
   const unsure = () => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve'));
+  // another repository the guard could not read (no literal -C, a cd, not a repository, a timeout, the call budget): any branch may be its default
+  if (c.foreign && !resolved) unsure();
   const rt = retargeted(c.text || '');
   if (rt === 'config' || (c.moved && (refs.length === 0 || refs.some((x) => /(^|:)(HEAD|@)$/.test(x.v))))) {
     out.push(F('unsure', 'retarget', 'An earlier part of this command changes where this push goes'));
@@ -624,6 +664,17 @@ function flattenStartProcess(rest) {
   return flat;
 }
 
+// the guard does not track directories: any cd-family word in the text makes a `git -C` target untrusted; only a cd-family command (or one inside a
+// function or alias definition) makes a push foreign, so a commit message saying "cd" changes nothing
+const CD_RE = /\b(?:cd|pushd|popd|chdir|set-location|sl|push-location)\b/i;
+const CD = new Set(['cd', 'pushd', 'popd', 'chdir', 'set-location', 'sl', 'push-location']);
+// a `git -C` target is trusted only when the whole command is, token by token, `git -C <path>... push <args>`:
+// a path is bare or quoted without quotes, % $ ` or \ inside; push arguments use only [A-Za-z0-9._/:+@^~-],
+// with no PowerShell splat (@name). Anything else (shell syntax, --%, -c, other global options) is untrusted.
+const C_PATH = String.raw`(?:[^\s"'%$\`\\]+|"[^"'%$\`\\\n\r]+"|'[^"'%\\\n\r]+')`;
+const PUSH_ARG = String.raw`(?!@[A-Za-z_])[A-Za-z0-9._/:+@^~-]+`;
+const PLAIN_GIT = new RegExp(String.raw`^[gG][iI][tT](?:\.[eE][xX][eE])?(?:[ \t]+-C[ \t]+${C_PATH})+[ \t]+push(?:[ \t]+${PUSH_ARG})*$`);
+const plainGit = (cmd) => PLAIN_GIT.test(cmd.trim());
 const PS_VAR = /^\$(?:[A-Za-z_]\w*:)?[A-Za-z_]\w*$/;
 // test brackets; PowerShell ForEach-Object, Where-Object and $? (a number in bash)
 const LIT_OK = new Set(['[', '[[', '%', '?', '$?']);
@@ -883,6 +934,7 @@ function evalSegment(words, c, depth, weak, out) {
     c.complex = true;
   }
   const from = out.length;
+  if (CD.has(c0)) { c.dir = null; c.foreign = true; }
   if (c0 === 'git') parseGit(ws.slice(1), c, out);
   else if (c0 === 'gh') parseGh(ws.slice(1), out);
   else if (TEXT.has(c0)) return;
@@ -906,6 +958,7 @@ function evalSegment(words, c, depth, weak, out) {
     for (let j = 0; j < ws.length; j++) {
       const w = ws[j];
       const nm = exeName(w.v);
+      if (j > 0 && CD.has(nm)) { c.dir = null; c.foreign = true; } // builtin cd, command cd, sudo cd
       if (j > 0 && wrapper && !w.lit) out.push(F('unsure', 'dynamic-command', DYNAMIC));
       if (j > 0 && (nm === 'git' || nm === 'gh')) {
         const rest = ws.slice(j + 1);
@@ -973,21 +1026,28 @@ export function classify(command, opts = {}) {
   const rhRaw = opts.remoteHasBranch;
   const c = {
     nodes: 0,
-    foreign: /(^|[;&|(`"'\n]|\$\()\s*(cd|pushd|popd|chdir|set-location|sl|push-location)\b/i.test(command)
-      || /\bGIT_(DIR|WORK_TREE)\b/i.test(command),
-    defaults: lazy('d', () => {
-      const raw = typeof dbRaw === 'function' ? dbRaw() : dbRaw;
-      const s = new Set(['main', 'master']);
-      for (const b of Array.isArray(raw) ? raw : []) if (typeof b === 'string' && b) s.add(b.toLowerCase());
-      return s;
-    }),
+    dir: typeof opts.cwd === 'string' && opts.cwd && !/\bGIT_(DIR|WORK_TREE)\b/i.test(command) && !CD_RE.test(command)
+      ? resolve(opts.cwd) : null,
+    foreign: (CD_RE.test(command) && DEFINES.test(command)) || /\bGIT_(DIR|WORK_TREE)\b/i.test(command),
+    plain: plainGit(String(command)),
+    defaults: (dir) => {
+      const k = `d:${dir || ''}`;
+      if (!(k in memo)) {
+        const raw = typeof dbRaw === 'function' ? dbRaw(dir) : dbRaw;
+        const set = new Set(['main', 'master']);
+        for (const x of Array.isArray(raw) ? raw : []) if (typeof x === 'string' && x) set.add(x.toLowerCase());
+        // a failed lookup in another repository (null) makes that target unresolved; for the project it adds nothing
+        memo[k] = raw === null && dir ? null : set;
+      }
+      return memo[k];
+    },
     current: lazy('c', () => {
       const v = typeof curRaw === 'function' ? curRaw() : curRaw;
       return typeof v === 'string' && v ? v : null;
     }),
-    remoteHas: (r, b) => {
-      const k = `r:${r}\0${b}`;
-      if (!(k in memo)) memo[k] = typeof rhRaw === 'function' ? rhRaw(r, b) : rhRaw === undefined ? true : rhRaw;
+    remoteHas: (r, b, dir) => {
+      const k = `r:${dir || ''}\0${r}\0${b}`;
+      if (!(k in memo)) memo[k] = typeof rhRaw === 'function' ? rhRaw(r, b, dir) : rhRaw === undefined ? true : rhRaw;
       return memo[k];
     },
   };
@@ -1048,15 +1108,16 @@ export function readLevel(root) {
   }
 }
 
-// at most three git calls in total, 2 s each, no network
+// at most three git calls for the project and three for a target repository, 2 s each, no network
 function gitContext(root) {
-  let calls = 0;
-  const run = (args) => {
-    if (calls >= 3) return { ok: false, status: null, text: '' };
-    calls++;
+  const calls = { p: 0, t: 0 };
+  const run = (args, dir) => {
+    const k = dir ? 't' : 'p';
+    if (calls[k] >= 3) return { ok: false, status: null, text: '' };
+    calls[k]++;
     try {
       const text = execFileSync('git', args, {
-        cwd: root, timeout: 2000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
+        cwd: dir || root, timeout: 2000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
       });
       return { ok: true, status: 0, text: text.trim() };
     } catch (e) {
@@ -1064,19 +1125,21 @@ function gitContext(root) {
     }
   };
   return {
-    defaultBranches: () => {
-      const r = run(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']);
-      return r.ok && r.text ? [r.text.replace(/^origin\//, '')] : [];
+    defaultBranches: (dir) => {
+      // for-each-ref exits 0 with no output when origin/HEAD is absent; null means the lookup itself failed
+      const r = run(['for-each-ref', '--format=%(symref:short)', 'refs/remotes/origin/HEAD'], dir);
+      if (!r.ok) return null;
+      return r.text ? [r.text.replace(/^origin\//, '')] : [];
     },
     currentBranch: () => {
       const r = run(['rev-parse', '--abbrev-ref', 'HEAD']);
       return r.ok && r.text ? r.text : null;
     },
     // false only when git says the remote-tracking ref does not exist; anything else is "exists"
-    remoteHasBranch: (remote, branch) => {
+    remoteHasBranch: (remote, branch, dir) => {
       if (!/^[\w.-]+$/.test(remote) || remote.startsWith('-') || remote.includes('..')) return true;
       if (/[\s~^:?*[\\]|\.\.|^-/.test(branch)) return true;
-      const r = run(['rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${branch}`]);
+      const r = run(['rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${branch}`], dir);
       return r.ok || r.status !== 1;
     },
   };
@@ -1144,7 +1207,7 @@ export function run(raw, deps = {}) {
     const root = (deps.findRoot || findRoot)(cwd);
     const level = (deps.readLevel || readLevel)(root);
     const cfg = referencesConfig(command);
-    const res = (deps.classify || classify)(command, { level, ...gitContext(root) });
+    const res = (deps.classify || classify)(command, { level, cwd, ...gitContext(root) });
     if (cfg && res.decision !== 'deny') return format('ask', CONFIG_REASON);
     return res.decision === 'pass' ? '' : format(res.decision, res.reason);
   } catch {

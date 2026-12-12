@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Guidebook panel</title>
+<style>
+:root { --bg: #fafaf9; --fg: #1c1917; --muted: #57534e; --line: #d6d3d1; --card: #fff; --accent: #2563eb; --ok: #16a34a; --warn: #b45309; }
+@media (prefers-color-scheme: dark) { :root { --bg: #14110f; --fg: #e7e5e4; --muted: #a8a29e; --line: #44403c; --card: #1c1917; --accent: #60a5fa; --ok: #4ade80; --warn: #fbbf24; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 72rem; margin: 0 auto; padding: 1rem; overflow-wrap: anywhere; }
+h1 { font-size: 1.5rem; margin: .5rem 0; }
+h2 { font-size: 1.1rem; margin: 1.5rem 0 .4rem; border-bottom: 1px solid var(--line); padding-bottom: .2rem; }
+p.note { color: var(--muted); margin: .3rem 0; }
+.wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; vertical-align: top; padding: .35rem .6rem; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+code.nowrap { white-space: nowrap; }
+code { font: .9em ui-monospace, Consolas, monospace; }
+a { color: var(--accent); }
+.ok { color: var(--ok); }
+.warn { color: var(--warn); }
+.muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>Guidebook panel</h1>
+<p class="note">Read-only. Shows the state of this repository and runs nothing. Refreshes every 5 seconds while this tab is visible.</p>
+<div id="app">{{content}}</div>
+</main>
+<script>
+(function () {
+  var app = document.getElementById('app');
+  var timer = null;
+  function load() {
+    fetch('/state', { headers: { accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (body) { if (body && typeof body.html === 'string') app.innerHTML = body.html; })
+      .catch(function () {});
+  }
+  function start() { if (timer === null) { load(); timer = setInterval(load, 5000); } }
+  function stop() { if (timer !== null) { clearInterval(timer); timer = null; } }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); else start(); });
+  if (!document.hidden) start();
+})();
+</script>
+</body>
+</html>

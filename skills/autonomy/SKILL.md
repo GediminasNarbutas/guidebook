@@ -14,15 +14,15 @@ A PreToolUse hook (`guard.mjs`) checks every Bash and PowerShell command, and ev
 | Create, delete or push a tag or release; run a workflow; create, delete or edit a repo; write calls through `gh api` | owner is asked | owner is asked | owner is asked |
 | Always blocked (below) | blocked | blocked | blocked |
 
-Local commits, fetch, pull, branch, checkout and read-only `git` and `gh` commands are left alone.
+Local commits, fetch, pull, branch, checkout and read-only `git`/`gh` commands are left alone.
 
 ## Always blocked, at every level
 
 - Force-push in any form (`-f`, `--force`, `--force-with-lease`, `--force-if-includes`, a `+` refspec, `--mirror`).
-- Pushing to the default branch (`main`, `master`, and whatever `origin/HEAD` names), `git push --all`, deleting the default branch.
+- Pushing to the default branch (`main`, `master`, and whatever `origin/HEAD` names; without it only those two), `git push --all`, deleting the default branch.
 - Skipping checks: `--no-verify` on any git command, or `-n` on `git commit` (on `push` it is a dry run and on `merge` it means no stat, so those are not blocked); `gh pr merge --admin`; `git -c core.hooksPath=...`; `git config core.hooksPath`.
 
-Exception: the first push of a default branch the remote does not have yet (no `refs/remotes/<remote>/<branch>` locally) is asked at every level, not blocked. A force flag still blocks.
+Exception: a missing `refs/remotes/<remote>/<branch>` may mean a first push, so it is asked at every level. Another repository is read only for one plain `git -C <path> push`; otherwise a push there is asked, or denied for a default branch. Force still blocks.
 
 ## When the guard asks or denies
 
@@ -43,8 +43,8 @@ Never edit that file yourself to raise the level. Any edit or shell write to it 
 
 Claude Code's own permission prompt is separate from the guard hook. For a command that reads and writes only inside the project folder and contacts no remote:
 
-1. When the prompt appears or is about to, ask the owner once to choose "always allow" in the prompt. They may instead save the allow rule in the project's `.claude/settings.local.json` themselves. The app then remembers it for this project. When the approvals hook reports repeated approvals of one command prefix, offer once with the four buttons below; a subagent passes it up.
-2. Owner-typed examples: `Bash(node --test)` and `Bash(git status)`. A rule for a script runner (`npm run`, `make`) covers whatever the script later becomes, so save one only for reviewed scripts.
+1. When the prompt appears or is about to, ask the owner once to choose "always allow" in the prompt. They may instead save the allow rule in the project's `.claude/settings.local.json` themselves. When the approvals hook reports repeated approvals of one command prefix, offer once with the four buttons below; a subagent passes it up.
+2. Examples: `Bash(node --test)`, `Bash(git status)`. A rule for a script runner (`npm run`, `make`) covers whatever the script later becomes, so save one only for reviewed scripts.
 3. Never approve a prompt yourself. Never edit `.claude/settings.json`, `.claude/settings.local.json` or user settings, change the permission mode, or disable a hook. The saved answer is the owner's own action.
 4. A command that reaches outside the folder, contacts the network or a remote, or is an outward step (push, PR, merge, tag, release, deploy) is never part of an "always" answer. It follows the levels above.
 5. When a subagent is stopped by a prompt, the main session tells the owner which agent waits and for what command.
@@ -67,4 +67,4 @@ Claude Code's own permission prompt is separate from the guard hook. For a comma
 - Such a command, or one naming git or gh with a runner, a non-text pipe, `<`, `&` or subshell, is blocked when its text holds a force-push, default-branch push or check skip, quotes included. A split marker (`${b}in`) is asked.
 - Not seen: a script written earlier and run alone, an alias from an earlier command, an encoded payload, a custom hooks directory. Server branch protection is the backstop; deploys: rule 9.
 - Mentions in a plain command (`echo "git push"`, a commit message) are ignored.
-- The hook watches the shells and the four edit tools. A tool that writes files some other way is not seen, so the rule above matters.
+- Only the shells and the four edit tools are watched; other file writes are not seen.
