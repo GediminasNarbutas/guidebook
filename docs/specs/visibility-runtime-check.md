@@ -83,3 +83,15 @@ Observed, not a defect of the gate:
 
 - LOW: in a narrow table cell the `Tree` value wraps as "clea / n" and the path wraps one character per line at 360 px. The table scrolls inside its wrapper. Not fixed in 0.4.0.
 - LOW (guard): a worktree removal with the force flag, chained to a branch delete piped into `tail`, was blocked as a command carrying a force marker; the same steps without the flag and without the pipe pass. A false positive of the 0.3.2 catch-all for the next guard change.
+
+## Test publish (M6)
+
+Windows PC, 2026-12-12. A copy of a generated plan page, placed outside the repository, published as a private page, then republished once with the base version.
+
+| Step | Expected | Actual |
+|---|---|---|
+| Publish from a file | a private page with slug, version and address | as expected; address given to the owner in chat only |
+| Republish with `edit_version` and the base version | a second version, no conflict | as expected; history shows two versions |
+| `.guidebook/artifacts.json`, slug or address in any file | none | none; the file does not exist |
+
+The owner deletes the test page later.

@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head><title>Guidebook visibility: build plan</title>
-<meta name="claude:search" content="Guidebook visibility: build plan. 31 of 48 tasks done in 8 milestones.">
-<meta name="guidebook:hash" content="382cc3e7c4fc831a26de6f95fc842a1255b92cdc6b7513d7fbadb44c89d51142">
+<meta name="claude:search" content="Guidebook visibility: build plan. 38 of 48 tasks done in 8 milestones.">
+<meta name="guidebook:hash" content="f4fe792278928a772b4b486224bf273cca78f8085ae347c26ff3e5ae3341b8dc">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -44,7 +44,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <body>
 <main>
 <h1 id="guidebook-visibility-build-plan">Guidebook visibility: build plan</h1>
-<div class="plan-progress"><progress value="31" max="48">31 of 48</progress> <span>31 of 48 tasks done</span></div>
+<div class="plan-progress"><progress value="38" max="48">38 of 48</progress> <span>38 of 48 tasks done</span></div>
 <blockquote>
 <p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-10-visibility-design.md</code> · approved by owner 2026-12-10</p>
 </blockquote>
@@ -170,13 +170,13 @@ Roles: Sonnet (<code>guidebook:implementer</code>) for <code>SKILL.md</code> and
 Roles: Sonnet (<code>guidebook:implementer</code>) for tests, <code>ping.mjs</code>, hooks, rule and skill text; Haiku (<code>guidebook:chore-runner</code>) for the two doc-only tasks; Opus main session runs the runtime check with the owner. Review: main session, Opus, reads every diff; reviewers at M6.</p>
 <section class="milestone current">
 <h3 id="m6-gate">M6 Gate</h3>
-<div class="ms-progress"><progress value="5" max="7">5 of 7</progress> <span>5 of 7 tasks done</span></div>
+<div class="ms-progress"><progress value="6" max="7">6 of 7</progress> <span>6 of 7 tasks done</span></div>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <code>guidebook:gate-reviewer</code> on the whole diff from base commit <code>d34811e</code> to HEAD. Fix HIGH and CRITICAL through the failure loop; list the rest in <code>docs/specs/visibility-runtime-check.md</code>.</li>
 <li class="task done"><input type="checkbox" disabled checked> <code>ecc:security-reviewer</code> on <code>skills/visibility/panel.mjs</code>, its template, the hook path of <code>status.mjs</code> and the first-push change in <code>skills/autonomy/guard.mjs</code>: host and origin checks, methods, command spawning, escaping, content security policy, anything secret in the state or the notice. Fix HIGH and CRITICAL.</li>
 <li class="task done"><input type="checkbox" disabled checked> <code>guidebook:gate-reviewer</code> and <code>ecc:security-reviewer</code> on the M5b commits only (the diff from the commit that added M5b to this plan to HEAD). Security scope: <code>skills/visibility/ping.mjs</code> and its hook entry: the PowerShell spawn (fixed arguments, text only through the environment, no shell), control characters and markup in the message, no network, nothing secret in the toast. Fix HIGH and CRITICAL; list the rest in <code>docs/specs/visibility-runtime-check.md</code>.</li>
 <li class="task done"><input type="checkbox" disabled checked> Runtime check on the Windows PC with the plugin loaded from this folder, recorded as expected against actual in <code>docs/specs/visibility-runtime-check.md</code>: generate <code>docs/plans/harness.plan.md</code> and the pages of every plan for guidebook itself and commit them (the generated <code>docs/plans/core.plan.html</code> replaces the hand-made one); the PostToolUse reminder appears after a plan commit without its page; open the panel in the browser pane with a second worktree that differs; screenshots in light, in dark and at 360px.</li>
-<li class="task"><input type="checkbox" disabled> Test publish (decision 12), asks first: the main session publishes a private throwaway test page, a copy of a generated page placed outside the repository, by the Publish procedure of <code>SKILL.md</code>, then republishes it once with the base version. No <code>status.mjs published</code>, no <code>.guidebook/artifacts.json</code>, no slug or address in any file; the address goes to the owner in chat and the owner deletes the page later. Done: publish and republish recorded as expected against actual, without the address, in <code>docs/specs/visibility-runtime-check.md</code>; <code>.guidebook/artifacts.json</code> does not exist on the feature branch.</li>
+<li class="task done"><input type="checkbox" disabled checked> Test publish (decision 12), asks first: the main session publishes a private throwaway test page, a copy of a generated page placed outside the repository, by the Publish procedure of <code>SKILL.md</code>, then republishes it once with the base version. No <code>status.mjs published</code>, no <code>.guidebook/artifacts.json</code>, no slug or address in any file; the address goes to the owner in chat and the owner deletes the page later. Done: publish and republish recorded as expected against actual, without the address, in <code>docs/specs/visibility-runtime-check.md</code>; <code>.guidebook/artifacts.json</code> does not exist on the feature branch.</li>
 <li class="task done"><input type="checkbox" disabled checked> Early push (decision 13), asks first: the main session asks the owner, then pushes the feature branch ahead of the gate. No pull request, no merge, nothing on <code>main</code>. Done: the branch is on the remote, or the owner declined and the dev VM check is reported as blocked.</li>
 <li class="task"><input type="checkbox" disabled> Runtime check on the dev VM (<code>ssh user@devbox</code>), after the early push: the VM fetches the feature branch into a scratch folder; with the plugin loaded from that folder the notice hooks find <code>node</code> and the panel starts; owner step: the owner opens the address through VS Code port forwarding and confirms the page opens; owner step (M5b): in a session on the VM a permission prompt left waiting rings the bell in the owner&#39;s local SSH terminal and shows no toast. Recorded in the same file.</li>
 </ul>
@@ -185,14 +185,14 @@ Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:secur
 </section>
 <section class="milestone waiting">
 <h3 id="m7-release-and-install-each-outward-step-asks-first">M7 Release and install (each outward step asks first)</h3>
-<div class="ms-progress"><progress value="0" max="8">0 of 8</progress> <span>0 of 8 tasks done</span></div>
+<div class="ms-progress"><progress value="6" max="8">6 of 8</progress> <span>6 of 8 tasks done</span></div>
 <ul>
-<li class="task"><input type="checkbox" disabled> Version <code>0.4.0</code> in <code>.claude-plugin/plugin.json</code> and <code>package.json</code>; set the release date on the <code>## 0.4.0</code> heading in <code>CHANGELOG.md</code>. Done: <code>claude plugin validate .</code> and <code>npm test</code> pass.</li>
-<li class="task"><input type="checkbox" disabled> Push the remaining commits of the branch and open a ready pull request to <code>main</code>; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.</li>
-<li class="task"><input type="checkbox" disabled> Merge the pull request after the owner approves; watch CI on <code>main</code> to green.</li>
-<li class="task"><input type="checkbox" disabled> Tag <code>guidebook--v0.4.0</code> on <code>main</code> and push the tag, only after CI is green on <code>main</code>.</li>
-<li class="task"><input type="checkbox" disabled> Update <code>guidebook@guidebook</code> on this PC; <code>claude plugin list</code> shows 0.4.0; a new session in this repository shows the visibility notice or nothing when all is current.</li>
-<li class="task"><input type="checkbox" disabled> Update <code>guidebook@guidebook</code> on the dev VM (<code>ssh user@devbox</code>); <code>claude plugin list</code> shows 0.4.0; the notice hook runs in a session started from an interactive shell.</li>
+<li class="task done"><input type="checkbox" disabled checked> Version <code>0.4.0</code> in <code>.claude-plugin/plugin.json</code> and <code>package.json</code>; set the release date on the <code>## 0.4.0</code> heading in <code>CHANGELOG.md</code>. Done: <code>claude plugin validate .</code> and <code>npm test</code> pass.</li>
+<li class="task done"><input type="checkbox" disabled checked> Push the remaining commits of the branch and open a ready pull request to <code>main</code>; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.</li>
+<li class="task done"><input type="checkbox" disabled checked> Merge the pull request after the owner approves; watch CI on <code>main</code> to green.</li>
+<li class="task done"><input type="checkbox" disabled checked> Tag <code>guidebook--v0.4.0</code> on <code>main</code> and push the tag, only after CI is green on <code>main</code>.</li>
+<li class="task done"><input type="checkbox" disabled checked> Update <code>guidebook@guidebook</code> on this PC; <code>claude plugin list</code> shows 0.4.0; a new session in this repository shows the visibility notice or nothing when all is current.</li>
+<li class="task done"><input type="checkbox" disabled checked> Update <code>guidebook@guidebook</code> on the dev VM (<code>ssh user@devbox</code>); <code>claude plugin list</code> shows 0.4.0; the notice hook runs in a session started from an interactive shell.</li>
 <li class="task"><input type="checkbox" disabled> First real publish (decision 12), asks first: a main session on the Windows PC on <code>main</code> publishes the harness map page by the Publish procedure; its slug and address go into <code>.guidebook/artifacts.json</code> through a pull request (asked). Done: the panel shows the harness map <code>current</code>; the slug is on <code>main</code>.</li>
 <li class="task"><input type="checkbox" disabled> Catch-up check: a plan change is merged from the dev VM, which has no artifact tool; the panel shows that plan not current (<code>behind</code>, or <code>unpublished</code> when it has no slug yet); asks first: a main session on the Windows PC on <code>main</code> publishes it and the panel shows <code>current</code>. Recorded in <code>docs/specs/visibility-runtime-check.md</code>.</li>
 </ul>
