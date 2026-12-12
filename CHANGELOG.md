@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0
+## 0.4.0 - 2026-12-12
 
 - Visibility skill `guidebook:visibility`: harness map, a plan page next to each plan, artifact publish after a merge to the default branch (owner asked first), and a read-only control panel on 127.0.0.1.
 - Two new hook entries: SessionStart and PostToolUse (Bash and PowerShell) run `skills/visibility/status.mjs notice`. They only add context.
