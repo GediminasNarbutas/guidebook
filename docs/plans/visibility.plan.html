@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head><title>Guidebook visibility: build plan</title>
-<meta name="claude:search" content="Guidebook visibility: build plan. 38 of 48 tasks done in 8 milestones.">
-<meta name="guidebook:hash" content="f4fe792278928a772b4b486224bf273cca78f8085ae347c26ff3e5ae3341b8dc">
+<meta name="claude:search" content="Guidebook visibility: build plan. 39 of 48 tasks done in 8 milestones.">
+<meta name="guidebook:hash" content="0ac1cddeaba851424d68631176533afc8a46771e9a2ef7dbd0aa3afc40c13ae7">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -44,7 +44,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <body>
 <main>
 <h1 id="guidebook-visibility-build-plan">Guidebook visibility: build plan</h1>
-<div class="plan-progress"><progress value="38" max="48">38 of 48</progress> <span>38 of 48 tasks done</span></div>
+<div class="plan-progress"><progress value="39" max="48">39 of 48</progress> <span>39 of 48 tasks done</span></div>
 <blockquote>
 <p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-10-visibility-design.md</code> · approved by owner 2026-12-10</p>
 </blockquote>
@@ -185,7 +185,7 @@ Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:secur
 </section>
 <section class="milestone waiting">
 <h3 id="m7-release-and-install-each-outward-step-asks-first">M7 Release and install (each outward step asks first)</h3>
-<div class="ms-progress"><progress value="6" max="8">6 of 8</progress> <span>6 of 8 tasks done</span></div>
+<div class="ms-progress"><progress value="7" max="8">7 of 8</progress> <span>7 of 8 tasks done</span></div>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> Version <code>0.4.0</code> in <code>.claude-plugin/plugin.json</code> and <code>package.json</code>; set the release date on the <code>## 0.4.0</code> heading in <code>CHANGELOG.md</code>. Done: <code>claude plugin validate .</code> and <code>npm test</code> pass.</li>
 <li class="task done"><input type="checkbox" disabled checked> Push the remaining commits of the branch and open a ready pull request to <code>main</code>; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.</li>
@@ -193,7 +193,7 @@ Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:secur
 <li class="task done"><input type="checkbox" disabled checked> Tag <code>guidebook--v0.4.0</code> on <code>main</code> and push the tag, only after CI is green on <code>main</code>.</li>
 <li class="task done"><input type="checkbox" disabled checked> Update <code>guidebook@guidebook</code> on this PC; <code>claude plugin list</code> shows 0.4.0; a new session in this repository shows the visibility notice or nothing when all is current.</li>
 <li class="task done"><input type="checkbox" disabled checked> Update <code>guidebook@guidebook</code> on the dev VM (<code>ssh user@devbox</code>); <code>claude plugin list</code> shows 0.4.0; the notice hook runs in a session started from an interactive shell.</li>
-<li class="task"><input type="checkbox" disabled> First real publish (decision 12), asks first: a main session on the Windows PC on <code>main</code> publishes the harness map page by the Publish procedure; its slug and address go into <code>.guidebook/artifacts.json</code> through a pull request (asked). Done: the panel shows the harness map <code>current</code>; the slug is on <code>main</code>.</li>
+<li class="task done"><input type="checkbox" disabled checked> First real publish (decision 12), asks first: a main session on the Windows PC on <code>main</code> publishes the harness map page by the Publish procedure; its slug and address go into <code>.guidebook/artifacts.json</code> through a pull request (asked). Done: the panel shows the harness map <code>current</code>; the slug is on <code>main</code>.</li>
 <li class="task"><input type="checkbox" disabled> Catch-up check: a plan change is merged from the dev VM, which has no artifact tool; the panel shows that plan not current (<code>behind</code>, or <code>unpublished</code> when it has no slug yet); asks first: a main session on the Windows PC on <code>main</code> publishes it and the panel shows <code>current</code>. Recorded in <code>docs/specs/visibility-runtime-check.md</code>.</li>
 </ul>
 <p>Acceptance: CI green on the pull request and on <code>main</code>, both OS; tag <code>guidebook--v0.4.0</code> exists on the green commit; both machines report 0.4.0; the harness map artifact is published from <code>main</code>; the catch-up check is recorded.
