@@ -18,7 +18,7 @@ const git = (cwd, ...args) => {
   return r.stdout;
 };
 function project(config) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'gb-appr-')));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'gb-appr-')));
   made.push(dir);
   git(dir, 'init', '-q');
   if (config !== undefined) {
@@ -254,7 +254,7 @@ test('a hostile state file is cleaned on read', () => {
 });
 
 test('outside a git repository every mode prints nothing and writes nothing', () => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'gb-appr-nogit-')));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'gb-appr-nogit-')));
   made.push(dir);
   const raw = npm(dir);
   assert.equal(handle('request', raw, { now }), '');

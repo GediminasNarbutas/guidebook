@@ -36,7 +36,7 @@ const decisionOf = (out) => {
 };
 
 function tmp() {
-  const d = realpathSync(mkdtempSync(join(tmpdir(), 'gb-guard-')));
+  const d = realpathSync.native(mkdtempSync(join(tmpdir(), 'gb-guard-')));
   made.push(d);
   return d;
 }

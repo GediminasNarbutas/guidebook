@@ -42,11 +42,11 @@ export const KIND_FILES = Object.fromEntries(Object.entries(KINDS).map(([k, f]) 
 // Only a folder this process made, directly inside the OS temp folder and named gb-vis-*, is ever removed.
 const made = [];
 export function cleanup() {
-  const tmp = fs.realpathSync(os.tmpdir());
+  const tmp = fs.realpathSync.native(os.tmpdir());
   while (made.length) {
     const root = made.pop();
     try {
-      if (path.dirname(fs.realpathSync(root)) === tmp && path.basename(root).startsWith('gb-vis-')) fs.rmSync(root, { recursive: true, force: true });
+      if (path.dirname(fs.realpathSync.native(root)) === tmp && path.basename(root).startsWith('gb-vis-')) fs.rmSync(root, { recursive: true, force: true });
     } catch { /* already gone */ }
   }
 }

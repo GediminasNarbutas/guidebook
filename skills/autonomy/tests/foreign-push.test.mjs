@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 const GUARD = join(dirname(fileURLToPath(import.meta.url)), '..', 'guard.mjs');
 const skipGit = spawnSync('git', ['--version']).error ? 'git is not installed' : false;
 const made = [];
-const tmp = (p) => { const d = realpathSync(mkdtempSync(join(tmpdir(), p))); made.push(d); return d; };
+const tmp = (p) => { const d = realpathSync.native(mkdtempSync(join(tmpdir(), p))); made.push(d); return d; };
 test.after(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });
 
 function git(cwd, ...args) {

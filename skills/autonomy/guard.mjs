@@ -278,7 +278,13 @@ function chdirLiteral(base, arg) {
   if (process.platform === 'win32' && !drive && /^[\\/]/.test(arg.v)) return null;
   try {
     if (process.platform === 'win32') return resolve(base, arg.v);
-    return realpathSync(resolve(realpathSync(base), arg.v));
+    // walk the segments: a symlink is resolved before the `..` after it, as git's chdir does
+    let cur = /^\//.test(arg.v) ? '/' : realpathSync(base);
+    for (const seg of arg.v.split('/')) {
+      if (seg === '' || seg === '.') continue;
+      cur = seg === '..' ? dirname(cur) : realpathSync(join(cur, seg));
+    }
+    return realpathSync(cur);
   } catch {
     return null;
   }
