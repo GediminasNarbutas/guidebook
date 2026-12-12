@@ -1,6 +1,6 @@
 {
   "name": "guidebook",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Shared agent rules, model routing, workflow gates and an autonomy guard for every project.",
   "license": "MIT",
   "author": {

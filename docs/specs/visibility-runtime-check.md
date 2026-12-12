@@ -36,6 +36,23 @@ P12 cap: no tool limit is under 500 KB; the cap stays 500 KB.
 | 11 | LOW | `README.md` one-line description left out visibility | fixed, `efc3c88` |
 | 12 | LOW | The panel is narrower than the design (no progress; `differs` only for the plan file) | not implemented; the narrowing is recorded in the design's Decisions, `efc3c88` |
 
+## Gate re-review and security re-check (M6)
+
+Run 2026-12-12 on `d34811e..b021022` and `744c52d..82716e6`. Verdicts: gate PASS, security PASS. No CRITICAL or HIGH open.
+
+| # | Source | Severity | Finding | Outcome |
+|---|---|---|---|---|
+| 1 | gate | HIGH | M5b live ping rows need the owner's restart | owner step, not a defect |
+| 2 | gate | HIGH | stale setup text on the guard | fixed, `a854ccf` |
+| 3 | gate | LOW | CHANGELOG guard line said any branch is asked | fixed in the 0.4.0 bump commit |
+| 4 | gate | LOW | core rule 9 wording omits the `cd` exception for a foreign default-branch push | left; the autonomy skill states it |
+| 5 | security | MEDIUM | raw plan names in the commit notice | fixed, `744c52d` |
+| 6 | security | MEDIUM | foreign push with an unresolved target | fixed, `d5319df`; four rows now ask at every level, kept on the reviewer's advice |
+| 7 | security | MEDIUM | without origin/HEAD only main and master are protected | documented, `772bfc3` |
+| 8 | security | LOW | toast: soft hyphen, U+034F, U+180E, Hangul fillers pass | open |
+| 9 | security | LOW | credential check false positives on plain plan text | open |
+| 10 | security | LOW | no fsmonitor or hooksPath defence on the foreign-repo git call | not implemented |
+
 ## Pings (M5b)
 
 Windows PC, 2026-12-12. Rows marked "not yet" stay open under M5b task 7.
