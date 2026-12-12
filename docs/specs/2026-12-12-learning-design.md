@@ -1,6 +1,6 @@
 # Guidebook learning loop: design
 
-Status: owner answers recorded 2026-12-12, design awaiting final approval · piece 4 of 5 · build plan `docs/plans/learning.plan.md`
+Status: owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · piece 4 of 5 · build plan `docs/plans/learning.plan.md`
 
 Source: `docs/specs/2026-12-09-core-design.md` line 27, "Lessons file and approved rule evolution loop (piece 4)", and the owner's answers LQ1 to LQ15 under Decisions. Everything else is the planner's proposal.
 

@@ -1,6 +1,6 @@
 # Guidebook optional add-ons: design
 
-Status: owner answers recorded, design awaiting final approval · piece 5 of 5 · planner 2026-12-12 · build plan `docs/plans/addons.plan.md`
+Status: owner answers recorded, design approved by the owner 2026-12-12 (F1 to F8 as recommended) · piece 5 of 5 · planner 2026-12-12 · build plan `docs/plans/addons.plan.md`
 
 ## For the owner's final approval
 

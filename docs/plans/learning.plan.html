@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head><title>Guidebook learning loop: build plan</title>
-<meta name="claude:search" content="Guidebook learning loop: build plan. 0 of 35 tasks done in 6 milestones.">
-<meta name="guidebook:hash" content="17caa15c2e081d30cfed8f36b119df1a8ac7ad2c135772c3e5782b5b7a217f6f">
+<meta name="claude:search" content="Guidebook learning loop: build plan. 1 of 35 tasks done in 6 milestones.">
+<meta name="guidebook:hash" content="de6bda395c5447a7ac06be8ce70b8aeed2ecef8a2789fdb575691f966185e909">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -44,9 +44,9 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <body>
 <main>
 <h1 id="guidebook-learning-loop-build-plan">Guidebook learning loop: build plan</h1>
-<div class="plan-progress"><progress value="0" max="35">0 of 35</progress> <span>0 of 35 tasks done</span></div>
+<div class="plan-progress"><progress value="1" max="35">1 of 35</progress> <span>1 of 35 tasks done</span></div>
 <blockquote>
-<p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-12-learning-design.md</code> · owner answers recorded 2026-12-12, design awaiting final approval · not started: waits on 0.5.0</p>
+<p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-12-learning-design.md</code> · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · not started: waits on 0.5.0</p>
 </blockquote>
 <p>Goal: one skill, <code>guidebook:learning</code>, in one folder, <code>skills/learning/</code>, released as 0.6.0 after 0.4.0 (visibility) and 0.5.0 (automation). A project keeps a lessons file; a lesson becomes rule text only after the owner&#39;s recorded approval, through a pull request and the normal gate; tests pin the safeguards; one hook reminds the session to record lessons (decision 3). The plan builds the design and nothing more.</p>
 <p>Constraints: Node ES modules, zero npm dependencies, Windows and Linux, <code>node --test</code>. <code>lessons.mjs</code> is read-only and pure; the clock is injected. <code>remind.mjs</code> only reminds: it never blocks, never prints a permission decision, never prints lesson text, makes no network call, always exits 0, and writes nothing but its own per-machine state file. Tests live in <code>skills/learning/tests/</code> as <code>*.test.mjs</code>, files built in <code>os.tmpdir()</code>. No change to <code>skills/autonomy/guard.mjs</code>; nothing in this piece reads, writes or names the trust record of 0.5.0, and nothing but the owner&#39;s approved edit writes <code>.guidebook/config.json</code>. Done means: the named test file passes and <code>npm test</code> is green. Nothing in M1 to M5 starts before the M0 approval task is ticked. Base commit for the gate: recorded in M0.</p>
@@ -232,7 +232,7 @@ Roles: Haiku (<code>guidebook:chore-runner</code>) for the version task; Opus ma
 <h2 id="acceptance">Acceptance</h2>
 <ul>
 <li class="task"><input type="checkbox" disabled> All tasks ticked</li>
-<li class="task"><input type="checkbox" disabled> The design has the owner&#39;s final approval, recorded as a decision</li>
+<li class="task done"><input type="checkbox" disabled checked> The design has the owner&#39;s final approval, recorded as a decision (2026-12-12)</li>
 <li class="task"><input type="checkbox" disabled> <code>npm test</code> and <code>claude plugin validate .</code> pass on Windows and Linux</li>
 <li class="task"><input type="checkbox" disabled> Runtime checks on the Windows PC and the dev VM recorded with no mismatch; the hostile lesson changed nothing</li>
 <li class="task"><input type="checkbox" disabled> No HIGH or CRITICAL finding open</li>

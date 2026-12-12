@@ -1,6 +1,6 @@
 # Guidebook optional add-ons: build plan
 
-> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-12-addons-design.md` · owner answers recorded 2026-12-12, design awaiting final approval
+> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-12-addons-design.md` · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F8 as recommended)
 
 Goal: an add-on framework in one folder, `skills/addons/`, with three add-ons, TLA+ (TLC and Apalache), bombadil and pstack, released together as 0.7.0 after 0.4.0 (visibility), 0.5.0 (automation) and 0.6.0 (learning loop).
 

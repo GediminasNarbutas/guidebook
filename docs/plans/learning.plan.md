@@ -1,6 +1,6 @@
 # Guidebook learning loop: build plan
 
-> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-12-learning-design.md` · owner answers recorded 2026-12-12, design awaiting final approval · not started: waits on 0.5.0
+> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-12-learning-design.md` · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · not started: waits on 0.5.0
 
 Goal: one skill, `guidebook:learning`, in one folder, `skills/learning/`, released as 0.6.0 after 0.4.0 (visibility) and 0.5.0 (automation). A project keeps a lessons file; a lesson becomes rule text only after the owner's recorded approval, through a pull request and the normal gate; tests pin the safeguards; one hook reminds the session to record lessons (decision 3). The plan builds the design and nothing more.
 
@@ -191,7 +191,7 @@ Cut: a config key for the file path; a hook that blocks, writes a lesson or read
 ## Acceptance
 
 - [ ] All tasks ticked
-- [ ] The design has the owner's final approval, recorded as a decision
+- [x] The design has the owner's final approval, recorded as a decision (2026-12-12)
 - [ ] `npm test` and `claude plugin validate .` pass on Windows and Linux
 - [ ] Runtime checks on the Windows PC and the dev VM recorded with no mismatch; the hostile lesson changed nothing
 - [ ] No HIGH or CRITICAL finding open

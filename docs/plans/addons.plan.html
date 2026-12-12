@@ -2,7 +2,7 @@
 <html lang="en">
 <head><title>Guidebook optional add-ons: build plan</title>
 <meta name="claude:search" content="Guidebook optional add-ons: build plan. 0 of 51 tasks done in 7 milestones.">
-<meta name="guidebook:hash" content="2c7898019fc214102df9258f527683be774d08b3aa9999ded56eba139ed277d4">
+<meta name="guidebook:hash" content="8720cc678368460e8ad4dab4e3b0c1d9adbb23349f8384a57df4ad4bf3fea2de">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -46,7 +46,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <h1 id="guidebook-optional-add-ons-build-plan">Guidebook optional add-ons: build plan</h1>
 <div class="plan-progress"><progress value="0" max="51">0 of 51</progress> <span>0 of 51 tasks done</span></div>
 <blockquote>
-<p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-12-addons-design.md</code> · owner answers recorded 2026-12-12, design awaiting final approval</p>
+<p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-12-addons-design.md</code> · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F8 as recommended)</p>
 </blockquote>
 <p>Goal: an add-on framework in one folder, <code>skills/addons/</code>, with three add-ons, TLA+ (TLC and Apalache), bombadil and pstack, released together as 0.7.0 after 0.4.0 (visibility), 0.5.0 (automation) and 0.6.0 (learning loop).</p>
 <p>Constraints: Node ES modules, zero npm dependencies, Windows and Linux, <code>node --test</code>. Logic is pure; the file system, the environment, the clock and the program runner are injected so tests use fixtures. No new hook, agent or standing rule. No script installs, downloads or unpacks anything. Tests live in <code>skills/addons/tests/</code> as <code>*.test.mjs</code>. Done means: the named test file passes and <code>npm test</code> is green. Work starts from <code>main</code> after 0.6.0; the gate rule needs the <code>auto</code> level and trust record of 0.5.0. Every count, cap, version, address and hash is read from its source, not from this plan. What the plan says about bombadil, pstack and Apalache comes from unverified page text until M0 verifies it; a contradicted fact sends that milestone back to the planner.</p>
