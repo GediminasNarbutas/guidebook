@@ -64,7 +64,7 @@ export const worktreeOf = (root) => `${root}-wt`;
 
 export function makeProject(kind) {
   if (!KINDS[kind]) throw new Error(`unknown project kind: ${kind}`);
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), `gb-vis-${kind}-`));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `gb-vis-${kind}-`)));
   made.push(root);
   for (const [rel, text] of Object.entries(KINDS[kind]())) write(root, rel, text);
   if (kind === 'two-worktrees') {
