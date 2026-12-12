@@ -95,3 +95,12 @@ Windows PC, 2026-12-12. A copy of a generated plan page, placed outside the repo
 | `.guidebook/artifacts.json`, slug or address in any file | none | none; the file does not exist |
 
 The owner deletes the test page later.
+
+## Catch-up check (M7)
+
+2026-12-12. A plan change made on the dev VM, which has no artifact tool, and merged.
+
+| Step | Expected | Actual |
+|---|---|---|
+| Plan states on the Windows PC after the merge | the changed plan not current | as expected: `unpublished` |
+| Publish from the PC, asked first | the plan shows `current` once its slug is recorded | published as a private page; slug in `.guidebook/artifacts.json` |
