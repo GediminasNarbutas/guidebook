@@ -143,7 +143,7 @@ Roles: Opus (main session, `guidebook:gate-reviewer`, `ecc:security-reviewer`); 
 - [x] Tag `guidebook--v0.4.0` on `main` and push the tag, only after CI is green on `main`.
 - [x] Update `guidebook@guidebook` on this PC; `claude plugin list` shows 0.4.0; a new session in this repository shows the visibility notice or nothing when all is current.
 - [x] Update `guidebook@guidebook` on the dev VM (`ssh user@devbox`); `claude plugin list` shows 0.4.0; the notice hook runs in a session started from an interactive shell.
-- [ ] First real publish (decision 12), asks first: a main session on the Windows PC on `main` publishes the harness map page by the Publish procedure; its slug and address go into `.guidebook/artifacts.json` through a pull request (asked). Done: the panel shows the harness map `current`; the slug is on `main`.
+- [x] First real publish (decision 12), asks first: a main session on the Windows PC on `main` publishes the harness map page by the Publish procedure; its slug and address go into `.guidebook/artifacts.json` through a pull request (asked). Done: the panel shows the harness map `current`; the slug is on `main`.
 - [ ] Catch-up check: a plan change is merged from the dev VM, which has no artifact tool; the panel shows that plan not current (`behind`, or `unpublished` when it has no slug yet); asks first: a main session on the Windows PC on `main` publishes it and the panel shows `current`. Recorded in `docs/specs/visibility-runtime-check.md`.
 
 Acceptance: CI green on the pull request and on `main`, both OS; tag `guidebook--v0.4.0` exists on the green commit; both machines report 0.4.0; the harness map artifact is published from `main`; the catch-up check is recorded.
