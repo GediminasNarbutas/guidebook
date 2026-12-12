@@ -213,3 +213,7 @@ Planner decisions (2026-12-10, not the owner's):
 - [ ] No HIGH or CRITICAL finding open
 - [ ] CI green on `main`; tag `guidebook--v0.4.0` on that commit; both machines on 0.4.0
 - [ ] The harness map artifact is published from `main` and its slug is on `main`
+
+## Catch-up check
+
+This line was added from the dev VM, which has no artifact tool, to check that the panel on the Windows PC reports the plan as not current.
