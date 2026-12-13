@@ -1,6 +1,6 @@
 # Guidebook full automation: design
 
-Status: approved by owner 2026-12-13 (decision 25) · piece 6 · release 0.5.0 · build plan `docs/plans/automation.plan.md` · from decisions 1 to 25 of that plan and contract facts (a) to (e) in `docs/specs/hook-contracts.md`, section PreToolUse
+Status: approved by owner 2026-12-13 (decision 25) · piece 6 · release 0.5.0 · build plan `docs/plans/automation.plan.md` · from decisions 1 to 28 of that plan and contract facts (a) to (e) in `docs/specs/hook-contracts.md`, section PreToolUse
 
 A fourth autonomy level, `auto`, above `merge`. Cell words: allowed (the guard is silent), asked (the guard prints `ask`), blocked (the guard prints `deny`). The guard never prints `allow`.
 
@@ -46,6 +46,7 @@ A fourth autonomy level, `auto`, above `merge`. Cell words: allowed (the guard i
 | Edit of `.guidebook/config.json` | asked | asked | asked | asked | hook | The autonomy setting changes only with the owner's approval (decisions 1, 2) |
 | Edit of the trust record | asked | asked | asked | asked | hook | It is the owner's grant of `auto` on this machine (decision 4) |
 | Edit of a Claude settings file, of `.claude.json`, or under a `.claude/plugins/` folder | asked | asked | asked | asked | hook for the files in section 5; instruction for the rest | Settings, permissions, hooks and the installed guard are the owner's (decisions 1, 19, rule 16) |
+| Run a plugin script: plain `node <script under .claude/plugins/> args` | allowed | allowed | allowed | allowed | hook (silent) | Running is not an edit; the skills run their own scripts this way (decision 27) |
 | Always-blocked set: force-push, `gh repo sync --force`, push to the default branch, skipped checks | blocked | blocked | blocked | blocked | hook; server as backstop | Never done by the agent at any level; the owner can run it. `gh repo sync --force` overwrites a remote branch like a force-push (decision 22) |
 
 Not changed by `auto`: every `deny` row, every unresolved or unsure row of the 0.3.2 hardening, the stop conditions of rules 2 and 15 (decision 7).
@@ -132,6 +133,8 @@ GraphQL mutation names, matched as whole words anywhere in a readable `query` fi
 
 Newly classified, asked below `auto` and allowed at `auto` (decisions 20, 25): `gh workflow enable`, `disable`; `gh repo rename`, `sync`, `unarchive`; `gh run cancel`, `rerun`, `delete`. Reads (`gh secret list`, `gh variable list`, `get`) stay unclassified.
 
+Aliases (decision 28, a fix in 0.5.0): `gh pr new`, `gh release new` and `gh repo new` are judged like `gh pr create`, `gh release create` and `gh repo create`. Before 0.5.0 the guard did not see them.
+
 Blocked at every level (decision 22): `gh repo sync` with `--force`.
 
 Not on the list (decision 24): `gh pr merge --delete-branch` stays a merge, unasked at `merge` and `auto`; it is cleanup after a merge.
@@ -160,7 +163,7 @@ The path, flag and mutation names are written from the GitHub REST, GraphQL and 
 |---|---|
 | Path | `<git common dir>/guidebook/trust.json`, next to `approvals.json`. The common directory comes from `git rev-parse --git-common-dir`, run only when the config says `auto` |
 | Shape | `{ "autonomy": "auto" }`, plus `"autoSubagents": true` when the owner grants it. Valid JSON, top level an object, exact values; anything else reads as no record |
-| Who writes it | The main session with an edit tool, at setup's last step, after the owner chose "run fully automatic". The guard asks; the owner approves. The owner may write it by hand. `render.mjs` refuses to write it |
+| Who writes it | The main session with an edit tool, at setup's last step, after the owner chose "run fully automatic". The guard asks; the owner approves. The owner may write it by hand. In a `bypassPermissions` session the guard blocks that write and the config write, so setup prints the config line and the record's path and content and the owner writes both files (decision 26). `render.mjs` refuses to write it |
 | Who never writes it | A script, a subagent without the owner's approval of the prompt, any hook |
 | A fresh clone, a fork, another machine | No record: a committed `auto` reads as `ask` |
 | A second clone on the same machine | No record: it is per clone, not per machine |
@@ -178,6 +181,7 @@ The hook sees Bash and PowerShell commands and the four edit tools (Edit, Write,
 |---|---|---|
 | Rows marked hook in section 1 | Hook | Server branch protection |
 | Edit-tool call on `.guidebook/config.json`, the trust record, a file named `settings*.json` whose parent folder is `.claude` (project or user level), a file named `.claude.json`, or any file under a `.claude/plugins/` folder (decision 19) | Hook, asked at every level | Claude Code's own prompt |
+| A plain `node <script under .claude/plugins/> args`: one command, no redirect, no pipe into a writer, no argument naming another protected file (decision 27) | Hook, silent at every level | Claude Code's own prompt |
 | Shell command that names one of those files and is not a pure read | Hook, asked at every level | Same |
 | Pure read of those files | Hook, silent | |
 | Permission mode, hooks and settings changed any other way | Instruction (rule 16) | None in the hook |
@@ -256,5 +260,7 @@ A call is a subagent's when its hook input has `agent_id` (fact (c), observed, n
 | Remove the pasted allow lines | The owner only | Not needed for safety: the guard asks again in front of them |
 
 Turning back is both the config change and the removal of the trust record; the confirmation text says so. With the record left in place, a later commit that sets `auto` in the config would bring it back on this clone unasked.
+
+In a `bypassPermissions` session the guard blocks these writes too: the owner changes the config and deletes the trust record by hand (decision 26). The confirmation text and the autonomy skill say so.
 
 The change holds from the next tool call: the guard reads the config on every call and keeps no state.
