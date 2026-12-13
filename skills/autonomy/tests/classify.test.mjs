@@ -486,3 +486,17 @@ test('auto is never stricter than merge, and a deny at merge stays a deny', () =
     if (merge === 'deny') assert.equal(auto, 'deny', command);
   }
 });
+
+// decision 28: `new` is gh's alias of `create`
+test('gh pr new, release new and repo new are judged exactly like create', () => {
+  for (const [group, rest] of [['pr', '--fill'], ['release', 'v1'], ['repo', 'o/r --private']]) {
+    for (const wrap of [(c) => c, (c) => `bash -c "${c}"`, (c) => `echo x | xargs ${c}`]) {
+      for (const level of LEVELS) {
+        const at = (verb) => classify(wrap(`gh ${group} ${verb} ${rest}`), { level, currentBranch: 'f' }).decision;
+        assert.equal(at('new'), at('create'), `${level} ${wrap(`gh ${group} new ${rest}`)}`);
+      }
+    }
+  }
+  assert.equal(classify('gh release new v1', { level: 'merge' }).decision, 'ask');
+  assert.equal(classify('gh pr new --fill', { level: 'ask' }).decision, 'ask');
+});

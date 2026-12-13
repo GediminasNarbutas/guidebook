@@ -241,3 +241,48 @@ test("a subagent's write to the config or the trust record is asked", { skip }, 
   assert.equal(edit(d, join(d, '.git', 'guidebook', 'trust.json'), SUB, 'Write').decision, 'ask');
   assert.equal(sh(d, 'echo x > .git/guidebook/trust.json', SUB).decision, 'ask');
 });
+
+// decision 27: running a plugin's own script is not a write
+const P = '~/.claude/plugins/cache/guidebook/guidebook/0.5.0/skills';
+const PLUGIN_RUNS = [
+  `node ${P}/visibility/map.mjs .`,
+  `node "C:/Users/A B/.claude/plugins/cache/g/skills/visibility/page.mjs" . docs/plans/x.plan.md`,
+  `node 'C:\\Users\\a\\.claude\\plugins\\cache\\g\\skills\\visibility\\status.mjs' .`,
+  `node "${P}/autonomy/approvals.mjs" mute "Edit src/lib"`,
+  `node ${P}/setup/render.mjs . answers.json 2>&1`,
+  `git status && node ${P}/visibility/map.mjs .`,
+];
+const PLUGIN_ASKS = [
+  `node -e "x" ${P}/a.mjs`,
+  `node -p 1 ${P}/a.mjs`,
+  `node --require ./evil.js ${P}/a.mjs`,
+  `node --import=./evil.mjs ${P}/a.mjs`,
+  `NODE_OPTIONS=--require=./evil.js node ${P}/a.mjs`,
+  `node ./evil.mjs ${P}/a.mjs`,
+  `node ${P}/a.mjs > ${P}/b.mjs`,
+  `node ${P}/a.mjs > out.txt`,
+  `node ${P}/a.mjs ~/.claude/settings.json`,
+  `node ${P}/a.mjs ${P}/b.mjs`,
+  `node ${P}/a.mjs .git/guidebook/trust.json`,
+  `node ${P}/a.mjs .guidebook/config.json`,
+  `node ~/.claude/plugins/../../evil.mjs`,
+  `node "$HOME/.claude/plugins/g/a.mjs"`,
+  `node ~/.claude/plugins/g/$F.mjs`,
+  `node ~/.claude/plugins/g/*.mjs`,
+  `node ~/.claude/plugins/g/run.sh`,
+  `python ${P}/a.py`,
+  `sed -i s/a/b/ ${P}/a.mjs`,
+  `echo x > ${P}/a.mjs; node ${P}/a.mjs`,
+  `cp evil.mjs ${P}/a.mjs && node ${P}/a.mjs`,
+];
+
+test('a plain node run of a plugin script passes at every level, other uses of a plugin file ask', { skip }, () => {
+  for (const level of LEVELS) {
+    const d = repo(level);
+    for (const tool of ['Bash', 'PowerShell']) {
+      for (const c of PLUGIN_RUNS) assert.equal(sh(d, c, {}, tool).decision, 'pass', `${level} ${tool} ${c}`);
+      for (const c of PLUGIN_ASKS) assert.notEqual(sh(d, c, {}, tool).decision, 'pass', `${level} ${tool} ${c}`);
+    }
+    assert.equal(sh(d, PLUGIN_RUNS[0], BYPASS).decision, 'pass', level);
+  }
+});

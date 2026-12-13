@@ -577,7 +577,9 @@ function parseGh(args, out) {
     if (!args[i].lit) out.push(F('unsure', 'dynamic-command', 'This gh command is built at run time, so the guard cannot resolve it'));
     p.push(a.toLowerCase());
   }
-  const [g, v] = p;
+  const [g, verb] = p;
+  // `new` is gh's alias of create for pr, release and repo
+  const v = verb === 'new' && ['pr', 'release', 'repo'].includes(g) ? 'create' : verb;
   const has = (...names) => t.some((a) => names.includes(a.toLowerCase()));
   if (g === 'pr') {
     if (['create', 'edit', 'ready', 'comment', 'reopen'].includes(v)) {
@@ -623,7 +625,7 @@ function dangerous(raw, defaults) {
     || new RegExp(`\\bpush\\b[^;&|\\n]*?(\\b(${names})\\b|[\\s,'"]-[A-Za-z]*f|[\\s,'"]\\+[\\w/])`, 'i').test(text);
 }
 // outward words, for a command the guard did not resolve into a literal git or gh command
-const OUTWARD_TEXT = /\bpush\b|\bpr\s+merge\b|\bpr\s+review\b[^\n]*--approve|\brelease\s+create\b/i;
+const OUTWARD_TEXT = /\bpush\b|\bpr\s+merge\b|\bpr\s+review\b[^\n]*--approve|\brelease\s+(?:create|new)\b/i;
 // consumers that only print or filter text: a pipe into one of them cannot run the text
 // [options that take a value, other allowed options]; any other option may run code (sort --compress-program, rg --pre)
 const GREP = ['ABCe', /^-[cvinlrEFwxHhoqs]+$/];
@@ -1257,16 +1259,29 @@ const CLAUDE_FILES = [
     apart: (t) => /(^|[\s/=>'"])settings[^\s/]*\.json/.test(t),
   },
   { dir: CLAUDE_DIR, refers: /(^|[\s/=<>:,])\.claude\.json(?![\w-])/, apart: () => false },
-  { dir: CLAUDE_DIR, refers: /\.claude\/plugins(?![\w.-])/, apart: () => false },
+  { dir: CLAUDE_DIR, refers: /\.claude\/plugins(?![\w.-])/, apart: () => false, runs: true },
 ];
 
-// true when a shell command names the file and is not clearly a pure read
-function writesTo(command, { dir, refers, apart }) {
-  const text = String(command).toLowerCase().replace(/\\/g, '/').replace(/\/(\.\/)+/g, '/');
+// `node <script of an installed plugin> args` and nothing more: no node option, a literal path, no redirect,
+// no other .claude path among the arguments
+const NODE_SCRIPT = /^\s*node(?:\.exe)?\s+(?:"([^"$`%*?[\]]+)"|'([^'$`%*?[\]]+)'|([^\s"'$`%*?[\]]+))(?=\s|$)/;
+function runsPluginScript(chunk) {
+  const m = NODE_SCRIPT.exec(chunk);
+  if (!m) return false;
+  const script = m[1] ?? m[2] ?? m[3];
+  return !script.startsWith('-') && /\.claude\/plugins\/.*\.[cm]?js$/.test(script) && !/\/\.\.(\/|$)/.test(script)
+    && !/[<>]|\.claude(?![\w-])/.test(chunk.slice(m[0].length));
+}
+
+// true when a shell command names the file and is not clearly a pure read (or, with runs, a plugin script run)
+function writesTo(command, { dir, refers, apart, runs }) {
+  let text = String(command).toLowerCase().replace(/\\/g, '/').replace(/\/(\.\/)+/g, '/');
   if (!dir.test(text)) return false;
-  const chunks = text.split(/[;&|\n\r(){}`]/).map((x) => x.replace(/['"]/g, '').replace(/\/+/g, '/'));
+  if (runs) text = text.replace(/\s2>&1(?![\w&])/g, '');
   let found = false;
-  for (const ch of chunks) {
+  for (const part of text.split(/[;&|\n\r(){}`]/)) {
+    if (runs && runsPluginScript(part.replace(/\/+/g, '/'))) continue;
+    const ch = part.replace(/['"]/g, '').replace(/\/+/g, '/');
     if (!refers.test(ch)) continue;
     found = true;
     const first = ch.split(/[\s\u200b]+/).find((x) => x) || '';
