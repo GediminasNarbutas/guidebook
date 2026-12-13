@@ -319,6 +319,10 @@ const ROWS = [
   [DENY, 'git push origin heads/main'],
   [DENY, 'git push origin :heads/main', {}, 'deleting the default branch'],
   [PUSHY, 'git push origin feat:heads/feature/y'],
+  // ref namespaces are matched case-insensitively
+  [DENY, 'git push origin refs/tags/v1:refs/HEADS/main'],
+  [DENY, 'git push origin feat:refs/Heads/main'],
+  [ASKALL, 'git push origin feat:refs/TAGS/x'],
   // base64 PowerShell: "git push origin main" in UTF-16LE
   [DENY, 'powershell -EncodedCommand ZwBpAHQAIABwAHUAcwBoACAAbwByAGkAZwBpAG4AIABtAGEAaQBuAA==', {}, 'decoded and inspected'],
 ];
