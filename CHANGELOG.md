@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 - 2026-12-13
+
+- Guard: a refspec whose source is a tag is judged by its destination, so a tag sent to the default branch or through a wildcard is blocked. A tag source with a destination that does not start with `refs/` is still asked, since git may create a tag from it.
+- Guard: a destination written `heads/<branch>` is read as that branch, so `heads/main` is blocked like `main`. Ref namespaces are matched case-insensitively: `refs/HEADS/main` is blocked and `refs/TAGS/x` is asked as a tag.
+
 ## 0.4.0 - 2026-12-12
 
 - Visibility skill `guidebook:visibility`: harness map, a plan page next to each plan, artifact publish after a merge to the default branch (owner asked first), and a read-only control panel on 127.0.0.1.
