@@ -120,7 +120,7 @@ Detected answers are shown as the recommended option. A group with nothing open 
 | Release | image yes or no (service and website only, P3); image name; when an image is wanted: start command and port |
 | Deployment | target; trigger; rollback; health endpoint (required for the Node and Python image skeletons). Recorded, not generated |
 | Git | merge style (merge commit or squash); pre-push hook yes or no |
-| Autonomy | `ask`, `push` or `merge` |
+| Autonomy | `ask`, `push` or `merge`; `auto` is only the offer at the end of Verify |
 | Existing rules (adopt only) | per rule file: keep as a domain rule, or retire because guidebook covers it (P1) |
 
 Preset defaults, shown as the recommended answers when detection finds nothing:
@@ -203,6 +203,7 @@ New config keys, all optional, added to core's project contract table in the sam
 3. Commit the setup files on `chore/guidebook-setup`.
 4. Push and open a ready (not draft) pull request, as the autonomy level allows. Watch CI on every target OS to its result.
 5. Report: what was created, what was left alone, what waits in the plan.
+6. CI green: offer once to run at autonomy level `auto`, "keep asking" first (`skills/setup/auto.md`; section 6 of the automation design).
 
 Setup is done only when CI is green or the owner chose not to push.
 
