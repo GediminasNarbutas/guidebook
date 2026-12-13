@@ -133,6 +133,45 @@ test('no prompt asks for a token, password or api key', () => {
   for (const x of load().questions) assert.ok(!/token|password|api key/i.test(x.prompt), x.id);
 });
 
+// The allow lines of section 6 of docs/specs/2026-12-12-automation-design.md.
+const ALLOW_RULES = [
+  'git push', 'git tag', 'gh pr create', 'gh pr edit', 'gh pr ready', 'gh pr comment', 'gh pr merge', 'gh pr review',
+  'gh pr view', 'gh pr checks', 'gh run list', 'gh run view', 'gh run watch', 'gh release create', 'gh release edit',
+  'gh release upload', 'gh workflow run', 'gh api', 'gh repo create', 'gh repo edit',
+].map((c) => `Bash(${c} *)`);
+
+test('autoOffer has a prompt and two options, keep asking first', () => {
+  const offer = load().autoOffer;
+  assert.ok(offer, 'autoOffer missing');
+  assert.ok(typeof offer.prompt === 'string' && offer.prompt.length > 0);
+  assert.deepEqual(offer.options, ['keep asking', 'run fully automatic']);
+});
+
+test('autoOffer.allowRules are the design note lines, none forcing, skipping checks or destructive', () => {
+  const rules = load().autoOffer.allowRules;
+  assert.deepEqual(rules, ALLOW_RULES);
+  for (const r of rules) {
+    assert.ok(!/--force|(^|\s)-f(\s|\)|$)|--no-verify|--admin/.test(r), r);
+    assert.ok(!/^Bash\((gh repo delete|gh release delete|gh secret|gh variable)/.test(r), r);
+  }
+});
+
+test('autoOffer.confirmation names what auto does, blocks, asks and how to turn it back', () => {
+  const offer = load().autoOffer;
+  const text = offer.confirmation;
+  assert.ok(typeof text === 'string' && text.length <= 900, `${text?.length} characters`);
+  const needles = [
+    'pull requests', 'merge after green CI', 'tag', 'release', 'deploy', 'publish pages',
+    'force-push', 'default branch', 'skipping checks',
+    'destructive actions', 'weakening branch protection or security settings', 'Claude settings and permissions',
+    'new dependencies', 'missing secret',
+    'this machine only', 'bypassPermissions', 'config line', 'trust record', 'by hand', 'setup prints', 'remove them',
+    'set autonomy to ask, push or merge', '.guidebook/config.json', 'delete the trust record', 'guard asks', 'you approve',
+  ];
+  for (const n of needles) assert.ok(text.toLowerCase().includes(n.toLowerCase()), `confirmation lacks "${n}"`);
+  for (const t of [offer.prompt, text]) assert.ok(!/token|password|api key/i.test(t), t);
+});
+
 test('ciWorkflow and releaseWorkflow are facts without a default', () => {
   for (const id of ['ciWorkflow', 'releaseWorkflow']) {
     const f = load().facts.find((x) => x.id === id);
