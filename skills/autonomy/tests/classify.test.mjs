@@ -306,6 +306,19 @@ const ROWS = [
   [DENY, 'git push origin main # feature only', {}, 'comment does not hide it'],
   [DENY, 'git push `\n origin main', {}, 'PowerShell continuation'],
   [DENY, 'bash -c "echo hi && gh pr merge 5 --admin"'],
+  // a tag as the source does not make a tag push: the destination decides
+  [DENY, 'git push origin refs/tags/v1:refs/heads/main'],
+  [DENY, 'git push origin refs/tags/v1:main'],
+  [DENY, "git push origin 'refs/tags/*:refs/heads/*'"],
+  [DENY, 'git push origin refs/tags/v1:heads/main'],
+  [PUSHY, 'git push origin refs/tags/v1:refs/heads/feature/x', {}, 'a branch destination'],
+  [ASKALL, 'git push origin refs/tags/v1:feature/x', {}, 'git may create a tag from an unqualified destination'],
+  [ASKALL, 'git push origin refs/tags/v1:refs/tags/v2'],
+  // git reads a destination heads/x as refs/heads/x
+  [DENY, 'git push origin feat:heads/main'],
+  [DENY, 'git push origin heads/main'],
+  [DENY, 'git push origin :heads/main', {}, 'deleting the default branch'],
+  [PUSHY, 'git push origin feat:heads/feature/y'],
   // base64 PowerShell: "git push origin main" in UTF-16LE
   [DENY, 'powershell -EncodedCommand ZwBpAHQAIABwAHUAcwBoACAAbwByAGkAZwBpAG4AIABtAGEAaQBuAA==', {}, 'decoded and inspected'],
 ];
