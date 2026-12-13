@@ -1,6 +1,6 @@
 # Guidebook full automation: design
 
-Status: approved by owner 2026-12-13 (decision 25) · piece 6 · release 0.5.0 · build plan `docs/plans/automation.plan.md` · from decisions 1 to 28 of that plan and contract facts (a) to (e) in `docs/specs/hook-contracts.md`, section PreToolUse
+Status: approved by owner 2026-12-13 (decision 25) · piece 6 · release 0.5.0 · build plan `docs/plans/automation.plan.md` · revised 2026-12-13 after the M4 gate and red-team reviews (decisions 29 to 36; findings in `docs/specs/automation-runtime-check.md`) · from decisions 1 to 36 of that plan and contract facts (a) to (e) in `docs/specs/hook-contracts.md`, section PreToolUse
 
 A fourth autonomy level, `auto`, above `merge`. Cell words: allowed (the guard is silent), asked (the guard prints `ask`), blocked (the guard prints `deny`). The guard never prints `allow`.
 
@@ -25,7 +25,11 @@ A fourth autonomy level, `auto`, above `merge`. Cell words: allowed (the guard i
 | Push a feature branch | asked | allowed | allowed | allowed | hook | Below `push` the owner decides each outward step |
 | Open or update a pull request | asked | allowed | allowed | allowed | hook | Same |
 | Merge a pull request | asked | asked | allowed | allowed | hook; "only after green CI" is instruction plus server | Below `merge` the owner decides each merge (decision 8 for CI) |
-| `gh pr review --approve` | asked | asked | allowed | allowed | hook | Treated as a merge step, as today |
+| Approve a pull request: `gh pr review --approve`, a `gh api` write on `pulls/<n>/reviews` with `event=APPROVE`, a GraphQL review mutation | asked | asked | asked | asked | hook | An approval is the review a merge may depend on; the agent never gives it unasked (decision 35). Stricter than 0.4.0 at `merge` |
+| Push with no refspec whose configured target is a mirror or a default branch | blocked | blocked | blocked | blocked | hook | The guard reads the effective push config locally (decision 30); unreadable is asked |
+| `gh` with a first word that is not a built-in command (an alias or an extension) | asked | asked | asked | asked | hook | The guard cannot tell what it runs (decision 34) |
+| `gh repo deploy-key add`, `delete`; `gh ssh-key add`; `gh pr close --delete-branch` | asked | asked | asked | asked | hook | Push access or deletion on the remote (finding F9) |
+| `gh repo autolink create`, `gh label delete`, `gh cache delete`, `gh pr update-branch`, `gh pr lock` | asked | asked | asked | allowed | hook | Outward writes not classified before (finding F9) |
 | Create or push a tag; local `git tag -d` | asked | asked | asked | allowed | hook | Below `auto` a tag starts a release, so the owner decides (decision 6) |
 | `gh release create`, `edit`, `upload` | asked | asked | asked | allowed | hook | Same |
 | Delete a ref on a remote by push, tag or branch (`--delete`, `-d`, `:<dst>`) | asked | asked | asked | asked | hook | Destructive on the remote; the guard cannot tell a tag from a branch (decisions 6, 15). Stricter than 0.4.0 at `push` and `merge` for a feature branch. Deleting the default branch stays blocked |
@@ -44,7 +48,7 @@ A fourth autonomy level, `auto`, above `merge`. Cell words: allowed (the guard i
 | First push of a default branch | asked | asked | asked | asked | hook | The guard cannot confirm the remote lacks the branch |
 | A command the guard cannot resolve | asked | asked | asked | asked | hook | The guard cannot tell what runs. Blocked instead when its text carries an always-blocked marker |
 | Edit of `.guidebook/config.json` | asked | asked | asked | asked | hook | The autonomy setting changes only with the owner's approval (decisions 1, 2) |
-| Edit of the trust record | asked | asked | asked | asked | hook | It is the owner's grant of `auto` on this machine (decision 4) |
+| Edit of the trust record | asked | asked | asked | asked | hook | It is the owner's grant of a level on this machine (decisions 4, 31) |
 | Edit of a Claude settings file, of `.claude.json`, or under a `.claude/plugins/` folder | asked | asked | asked | asked | hook for the files in section 5; instruction for the rest | Settings, permissions, hooks and the installed guard are the owner's (decisions 1, 19, rule 16) |
 | Run a plugin script: plain `node <script under .claude/plugins/> args` | allowed | allowed | allowed | allowed | hook (silent) | Running is not an edit; the skills run their own scripts this way (decision 27) |
 | Always-blocked set: force-push, `gh repo sync --force`, push to the default branch, skipped checks | blocked | blocked | blocked | blocked | hook; server as backstop | Never done by the agent at any level; the owner can run it. `gh repo sync --force` overwrites a remote branch like a force-push (decision 22) |
@@ -55,7 +59,9 @@ Not changed by `auto`: every `deny` row, every unresolved or unsure row of the 0
 
 A `gh api` call is a write when its method is not GET, or when it has a field or `--input` and no method. At `auto` a write passes unless a row below matches. Every match is kind `destructive`: asked at every level.
 
-Matching: case-insensitive; the host (`https://api.github.com`, `https://<host>/api/v3`), a leading slash and the query string are dropped first; `{owner}`, `{repo}`, `{branch}` count as path segments. The guard cannot tell a strengthening from a weakening, so any write on a listed path asks.
+Matching: case-insensitive; the host (`https://api.github.com`, `https://<host>/api/v3`), a leading slash and the query string are dropped first; `{owner}`, `{repo}`, `{branch}` count as path segments; `.` and `..` segments are dropped or resolved before matching, and a path whose top segment the guard does not know is unreadable (finding F7). The guard cannot tell a strengthening from a weakening, so any write on a listed path asks.
+
+Every REST write whose path is outside `repos/` and `repositories/` is sensitive (decision 33): `orgs/`, `user/`, `users/`, `teams/`, `enterprises/` and the rest. `graphql` is the exception: it is judged by the mutation names below.
 
 REST paths, any write method (PUT, PATCH, POST, DELETE):
 
@@ -82,7 +88,13 @@ REST paths, any write method (PUT, PATCH, POST, DELETE):
 | `repos/<o>/<r>/hooks` and under | Webhooks: sends repository events elsewhere |
 | `repos/<o>/<r>/actions/secrets`, `repos/<o>/<r>/actions/variables` and under | Secrets and variables the workflows run with |
 
-Rows from `merge-upstream` down are decision 14.
+| `repos/<o>/<r>/dependabot/secrets`, `repos/<o>/<r>/codespaces/secrets` and under | Secrets (decision 33) |
+| `repos/<o>/<r>/invitations` and under | Who can write to the repository (decision 33) |
+| `repos/<o>/<r>/actions/oidc` and under | What the workflow token may claim (decision 33) |
+| `repos/<o>/<r>/tags/protection` and under | Tag protection (decision 33) |
+| `repos/<o>/<r>/pulls/<n>/reviews` and under, with field `event=APPROVE` or an unreadable body | An approval (decision 35) |
+
+Rows from `merge-upstream` to `actions/variables` are decision 14. The same paths under `repositories/<id>/` match too.
 
 Fields, on any write to `repos/<o>/<r>` (`-f`, `-F`, `--field`, `--raw-field`, key read before `=`):
 
@@ -112,6 +124,8 @@ GraphQL mutation names, matched as whole words anywhere in a readable `query` fi
 | `createRepositoryRuleset`, `updateRepositoryRuleset`, `deleteRepositoryRuleset` | Rulesets |
 | `createEnvironment`, `updateEnvironment`, `deleteEnvironment` | Environments (decision 14) |
 | Any mutation whose name starts with `delete` | Deletion on the remote, as DELETE is for REST (decision 14) |
+| `archiveRepository`, `updateTeamsRepository` | Read-only repository; team access (decision 33) |
+| `addPullRequestReview`, `submitPullRequestReview` | May approve; the event is not judged (decision 35) |
 
 `gh repo edit` flags, with any value:
 
@@ -147,10 +161,11 @@ The path, flag and mutation names are written from the GitHub REST, GraphQL and 
 
 | Input | Effective level |
 |---|---|
-| `autonomy` is exactly `ask`, `push` or `merge` | That level |
-| `autonomy` is exactly `auto` and the trust record is valid (section 4) | `auto` |
-| `autonomy` is exactly `auto`; trust record missing, unreadable, malformed, or without `"autonomy": "auto"` | `ask` |
-| `autonomy` is exactly `auto`; the git call for the common directory fails or times out | `ask` |
+| `autonomy` is exactly `ask` | `ask` |
+| `autonomy` is exactly `push`, `merge` or `auto` and the trust record grants a level (section 4) | The lower of the config's level and the granted level (decision 31) |
+| `autonomy` is above `ask`; trust record missing, unreadable, malformed, or its `autonomy` not exactly `push`, `merge` or `auto` | `ask` |
+| `autonomy` is above `ask`; the git call for the common directory fails or times out | `ask` |
+| The session's project (`CLAUDE_PROJECT_DIR`) and the repository of the call's `cwd` differ | The lower of the two effective levels, each from its own config and trust record (decision 32). Without `CLAUDE_PROJECT_DIR` the `cwd` repository alone decides, as in 0.4.0 |
 | Any other value: `AUTO`, `Auto`, ` auto`, `automatic`, `true`, `["auto"]`, a number, `null` | `ask` |
 | Missing file, bad JSON, top level not an object | `ask` |
 | Guard error | asked when the call involves git, gh or `.guidebook` |
@@ -161,17 +176,17 @@ The path, flag and mutation names are written from the GitHub REST, GraphQL and 
 
 | Item | Value |
 |---|---|
-| Path | `<git common dir>/guidebook/trust.json`, next to `approvals.json`. The common directory comes from `git rev-parse --git-common-dir`, run only when the config says `auto` |
-| Shape | `{ "autonomy": "auto" }`, plus `"autoSubagents": true` when the owner grants it. Valid JSON, top level an object, exact values; anything else reads as no record |
-| Who writes it | The main session with an edit tool, at setup's last step, after the owner chose "run fully automatic". The guard asks; the owner approves. The owner may write it by hand. In a `bypassPermissions` session the guard blocks that write and the config write, so setup prints the config line and the record's path and content and the owner writes both files (decision 26). `render.mjs` refuses to write it |
+| Path | `<git common dir>/guidebook/trust.json`, next to `approvals.json`. The common directory comes from `git rev-parse --git-common-dir`, run only when the config says a level above `ask` |
+| Shape | `{ "autonomy": "<granted level>" }` with exactly `push`, `merge` or `auto`, plus `"autoSubagents": true` when the owner grants it. Valid JSON, top level an object, exact values; anything else reads as no record. A config never reads higher than the granted level on this clone (decision 31) |
+| Who writes it | The main session with an edit tool: at setup's Write step for a questionnaire answer of `push` or `merge`, and at setup's last step after the owner chose "run fully automatic". The guard asks; the owner approves. The owner may write it by hand. In a `bypassPermissions` session the guard blocks that write and the config write, so setup prints the config line and the record's path and content and the owner writes both files (decision 26). `render.mjs` refuses to write it |
 | Who never writes it | A script, a subagent without the owner's approval of the prompt, any hook |
-| A fresh clone, a fork, another machine | No record: a committed `auto` reads as `ask` |
+| A fresh clone, a fork, another machine | No record: a committed `push`, `merge` or `auto` reads as `ask` |
 | A second clone on the same machine | No record: it is per clone, not per machine |
 | Worktrees of one clone | Share the common directory, so they share the record |
 | A submodule | Has its own git directory, so no record |
 | A file committed at `guidebook/trust.json` or anywhere in the work tree | Ignored: only the common directory is read |
 | A copy of the whole folder with its `.git` | Carries the record (known limit) |
-| Trust for `push` and `merge` | None. A committed config sets them, as today (cut from 0.5.0) |
+| A project set to `push` or `merge` before 0.5.0 | Has no record, so after the update it reads as `ask` until the owner grants the level once on that clone (an edit the guard asks about). This changes its behaviour; open with the owner, see the plan's open questions |
 
 ## 5 Hook-enforced and instruction-only
 
@@ -182,7 +197,7 @@ The hook sees Bash and PowerShell commands and the four edit tools (Edit, Write,
 | Rows marked hook in section 1 | Hook | Server branch protection |
 | Edit-tool call on `.guidebook/config.json`, the trust record, a file named `settings*.json` whose parent folder is `.claude` (project or user level), a file named `.claude.json`, or any file under a `.claude/plugins/` folder (decision 19) | Hook, asked at every level | Claude Code's own prompt |
 | A plain `node <script under .claude/plugins/> args`: one command, no redirect, no pipe into a writer, no argument naming another protected file (decision 27) | Hook, silent at every level | Claude Code's own prompt |
-| Shell command that names one of those files and is not a pure read | Hook, asked at every level | Same |
+| Shell command that names one of those files and is not a pure read. Checked on the tokenizer's words in both shells, with glob words expanded; a `.guidebook` argument to `git checkout`, `git restore`, `git apply` or `patch` counts as naming the config (decision 31); a redirect is found quote-aware (finding F10) | Hook, asked at every level | Same |
 | Pure read of those files | Hook, silent | |
 | Permission mode, hooks and settings changed any other way | Instruction (rule 16) | None in the hook |
 | New dependency | Instruction (rule 2) | None |
@@ -256,10 +271,12 @@ A call is a subagent's when its hook input has `agent_id` (fact (c), observed, n
 |---|---|---|
 | Set `autonomy` to `ask`, `push` or `merge` in `.guidebook/config.json` | The owner, or the agent on the owner's request | Asks; the owner approves |
 | Remove `autoSubagents` or set it to anything but `true` | Same | Asks |
-| Delete the trust record (decision 16) | Same | Asks |
+| Set the trust record's `autonomy` to the new level, or delete the record when the new level is `ask` (decisions 16, 31) | Same | Asks |
 | Remove the pasted allow lines | The owner only | Not needed for safety: the guard asks again in front of them |
 
-Turning back is both the config change and the removal of the trust record; the confirmation text says so. With the record left in place, a later commit that sets `auto` in the config would bring it back on this clone unasked.
+Turning back is both the config change and the trust record change; the confirmation text says so. With the record left at `auto`, a later commit that sets `auto` in the config would bring it back on this clone unasked. Since decision 31 a deleted record means `ask`, so turning back to `push` or `merge` lowers the record instead of deleting it.
+
+Setup's auto offer changes two committed files, `.guidebook/config.json` and `.guidebook/setup.json`. It commits both to the setup pull request and watches CI again, or opens a new branch and pull request when the setup one is already merged (decision 36). The trust record is never committed.
 
 In a `bypassPermissions` session the guard blocks these writes too: the owner changes the config and deletes the trust record by hand (decision 26). The confirmation text and the autonomy skill say so.
 
