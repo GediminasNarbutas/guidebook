@@ -218,7 +218,7 @@ const edit = (tool_name, tool_input, cwd) => ({ cwd, hook_event_name: 'PreToolUs
 
 test('editing the config file with Edit, Write, MultiEdit or NotebookEdit asks at every level', () => {
   const d = tmp();
-  for (const cfg of [null, '{"autonomy":"ask"}', '{"autonomy":"push"}', '{"autonomy":"merge"}']) {
+  for (const cfg of [null, '{"autonomy":"ask"}', '{"autonomy":"push"}', '{"autonomy":"merge"}', '{"autonomy":"auto"}']) {
     rmSync(join(d, '.guidebook'), { recursive: true, force: true });
     if (cfg !== null) setConfig(d, cfg);
     for (const tool of ['Edit', 'Write', 'MultiEdit']) {
@@ -321,4 +321,68 @@ test('a 50,000 character command returns well inside the hook timeout', () => {
     guard(pre(c.slice(0, 50000), d));
     assert.ok(Date.now() - t0 < 5000, `${c.slice(0, 20)} took ${Date.now() - t0} ms`);
   }
+});
+
+// ---- level auto: the config needs the per-machine trust record
+const AUTO_CMDS = ['git push origin feature/x', 'gh pr merge 5', 'git tag v1', 'gh workflow run ci.yml'];
+function setTrust(dir, text) {
+  mkdirSync(join(dir, '.git', 'guidebook'), { recursive: true });
+  writeFileSync(join(dir, '.git', 'guidebook', 'trust.json'), text);
+}
+const expectAll = (dir, want, label) => {
+  for (const c of AUTO_CMDS) assert.equal(decisionOf(guard(pre(c, dir))), want, `${label}: ${c}`);
+};
+
+test('auto with the trust record passes; without it, or malformed, it behaves as ask', { skip: skipGit }, () => {
+  const d = makeRepo();
+  setConfig(d, '{"autonomy":"auto"}');
+  expectAll(d, 'ask', 'no record');
+  assert.equal(readLevel(d), 'ask');
+  for (const bad of ['', '{bad', '[]', 'null', '"auto"', '{}', '{"autonomy":"AUTO"}', '{"autonomy":["auto"]}', '{"autonomy":"merge"}']) {
+    setTrust(d, bad);
+    expectAll(d, 'ask', `record ${bad}`);
+  }
+  setTrust(d, '{"autonomy":"auto"}');
+  expectAll(d, 'pass', 'trusted');
+  assert.equal(readLevel(d), 'auto');
+  assert.equal(decisionOf(guard(pre('git push origin main', d))), 'deny');
+  assert.equal(decisionOf(guard(pre('git push --force origin feature/x', d))), 'deny');
+  for (const cfg of ['{"autonomy":"AUTO"}', '{"autonomy":["auto"]}', '{"autonomy":" auto"}']) {
+    setConfig(d, cfg);
+    expectAll(d, 'ask', cfg);
+  }
+});
+
+test('auto: a fresh clone has no record, a worktree shares it', { skip: skipGit }, () => {
+  const d = makeRepo();
+  setConfig(d, '{"autonomy":"auto"}');
+  git(d, 'add', '.guidebook');
+  git(d, 'commit', '-q', '-m', 'cfg');
+  setTrust(d, '{"autonomy":"auto"}');
+  const clone = join(tmp(), 'clone');
+  git(d, 'clone', '-q', d, clone);
+  expectAll(clone, 'ask', 'clone');
+  const wt = join(tmp(), 'wt');
+  git(d, 'worktree', 'add', '-q', '-b', 'wt', wt);
+  expectAll(wt, 'pass', 'worktree');
+});
+
+test('auto: a trust record committed inside the work tree is ignored', { skip: skipGit }, () => {
+  const d = makeRepo();
+  setConfig(d, '{"autonomy":"auto"}');
+  for (const p of ['guidebook', '.guidebook', join('.git-copy', 'guidebook')]) {
+    mkdirSync(join(d, p), { recursive: true });
+    writeFileSync(join(d, p, 'trust.json'), '{"autonomy":"auto"}');
+  }
+  git(d, 'add', '.');
+  git(d, 'commit', '-q', '-m', 'planted');
+  expectAll(d, 'ask', 'planted');
+});
+
+test('auto: a guard error still asks', { skip: skipGit }, () => {
+  const d = makeRepo();
+  setConfig(d, '{"autonomy":"auto"}');
+  setTrust(d, '{"autonomy":"auto"}');
+  const boom = { classify() { throw new Error('boom'); } };
+  assert.equal(JSON.parse(run(JSON.stringify(pre('git status', d)), boom)).hookSpecificOutput.permissionDecision, 'ask');
 });

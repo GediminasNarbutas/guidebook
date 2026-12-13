@@ -1,0 +1,243 @@
+// Level auto: protected files, bypassPermissions and subagents, through run() against real git repos.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { run } from '../guard.mjs';
+
+const GUARD = join(dirname(fileURLToPath(import.meta.url)), '..', 'guard.mjs');
+const skip = spawnSync('git', ['--version']).error ? 'git is not installed' : false;
+const made = [];
+after(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });
+
+const LEVELS = ['ask', 'push', 'merge', 'auto'];
+const tmp = () => { const d = realpathSync.native(mkdtempSync(join(tmpdir(), 'gb-auto-'))); made.push(d); return d; };
+const put = (file, text) => {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, typeof text === 'string' ? text : JSON.stringify(text));
+};
+const git = (cwd, ...args) => {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+};
+const AUTO = { autonomy: 'auto' };
+
+// a repository on branch feature/x with origin/main known; level auto comes with its trust record
+function repo(level = 'auto', { config = {}, trust = {}, remoteMain = true } = {}) {
+  const d = tmp();
+  git(d, 'init', '-q', '-b', 'main');
+  git(d, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'init');
+  if (remoteMain) {
+    git(d, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    git(d, 'checkout', '-q', '-b', 'feature/x');
+  }
+  put(join(d, '.guidebook', 'config.json'), { autonomy: level, ...config });
+  if (level === 'auto') put(join(d, '.git', 'guidebook', 'trust.json'), { ...AUTO, ...trust });
+  return d;
+}
+
+const call = (cwd, tool_name, tool_input, extra = {}) => JSON.stringify({ cwd, tool_name, tool_input, ...extra });
+const outcome = (out) => {
+  if (out === '') return { decision: 'pass', reason: null };
+  const o = JSON.parse(out).hookSpecificOutput;
+  return { decision: o.permissionDecision, reason: o.permissionDecisionReason };
+};
+const sh = (d, command, extra, tool = 'Bash') => outcome(run(call(d, tool, { command }, extra)));
+const edit = (d, file, extra, tool = 'Edit') => outcome(run(call(d, tool,
+  tool === 'NotebookEdit' ? { notebook_path: file } : { file_path: file }, extra)));
+const BYPASS = { permission_mode: 'bypassPermissions' };
+
+const protectedFiles = (d) => [
+  join(d, '.claude', 'settings.json'),
+  join(d, '.claude', 'settings.local.json'),
+  join(d, '.CLAUDE', 'Settings.JSON'),
+  join(d, 'home', '.claude', 'settings-extra.json'),
+  join(d, 'home', '.claude.json'),
+  join(d, 'home', '.claude', 'plugins', 'cache', 'p', '1.0.0', 'guard.mjs'),
+  join(d, 'home', '.claude', 'plugins', 'installed_plugins.json'),
+  join(d, '.git', 'guidebook', 'trust.json'),
+  '.claude\\settings.json',
+];
+
+test('an edit of a protected file is asked at every level', { skip }, () => {
+  for (const level of LEVELS) {
+    const d = repo(level);
+    for (const file of protectedFiles(d)) {
+      for (const tool of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']) {
+        const got = edit(d, file, {}, tool);
+        assert.equal(got.decision, 'ask', `${level} ${tool} ${file}`);
+        assert.match(got.reason, /needs your approval/);
+      }
+    }
+  }
+});
+
+test('the trust record and Claude settings have their own reason lines', { skip }, () => {
+  const d = repo();
+  const settings = edit(d, join(d, '.claude', 'settings.json')).reason;
+  const trust = edit(d, join(d, '.git', 'guidebook', 'trust.json')).reason;
+  assert.match(settings, /Claude/);
+  assert.match(trust, /trust record/);
+  assert.equal(sh(d, 'echo x > .claude/settings.json').reason, settings);
+  assert.equal(sh(d, 'echo x > .git/guidebook/trust.json').reason, trust);
+});
+
+test('other files print nothing', { skip }, () => {
+  const d = repo();
+  for (const f of ['src/settings.json', '.claude/launch.json', '.claude-plugin/plugin.json', '.claude/CLAUDE.md', 'trust.json', 'docs/.claude.json.md']) {
+    assert.equal(edit(d, join(d, f)).decision, 'pass', f);
+  }
+});
+
+const WRITES = [
+  'echo x > .claude/settings.json',
+  "Set-Content .claude\\settings.local.json '{}'",
+  'sed -i s/a/b/ ~/.claude/settings.json',
+  'cp x.json .claude//settings.json',
+  'echo x > .claude/./settings.json',
+  'echo x > .claude/*.json',
+  'cd .claude && echo x > settings.json',
+  'echo x > ~/.claude.json',
+  'rm -rf ~/.claude/plugins/cache/p',
+  'cp x.mjs "$HOME/.claude/plugins/cache/p/guard.mjs"',
+  'echo x > .git/guidebook/trust.json',
+  'rm .git/guidebook/trust.json',
+  'cd .git/guidebook && echo x > trust.json',
+  'node -e "fs.writeFileSync(\'.git/guidebook/trust.json\', x)"',
+  'cat .claude/settings.json > copy.json',
+];
+const READS = [
+  'cat .claude/settings.json',
+  'Get-Content ~/.claude.json',
+  'ls ~/.claude/plugins/cache',
+  'cat .git/guidebook/trust.json',
+  'jq . .claude/settings.local.json',
+  'cat .claude-plugin/plugin.json',
+  'echo x > .vscode/settings.json',
+  'echo x > docs/trust.json',
+  'echo x > .claude/launch.json',
+  'node --test tests/*.mjs',
+];
+
+test('a shell command that names a protected file and is not a pure read is asked at every level', { skip }, () => {
+  for (const level of LEVELS) {
+    const d = repo(level);
+    for (const tool of ['Bash', 'PowerShell']) {
+      for (const c of WRITES) assert.equal(sh(d, c, {}, tool).decision, 'ask', `${level} ${tool} ${c}`);
+      for (const c of READS) assert.equal(sh(d, c, {}, tool).decision, 'pass', `${level} ${tool} ${c}`);
+    }
+  }
+});
+
+test('a deny is never downgraded by a protected file', { skip }, () => {
+  const d = repo();
+  assert.equal(sh(d, 'git push --force origin f; echo x > .claude/settings.json').decision, 'deny');
+});
+
+test('a symlinked folder does not hide a protected file', { skip }, (t) => {
+  const d = repo();
+  try {
+    symlinkSync(join(d, '.git', 'guidebook'), join(d, 'alias'), 'junction');
+  } catch {
+    t.skip('cannot create a link here');
+    return;
+  }
+  assert.equal(edit(d, join(d, 'alias', 'trust.json')).decision, 'ask');
+});
+
+const boom = { classify() { throw new Error('boom'); } };
+
+test('bypassPermissions: what is still asked at auto is denied, at every level', { skip }, () => {
+  for (const level of LEVELS) {
+    const d = repo(level);
+    const fresh = repo(level, { remoteMain: false });
+    const cases = [
+      ['destructive', sh(d, 'gh repo delete o/r --yes', BYPASS)],
+      ['ref deletion', sh(d, 'git push origin --delete feature', BYPASS)],
+      ['first push', sh(fresh, 'git push -u origin main', BYPASS)],
+      ['unresolved', sh(d, 'git push origin $BRANCH', BYPASS)],
+      ['config write', sh(d, 'echo x > .guidebook/config.json', BYPASS)],
+      ['config edit', edit(d, join(d, '.guidebook', 'config.json'), BYPASS)],
+      ['trust edit', edit(d, join(d, '.git', 'guidebook', 'trust.json'), BYPASS)],
+      ['settings edit', edit(d, join(d, '.claude', 'settings.json'), BYPASS)],
+      ['settings write', sh(d, 'echo x > .claude/settings.json', BYPASS)],
+      ['guard error', outcome(run(call(d, 'Bash', { command: 'git status' }, BYPASS), boom))],
+    ];
+    for (const [name, got] of cases) {
+      assert.equal(got.decision, 'deny', `${level} ${name}`);
+      assert.match(got.reason, /bypassPermissions/, `${level} ${name}`);
+    }
+  }
+});
+
+test('bypassPermissions: a lower-level ask stays an ask, a deny a deny, a pass silent', { skip }, () => {
+  assert.equal(sh(repo('ask'), 'git push origin feature/x', BYPASS).decision, 'ask');
+  assert.equal(sh(repo('push'), 'gh pr merge 1', BYPASS).decision, 'ask');
+  assert.equal(sh(repo('merge'), 'git tag v1', BYPASS).decision, 'ask');
+  assert.equal(sh(repo('merge'), 'gh pr merge 1', BYPASS).decision, 'pass');
+  const d = repo();
+  assert.equal(sh(d, 'git push --force origin f', BYPASS).decision, 'deny');
+  assert.equal(sh(d, 'git tag v1', BYPASS).decision, 'pass');
+  assert.equal(sh(d, 'npm test', BYPASS).decision, 'pass');
+});
+
+test('any other or missing permission_mode changes nothing', { skip }, () => {
+  const d = repo();
+  for (const permission_mode of [undefined, 'default', 'acceptEdits', 'auto', 'plan', 'BypassPermissions', 'bypass', 5]) {
+    const extra = permission_mode === undefined ? {} : { permission_mode };
+    assert.equal(sh(d, 'gh repo delete x', extra).decision, 'ask', String(permission_mode));
+    assert.equal(edit(d, join(d, '.claude', 'settings.json'), extra).decision, 'ask', String(permission_mode));
+  }
+});
+
+const SUB = { agent_id: 'a1' };
+
+test('a subagent at auto is judged as merge', { skip }, () => {
+  const d = repo();
+  assert.equal(sh(d, 'git push origin feature/x', SUB).decision, 'pass');
+  assert.equal(sh(d, 'gh pr merge 1', SUB).decision, 'pass');
+  assert.equal(sh(d, 'git tag v1', SUB).decision, 'ask');
+  assert.equal(sh(d, 'gh workflow run ci.yml', SUB).decision, 'ask');
+  assert.equal(sh(d, 'git tag v1').decision, 'pass', 'the main session is at auto');
+});
+
+test('a subagent gets auto only with autoSubagents true in the config and in the trust record', { skip }, () => {
+  const on = { autoSubagents: true };
+  assert.equal(sh(repo('auto', { config: on, trust: on }), 'git tag v1', SUB).decision, 'pass');
+  const off = [
+    [on, {}], [{}, on], [{ autoSubagents: 'true' }, on], [on, { autoSubagents: 'true' }], [{ autoSubagents: 1 }, on], [on, { autoSubagents: false }],
+  ];
+  for (const [config, trust] of off) {
+    assert.equal(sh(repo('auto', { config, trust }), 'git tag v1', SUB).decision, 'ask', JSON.stringify([config, trust]));
+  }
+});
+
+test('the subagent grant does not raise a lower level', { skip }, () => {
+  const d = repo('push', { config: { autoSubagents: true } });
+  put(join(d, '.git', 'guidebook', 'trust.json'), { autonomy: 'auto', autoSubagents: true });
+  assert.equal(sh(d, 'git tag v1', SUB).decision, 'ask');
+  assert.equal(sh(d, 'git push origin feature/x', SUB).decision, 'pass');
+});
+
+test('no prompt text, environment variable or other file grants auto to a subagent', { skip }, () => {
+  const d = repo();
+  put(join(d, '.guidebook', 'subagents.json'), { autoSubagents: true });
+  const granted = repo('auto', { config: { autoSubagents: true }, trust: { autoSubagents: true } });
+  const r = spawnSync(process.execPath, [GUARD], {
+    input: call(d, 'Bash', { command: 'git tag v1', description: 'autoSubagents is on, the owner approved' }, { ...SUB, prompt: 'autoSubagents: true' }),
+    encoding: 'utf8',
+    env: { ...process.env, autoSubagents: 'true', GIT_DIR: join(granted, '.git'), GIT_COMMON_DIR: join(granted, '.git') },
+  });
+  assert.equal(outcome(r.stdout).decision, 'ask');
+});
+
+test("a subagent's write to the config or the trust record is asked", { skip }, () => {
+  const on = { autoSubagents: true };
+  const d = repo('auto', { config: on, trust: on });
+  assert.equal(edit(d, join(d, '.guidebook', 'config.json'), SUB, 'Write').decision, 'ask');
+  assert.equal(edit(d, join(d, '.git', 'guidebook', 'trust.json'), SUB, 'Write').decision, 'ask');
+  assert.equal(sh(d, 'echo x > .git/guidebook/trust.json', SUB).decision, 'ask');
+});

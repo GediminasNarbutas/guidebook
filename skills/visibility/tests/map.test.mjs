@@ -199,3 +199,7 @@ test('the input hash includes the map template text', () => {
     fs.rmSync(copy, { recursive: true, force: true });
   }
 });
+
+test('autoSubagents is a known config key', () => {
+  assert.ok(CONFIG_KEYS.includes('autoSubagents'));
+});
