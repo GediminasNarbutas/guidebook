@@ -1,6 +1,6 @@
 # Guidebook full automation: design
 
-Status: owner answers recorded, awaiting final approval · piece 6 · release 0.5.0 · build plan `docs/plans/automation.plan.md` · from decisions 1 to 20 of that plan and contract facts (a) to (e) in `docs/specs/hook-contracts.md`, section PreToolUse
+Status: approved by owner 2026-12-13 (decision 25) · piece 6 · release 0.5.0 · build plan `docs/plans/automation.plan.md` · from decisions 1 to 25 of that plan and contract facts (a) to (e) in `docs/specs/hook-contracts.md`, section PreToolUse
 
 A fourth autonomy level, `auto`, above `merge`. Cell words: allowed (the guard is silent), asked (the guard prints `ask`), blocked (the guard prints `deny`). The guard never prints `allow`.
 
@@ -10,7 +10,7 @@ A fourth autonomy level, `auto`, above `merge`. Cell words: allowed (the guard i
 |---|---|
 | (a) hook `ask` and `deny` hold over a settings allow rule | Claimed. Observed for `ask`, documented for both |
 | (b) hook `ask` prompts in `default`, `acceptEdits` and auto mode | Claimed for these modes only |
-| (b) hook `ask` under `bypassPermissions` | Unknown, so "still asked" is not claimed for this mode. Instead the guard prints `deny` wherever it would print `ask` when `permission_mode` is `bypassPermissions` (decision 13, fact (d)). Every "asked" cell below reads "blocked" in that mode, at every level |
+| (b) hook `ask` under `bypassPermissions` | Unknown, so "still asked" is not claimed for this mode. Instead, when `permission_mode` is `bypassPermissions`, the guard prints `deny` for the items still asked at `auto`: every row of section 1 with "asked" in the `auto` column, and a guard error (decisions 13, 21, fact (d)). This holds at every level. An ask that exists only because the level is below `auto` (push, pull request, merge, tag, release, workflow run and the like) stays an ask, with no claim that it prompts in that mode |
 | (c) `agent_id` is present for a subagent, absent for the main session | Observed, not documented. If a Claude Code version drops the field, a subagent is judged as the main session. The subagent rule in section 7 is best effort; one M4 runtime row checks it (decision 17) |
 | (d) the input carries `permission_mode` | Used for decision 13 only. A missing or other value changes nothing |
 | (e) allow-rule syntax | `Bash(<prefix> *)`. The PowerShell form is not in the contract |
@@ -30,7 +30,7 @@ A fourth autonomy level, `auto`, above `merge`. Cell words: allowed (the guard i
 | `gh release create`, `edit`, `upload` | asked | asked | asked | allowed | hook | Same |
 | Delete a ref on a remote by push, tag or branch (`--delete`, `-d`, `:<dst>`) | asked | asked | asked | asked | hook | Destructive on the remote; the guard cannot tell a tag from a branch (decisions 6, 15). Stricter than 0.4.0 at `push` and `merge` for a feature branch. Deleting the default branch stays blocked |
 | `gh release delete`, `delete-asset` | asked | asked | asked | asked | hook | Destructive on the remote (decision 6) |
-| `gh workflow enable`, `disable`; `gh repo rename`, `sync`, `unarchive`; `gh run cancel`, `rerun`, `delete` | asked | asked | asked | allowed | hook | Outward writes the guard did not classify before 0.5.0 (decision 20) |
+| `gh workflow enable`, `disable`; `gh repo rename`, `sync` without `--force`, `unarchive`; `gh run cancel`, `rerun`, `delete` | asked | asked | asked | allowed | hook | Outward writes the guard did not classify before 0.5.0 (decision 20) |
 | `gh secret` and `gh variable` writes; `gh repo archive` | asked | asked | asked | asked | hook | Destructive by decision 20 |
 | `gh workflow run` | asked | asked | asked | allowed | hook | Below `auto` the owner decides each run |
 | Deploy command of the project | asked | asked | asked | allowed | instruction | The hook cannot know a project's deploy command; rule 9 says ask below `auto` |
@@ -46,7 +46,7 @@ A fourth autonomy level, `auto`, above `merge`. Cell words: allowed (the guard i
 | Edit of `.guidebook/config.json` | asked | asked | asked | asked | hook | The autonomy setting changes only with the owner's approval (decisions 1, 2) |
 | Edit of the trust record | asked | asked | asked | asked | hook | It is the owner's grant of `auto` on this machine (decision 4) |
 | Edit of a Claude settings file, of `.claude.json`, or under a `.claude/plugins/` folder | asked | asked | asked | asked | hook for the files in section 5; instruction for the rest | Settings, permissions, hooks and the installed guard are the owner's (decisions 1, 19, rule 16) |
-| Always-blocked set: force-push, push to the default branch, skipped checks | blocked | blocked | blocked | blocked | hook; server as backstop | Never done by the agent at any level; the owner can run it |
+| Always-blocked set: force-push, `gh repo sync --force`, push to the default branch, skipped checks | blocked | blocked | blocked | blocked | hook; server as backstop | Never done by the agent at any level; the owner can run it. `gh repo sync --force` overwrites a remote branch like a force-push (decision 22) |
 
 Not changed by `auto`: every `deny` row, every unresolved or unsure row of the 0.3.2 hardening, the stop conditions of rules 2 and 15 (decision 7).
 
@@ -72,6 +72,7 @@ REST paths, any write method (PUT, PATCH, POST, DELETE):
 | `repos/<o>/<r>/git/refs` and under | Creates, moves or deletes a ref without a push |
 | `repos/<o>/<r>/contents/` and under | Creates a commit on a branch without a push |
 | `repos/<o>/<r>/merges` | Merges into a branch without a push |
+| `repos/<o>/<r>/pulls/<n>/merge` | A merge through the API; with the `gh api` line pasted nothing else stands in front of an admin bypass (decision 23). `gh pr merge` is unchanged |
 | `repos/<o>/<r>/merge-upstream` | Moves a branch without a push |
 | `repos/<o>/<r>/branches/<b>/rename` | Renames a branch, the default one included |
 | `repos/<o>/<r>/collaborators` and under | Who can write to the repository |
@@ -129,7 +130,11 @@ GraphQL mutation names, matched as whole words anywhere in a readable `query` fi
 | `gh secret set`, `delete`, `remove`; `gh variable set`, `delete` | Destructive by decision 20 |
 | `git push` with `--delete`, `-d` or a `:<dst>` refspec, any ref name | Deletes a ref on the remote, tag or branch (decision 15). The default branch stays blocked |
 
-Newly classified, asked below `auto` and allowed at `auto` (decision 20): `gh workflow enable`, `disable`; `gh repo rename`, `sync`, `unarchive`; `gh run cancel`, `rerun`, `delete`. Reads (`gh secret list`, `gh variable list`, `get`) stay unclassified.
+Newly classified, asked below `auto` and allowed at `auto` (decisions 20, 25): `gh workflow enable`, `disable`; `gh repo rename`, `sync`, `unarchive`; `gh run cancel`, `rerun`, `delete`. Reads (`gh secret list`, `gh variable list`, `get`) stay unclassified.
+
+Blocked at every level (decision 22): `gh repo sync` with `--force`.
+
+Not on the list (decision 24): `gh pr merge --delete-branch` stays a merge, unasked at `merge` and `auto`; it is cleanup after a merge.
 
 The path, flag and mutation names are written from the GitHub REST, GraphQL and `gh` references as known to the author; they were not checked against the live references in this session. M1 checks each before its test row is written.
 
@@ -216,7 +221,7 @@ The last three are decision 18. What they remove: for `gh api` and `gh repo edit
 | Property | How it holds |
 |---|---|
 | A force-push, a default-branch push or a skipped check stays blocked with the lines in place | Fact (a): the hook's `deny` holds over an allow rule |
-| A destructive or sensitive command stays asked | Fact (a), in the modes of fact (b); blocked under `bypassPermissions` (decision 13) |
+| A destructive or sensitive command stays asked | Fact (a), in the modes of fact (b); blocked under `bypassPermissions` (decisions 13, 21) |
 | No line covers a command the guard does not parse | Every line is a literal `git` or `gh` prefix. No shell, interpreter, script runner, `ssh`, `git config`, `git -C`, `gh repo delete`, `gh release delete`, `gh secret` or `gh variable` line |
 | A compound command is covered only when every part is | Fact (e) |
 | No line names `--force`, `-f`, `--no-verify` or `--admin` | Tested in M2 |
