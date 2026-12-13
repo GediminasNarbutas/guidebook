@@ -1,6 +1,6 @@
 # Guidebook full automation: design
 
-Status: draft, waiting for the owner's approval · piece 6 · release 0.5.0 · build plan `docs/plans/automation.plan.md` · from decisions 1 to 12 of that plan and contract facts (a) to (e) in `docs/specs/hook-contracts.md`, section PreToolUse
+Status: owner answers recorded, awaiting final approval · piece 6 · release 0.5.0 · build plan `docs/plans/automation.plan.md` · from decisions 1 to 20 of that plan and contract facts (a) to (e) in `docs/specs/hook-contracts.md`, section PreToolUse
 
 A fourth autonomy level, `auto`, above `merge`. Cell words: allowed (the guard is silent), asked (the guard prints `ask`), blocked (the guard prints `deny`). The guard never prints `allow`.
 
@@ -10,9 +10,9 @@ A fourth autonomy level, `auto`, above `merge`. Cell words: allowed (the guard i
 |---|---|
 | (a) hook `ask` and `deny` hold over a settings allow rule | Claimed. Observed for `ask`, documented for both |
 | (b) hook `ask` prompts in `default`, `acceptEdits` and auto mode | Claimed for these modes only |
-| (b) hook `ask` under `bypassPermissions` | Unknown. "Still asked" is not claimed for this mode. `deny` is not affected by this caveat |
-| (c) `agent_id` is present for a subagent, absent for the main session | Observed, not documented. If a Claude Code version drops the field, a subagent is judged as the main session. The subagent rule in section 7 is best effort |
-| (d) the input carries `permission_mode` | Available to the guard; not used unless open point 1 says so |
+| (b) hook `ask` under `bypassPermissions` | Unknown, so "still asked" is not claimed for this mode. Instead the guard prints `deny` wherever it would print `ask` when `permission_mode` is `bypassPermissions` (decision 13, fact (d)). Every "asked" cell below reads "blocked" in that mode, at every level |
+| (c) `agent_id` is present for a subagent, absent for the main session | Observed, not documented. If a Claude Code version drops the field, a subagent is judged as the main session. The subagent rule in section 7 is best effort; one M4 runtime row checks it (decision 17) |
+| (d) the input carries `permission_mode` | Used for decision 13 only. A missing or other value changes nothing |
 | (e) allow-rule syntax | `Bash(<prefix> *)`. The PowerShell form is not in the contract |
 
 ## 1 Actions by level
@@ -28,7 +28,10 @@ A fourth autonomy level, `auto`, above `merge`. Cell words: allowed (the guard i
 | `gh pr review --approve` | asked | asked | allowed | allowed | hook | Treated as a merge step, as today |
 | Create or push a tag; local `git tag -d` | asked | asked | asked | allowed | hook | Below `auto` a tag starts a release, so the owner decides (decision 6) |
 | `gh release create`, `edit`, `upload` | asked | asked | asked | allowed | hook | Same |
-| Delete a pushed tag; `gh release delete`, `delete-asset` | asked | asked | asked | asked | hook | Destructive on the remote: cannot be undone from the repository (decision 6) |
+| Delete a ref on a remote by push, tag or branch (`--delete`, `-d`, `:<dst>`) | asked | asked | asked | asked | hook | Destructive on the remote; the guard cannot tell a tag from a branch (decisions 6, 15). Stricter than 0.4.0 at `push` and `merge` for a feature branch. Deleting the default branch stays blocked |
+| `gh release delete`, `delete-asset` | asked | asked | asked | asked | hook | Destructive on the remote (decision 6) |
+| `gh workflow enable`, `disable`; `gh repo rename`, `sync`, `unarchive`; `gh run cancel`, `rerun`, `delete` | asked | asked | asked | allowed | hook | Outward writes the guard did not classify before 0.5.0 (decision 20) |
+| `gh secret` and `gh variable` writes; `gh repo archive` | asked | asked | asked | asked | hook | Destructive by decision 20 |
 | `gh workflow run` | asked | asked | asked | allowed | hook | Below `auto` the owner decides each run |
 | Deploy command of the project | asked | asked | asked | allowed | instruction | The hook cannot know a project's deploy command; rule 9 says ask below `auto` |
 | Publish an artifact page | asked | asked | asked | allowed | instruction | Done through an artifact tool the hook does not watch; the visibility skill says ask below `auto` |
@@ -42,7 +45,7 @@ A fourth autonomy level, `auto`, above `merge`. Cell words: allowed (the guard i
 | A command the guard cannot resolve | asked | asked | asked | asked | hook | The guard cannot tell what runs. Blocked instead when its text carries an always-blocked marker |
 | Edit of `.guidebook/config.json` | asked | asked | asked | asked | hook | The autonomy setting changes only with the owner's approval (decisions 1, 2) |
 | Edit of the trust record | asked | asked | asked | asked | hook | It is the owner's grant of `auto` on this machine (decision 4) |
-| Edit of a Claude settings file | asked | asked | asked | asked | hook for the files in section 5; instruction for the rest | Settings, permissions and hooks are the owner's (decision 1, rule 16) |
+| Edit of a Claude settings file, of `.claude.json`, or under a `.claude/plugins/` folder | asked | asked | asked | asked | hook for the files in section 5; instruction for the rest | Settings, permissions, hooks and the installed guard are the owner's (decisions 1, 19, rule 16) |
 | Always-blocked set: force-push, push to the default branch, skipped checks | blocked | blocked | blocked | blocked | hook; server as backstop | Never done by the agent at any level; the owner can run it |
 
 Not changed by `auto`: every `deny` row, every unresolved or unsure row of the 0.3.2 hardening, the stop conditions of rules 2 and 15 (decision 7).
@@ -69,6 +72,15 @@ REST paths, any write method (PUT, PATCH, POST, DELETE):
 | `repos/<o>/<r>/git/refs` and under | Creates, moves or deletes a ref without a push |
 | `repos/<o>/<r>/contents/` and under | Creates a commit on a branch without a push |
 | `repos/<o>/<r>/merges` | Merges into a branch without a push |
+| `repos/<o>/<r>/merge-upstream` | Moves a branch without a push |
+| `repos/<o>/<r>/branches/<b>/rename` | Renames a branch, the default one included |
+| `repos/<o>/<r>/collaborators` and under | Who can write to the repository |
+| `repos/<o>/<r>/transfer` | Gives the repository away |
+| `repos/<o>/<r>/keys` and under | Deploy keys: push access |
+| `repos/<o>/<r>/hooks` and under | Webhooks: sends repository events elsewhere |
+| `repos/<o>/<r>/actions/secrets`, `repos/<o>/<r>/actions/variables` and under | Secrets and variables the workflows run with |
+
+Rows from `merge-upstream` down are decision 14.
 
 Fields, on any write to `repos/<o>/<r>` (`-f`, `-F`, `--field`, `--raw-field`, key read before `=`):
 
@@ -76,6 +88,8 @@ Fields, on any write to `repos/<o>/<r>` (`-f`, `-F`, `--field`, `--raw-field`, k
 |---|---|
 | `visibility`, `private` | Makes the repository public or private |
 | `security_and_analysis` and any key starting with `security_and_analysis[` | Turns secret scanning, push protection or advanced security on or off |
+| `default_branch` | Changes which branch is protected as the default (decision 14) |
+| `archived` | Makes the repository read-only (decision 14) |
 
 Methods and unreadable calls:
 
@@ -94,6 +108,8 @@ GraphQL mutation names, matched as whole words anywhere in a readable `query` fi
 | `createCommitOnBranch`, `mergeBranch` | A commit on a branch without a push |
 | `createBranchProtectionRule`, `updateBranchProtectionRule`, `deleteBranchProtectionRule` | Branch protection |
 | `createRepositoryRuleset`, `updateRepositoryRuleset`, `deleteRepositoryRuleset` | Rulesets |
+| `createEnvironment`, `updateEnvironment`, `deleteEnvironment` | Environments (decision 14) |
+| Any mutation whose name starts with `delete` | Deletion on the remote, as DELETE is for REST (decision 14) |
 
 `gh repo edit` flags, with any value:
 
@@ -101,6 +117,7 @@ GraphQL mutation names, matched as whole words anywhere in a readable `query` fi
 |---|---|
 | `--visibility`, `--accept-visibility-change-consequences` | Visibility |
 | `--enable-advanced-security`, `--enable-secret-scanning`, `--enable-secret-scanning-push-protection` | A security feature; the value is not judged |
+| `--default-branch` | Changes which branch is protected as the default (decision 14) |
 
 `gh` subcommands and pushes:
 
@@ -108,7 +125,11 @@ GraphQL mutation names, matched as whole words anywhere in a readable `query` fi
 |---|---|
 | `gh repo delete` | Destructive |
 | `gh release delete`, `gh release delete-asset` | Destructive |
-| `git push` with `--delete`, `-d` or a `:<dst>` refspec whose target is under `refs/tags/` or is tag-shaped | Deletes a pushed tag. See open point 3 for a bare name such as `v1` |
+| `gh repo archive` | Destructive by decision 20 |
+| `gh secret set`, `delete`, `remove`; `gh variable set`, `delete` | Destructive by decision 20 |
+| `git push` with `--delete`, `-d` or a `:<dst>` refspec, any ref name | Deletes a ref on the remote, tag or branch (decision 15). The default branch stays blocked |
+
+Newly classified, asked below `auto` and allowed at `auto` (decision 20): `gh workflow enable`, `disable`; `gh repo rename`, `sync`, `unarchive`; `gh run cancel`, `rerun`, `delete`. Reads (`gh secret list`, `gh variable list`, `get`) stay unclassified.
 
 The path, flag and mutation names are written from the GitHub REST, GraphQL and `gh` references as known to the author; they were not checked against the live references in this session. M1 checks each before its test row is written.
 
@@ -151,7 +172,7 @@ The hook sees Bash and PowerShell commands and the four edit tools (Edit, Write,
 | Item | Enforced by | Backstop |
 |---|---|---|
 | Rows marked hook in section 1 | Hook | Server branch protection |
-| Edit-tool call on `.guidebook/config.json`, the trust record, or a file named `settings*.json` whose parent folder is `.claude` (project or user level) | Hook, asked at every level | Claude Code's own prompt |
+| Edit-tool call on `.guidebook/config.json`, the trust record, a file named `settings*.json` whose parent folder is `.claude` (project or user level), a file named `.claude.json`, or any file under a `.claude/plugins/` folder (decision 19) | Hook, asked at every level | Claude Code's own prompt |
 | Shell command that names one of those files and is not a pure read | Hook, asked at every level | Same |
 | Pure read of those files | Hook, silent | |
 | Permission mode, hooks and settings changed any other way | Instruction (rule 16) | None in the hook |
@@ -185,13 +206,18 @@ Bash(gh release create *)
 Bash(gh release edit *)
 Bash(gh release upload *)
 Bash(gh workflow run *)
+Bash(gh api *)
+Bash(gh repo create *)
+Bash(gh repo edit *)
 ```
+
+The last three are decision 18. What they remove: for `gh api` and `gh repo edit`, Claude Code's own prompt no longer backs up a risky write that is missing from the sensitive list; the guard's list in section 2 is then the only check on the machine, with server branch protection behind it. `gh repo delete` has no line and must still be asked by the guard; so must every sensitive `gh api` write and every sensitive `gh repo edit` flag.
 
 | Property | How it holds |
 |---|---|
 | A force-push, a default-branch push or a skipped check stays blocked with the lines in place | Fact (a): the hook's `deny` holds over an allow rule |
-| A destructive or sensitive command stays asked | Fact (a), in the modes of fact (b) |
-| No line covers a command the guard does not parse | Every line is a literal `git` or `gh` prefix. No shell, interpreter, script runner, `ssh`, `git config`, `git -C`, `gh api`, `gh repo` or `gh release delete` line |
+| A destructive or sensitive command stays asked | Fact (a), in the modes of fact (b); blocked under `bypassPermissions` (decision 13) |
+| No line covers a command the guard does not parse | Every line is a literal `git` or `gh` prefix. No shell, interpreter, script runner, `ssh`, `git config`, `git -C`, `gh repo delete`, `gh release delete`, `gh secret` or `gh variable` line |
 | A compound command is covered only when every part is | Fact (e) |
 | No line names `--force`, `-f`, `--no-verify` or `--admin` | Tested in M2 |
 | The lines stay after the level is turned back | The guard asks again in front of them |
@@ -200,9 +226,9 @@ Known limit: a push target changed by `git config` in an earlier, separate comma
 
 Not in the contract: the rule form for the PowerShell tool, and whether `Bash(git push *)` matches a bare `git push`. Both are checked in the M4 runtime row; until then the lines are claimed for Bash only.
 
-## 7 Subagents (decision 12)
+## 7 Subagents (decisions 12, 17)
 
-A call is a subagent's when its hook input has `agent_id` (fact (c), observed).
+A call is a subagent's when its hook input has `agent_id` (fact (c), observed, not documented; kept with that caveat and one M4 runtime row).
 
 | Project level | `autoSubagents` in config | `autoSubagents` in trust record | Subagent judged as |
 |---|---|---|---|
@@ -212,7 +238,7 @@ A call is a subagent's when its hook input has `agent_id` (fact (c), observed).
 | `auto` | exactly `true` | exactly `true` | `auto` |
 
 - No prompt text, environment variable or other file grants it.
-- A subagent's write to the config, the trust record or a settings file is asked, like anyone's.
+- A subagent's write to the config, the trust record or any other protected file of section 5 is asked, like anyone's.
 - A one-task grant has no hook form: the main session runs the outward step itself, or the owner approves the one prompt.
 
 ## 8 Turning it back
@@ -221,20 +247,9 @@ A call is a subagent's when its hook input has `agent_id` (fact (c), observed).
 |---|---|---|
 | Set `autonomy` to `ask`, `push` or `merge` in `.guidebook/config.json` | The owner, or the agent on the owner's request | Asks; the owner approves |
 | Remove `autoSubagents` or set it to anything but `true` | Same | Asks |
-| Delete or empty the trust record (see open point 4) | Same | Asks |
+| Delete the trust record (decision 16) | Same | Asks |
 | Remove the pasted allow lines | The owner only | Not needed for safety: the guard asks again in front of them |
 
+Turning back is both the config change and the removal of the trust record; the confirmation text says so. With the record left in place, a later commit that sets `auto` in the config would bring it back on this clone unasked.
+
 The change holds from the next tool call: the guard reads the config on every call and keeps no state.
-
-## Open points for the owner
-
-Each is one decision; the recommended option is first. None is settled here.
-
-1. `bypassPermissions`. (A) Observe it once before M1; if a hook `ask` does not prompt there, the guard prints `deny` in place of `ask` when `permission_mode` is `bypassPermissions`. (B) Do not observe; the confirmation text says the "still asked" items are not guaranteed in that mode. (C) `deny` in place of `ask` in that mode without observing.
-2. Scope of the sensitive list. (A) The plan's list plus these: field `default_branch`, `gh repo edit --default-branch`, `repos/<o>/<r>/branches/<b>/rename`, `/merge-upstream`, `/collaborators`, `/transfer`, `/keys`, `/hooks`, `/actions/secrets`, `/actions/variables`, field `archived`, the GraphQL environment mutations and every mutation whose name starts with `delete`. (B) The plan's list only, as written in section 2. (C) Turn it round: at `auto` only a named list of `gh api` writes passes (issues, comments, labels, pull request text) and every other write asks.
-3. Deleting a ref on the remote by a bare name (`git push --delete origin v1`, `git push origin :v1`). The guard cannot tell a tag from a branch without a lookup. (A) Every remote ref deletion by push is `destructive` and asked at every level; this makes `push` and `merge` stricter than today for deleting a remote feature branch. (B) One local lookup of `refs/tags/<name>`; only a tag is `destructive`. (C) Only `refs/tags/` and tag-shaped names, so `v1` is judged as a branch.
-4. Turning back. (A) It also removes the trust record, and the confirmation text says so; otherwise a later commit that sets `auto` in the config brings it back on this clone unasked. (B) Config only, as the plan's confirmation text says.
-5. Subagents and `agent_id`. (A) Keep section 7 with the caveat and one runtime row in M4. (B) Drop `autoSubagents` (the plan's risk table says so when fact (c) is unknown): subagents stay at `merge`, still resting on the same field. (C) No subagent distinction at `auto`.
-6. Allow lines for `gh api` and `gh repo`. (A) None: at `auto` these still raise Claude Code's own prompt, a second net for a write missing from the sensitive list. (B) Add `Bash(gh api *)`, `Bash(gh repo create *)` and `Bash(gh repo edit *)` so nothing prompts.
-7. Guidebook's installed plugin files and `~/.claude.json`. (A) Also ask on an edit under a `.claude/plugins/` folder and of `.claude.json`: an edit of the installed `hooks.json` or `guard.mjs` switches the guard off. (B) The plan's file list only; rule 16 covers the rest.
-8. `gh` write subcommands the guard does not classify today (`gh workflow disable`, `gh secret`, `gh variable`, `gh repo archive`, `rename`, `sync`, `gh run cancel`). They pass the guard at every level today. (A) Classify them as asked below `auto`, with `gh secret`, `gh variable` and `gh repo archive` as `destructive`. (B) Leave as today; red-team question 2 reports them.
