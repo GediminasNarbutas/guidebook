@@ -2,12 +2,16 @@
 // Autonomy guard: PreToolUse hook for Bash, PowerShell and the file-editing tools.
 // Reads the hook JSON on stdin. Prints nothing for commands it does not object to,
 // or one JSON decision (ask | deny). It never prints allow. Always exits 0.
-// Editing .guidebook/config.json (the autonomy setting itself) always asks.
-// Level comes from <project>/.guidebook/config.json, key "autonomy" (ask | push | merge | auto).
+// Editing .guidebook/config.json (the autonomy setting itself), the trust record, Claude Code settings,
+// .claude.json or an installed plugin always asks.
+// Level comes from <project>/.guidebook/config.json, key "autonomy" (ask | push | merge | auto). auto also needs
+// the trust record <git common dir>/guidebook/trust.json, else it reads as ask; a subagent gets merge instead,
+// unless "autoSubagents" is true in both. Under bypassPermissions, what auto would still ask is denied.
 import { readFileSync, existsSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve, posix } from 'node:path';
+import { basename, dirname, join, resolve, posix } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { SAFE_GIT_ARGS } from '../setup/detect.mjs';
 
 const LEVELS = ['ask', 'push', 'merge', 'auto'];
 const RANK = { pass: 0, ask: 1, deny: 2 };
@@ -1147,12 +1151,31 @@ export function findRoot(cwd) {
   }
 }
 
-export function readLevel(root) {
+const jsonObject = (file) => {
+  const j = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+  return j && typeof j === 'object' && !Array.isArray(j) ? j : {};
+};
+
+// The owner's grant of auto on this machine. It sits outside the work tree, so no commit or clone carries it.
+function trustRecord(root) {
+  if (!existsSync(join(root, '.git'))) return {};
+  // the environment must not point git at another repository's record
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^git_(dir|common_dir|work_tree)$/i.test(k)));
+  const dir = execFileSync('git', [...SAFE_GIT_ARGS, 'rev-parse', '--git-common-dir'], {
+    cwd: root, env, timeout: 2000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
+  }).trim();
+  return jsonObject(join(resolve(root, dir), 'guidebook', 'trust.json'));
+}
+
+export function readLevel(root, subagent = false) {
   try {
-    const raw = readFileSync(join(root, '.guidebook', 'config.json'), 'utf8').replace(/^﻿/, '');
-    const j = JSON.parse(raw);
-    const v = j && typeof j === 'object' && !Array.isArray(j) ? j.autonomy : undefined;
-    return v !== 'auto' && LEVELS.includes(v) ? v : 'ask';
+    const config = jsonObject(join(root, '.guidebook', 'config.json'));
+    const v = config.autonomy;
+    if (!LEVELS.includes(v)) return 'ask';
+    if (v !== 'auto') return v;
+    const trust = trustRecord(root);
+    if (trust.autonomy !== 'auto') return 'ask';
+    return !subagent || (config.autoSubagents === true && trust.autoSubagents === true) ? 'auto' : 'merge';
   } catch {
     return 'ask';
   }
@@ -1202,6 +1225,8 @@ const format = (decision, reason) => JSON.stringify({
 // returns the text to print ('' for nothing); never throws
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const CONFIG_REASON = 'Changing the autonomy setting needs your approval.';
+const TRUST_REASON = 'Changing the trust record, which lets autonomy level auto run on this machine, needs your approval.';
+const CLAUDE_REASON = 'Changing Claude Code settings, permissions, hooks or installed plugins needs your approval.';
 const READERS = new Set(['cat', 'type', 'less', 'more', 'head', 'tail', 'bat', 'get-content', 'gc', 'jq', 'grep',
   'select-string', 'ls', 'dir', 'test', 'test-path', 'stat']);
 
@@ -1212,32 +1237,86 @@ export function isConfigPath(file, cwd) {
   return /(^|\/)\.guidebook\/config\.json(:[^/]*)?[. ]*$/.test(full);
 }
 
-// true when a shell command mentions the config file and is not clearly a pure read
-export function referencesConfig(command) {
-  const text = String(command).toLowerCase().replace(/\\/g, '/');
-  if (!text.includes('.guidebook')) return false;
+// Files a shell command may only read without approval. dir: the text cannot involve the file without it;
+// refers: one part of the command names it; apart: the folder and the file are named in different places.
+const CONFIG_FILE = {
+  dir: /\.guidebook/,
+  refers: /\.guidebook\/config\.json|\.guidebook\/?[^\s]{0,40}[*?[$]/,
+  apart: (t) => t.includes('config.json') || /\.guidebook[^\s]{0,40}[*?[$]/.test(t),
+};
+const TRUST_FILE = {
+  dir: /guidebook/,
+  refers: /guidebook\/trust\.json|\.git\/(?:\S{0,40}\/)?guidebook\/\S{0,40}[*?[$]/,
+  apart: (t) => /(^|[\s/=>'"])trust\.json/.test(t),
+};
+const CLAUDE_DIR = /\.claude(?![\w-])/;
+const CLAUDE_FILES = [
+  {
+    dir: CLAUDE_DIR,
+    refers: /\.claude\/(?:settings[^\s/]*\.json|[^\s/]{0,40}[*?[$])/,
+    apart: (t) => /(^|[\s/=>'"])settings[^\s/]*\.json/.test(t),
+  },
+  { dir: CLAUDE_DIR, refers: /(^|[\s/=<>:,])\.claude\.json(?![\w-])/, apart: () => false },
+  { dir: CLAUDE_DIR, refers: /\.claude\/plugins(?![\w.-])/, apart: () => false },
+];
+
+// true when a shell command names the file and is not clearly a pure read
+function writesTo(command, { dir, refers, apart }) {
+  const text = String(command).toLowerCase().replace(/\\/g, '/').replace(/\/(\.\/)+/g, '/');
+  if (!dir.test(text)) return false;
   const chunks = text.split(/[;&|\n\r(){}`]/).map((x) => x.replace(/['"]/g, '').replace(/\/+/g, '/'));
   let found = false;
   for (const ch of chunks) {
-    if (!ch.includes('.guidebook')) continue;
-    const refers = /\.guidebook\/config\.json/.test(ch) || /\.guidebook\/?[^\s]{0,40}[*?[$]/.test(ch);
-    if (!refers) continue;
+    if (!refers.test(ch)) continue;
     found = true;
     const first = ch.split(/[\s\u200b]+/).find((x) => x) || '';
     if (!READERS.has(exeName(first)) || /[>]/.test(ch)) return true;
   }
-  // the folder and the file named in different places (cd .guidebook && ... config.json): unsure
-  if (!found) return text.includes('config.json') || /\.guidebook[^\s]{0,40}[*?[$]/.test(text);
-  return false;
+  return !found && apart(text);
 }
+export const referencesConfig = (command) => writesTo(command, CONFIG_FILE);
+const commandReason = (command) => {
+  if (referencesConfig(command)) return CONFIG_REASON;
+  if (writesTo(command, TRUST_FILE)) return TRUST_REASON;
+  return CLAUDE_FILES.some((f) => writesTo(command, f)) ? CLAUDE_REASON : null;
+};
+
+// lower case, forward slashes, no trailing dots, spaces or :stream in a name: Windows opens the same file
+const flatPath = (p) => p.replace(/\\/g, '/').replace(/\/+/g, '/').toLowerCase().split('/')
+  .map((x) => x.replace(/(?!^):.*$/, '').replace(/(?<=[^. ])[. ]+$/, '')).join('/');
+// the path with links resolved, as far as it exists
+function realPath(full) {
+  try {
+    return realpathSync.native(full);
+  } catch {
+    const up = dirname(full);
+    return up === full ? full : join(realPath(up), basename(full));
+  }
+}
+function pathReason(file, cwd) {
+  const full = resolve(cwd, String(file).replace(/\\/g, '/'));
+  for (const p of [full, realPath(full)]) {
+    if (isConfigPath(p, cwd)) return CONFIG_REASON;
+    const flat = flatPath(p);
+    if (/(^|\/)guidebook\/trust\.json$/.test(flat)) return TRUST_REASON;
+    if (/(^|\/)\.claude(\/settings[^/]*\.json|\.json|\/plugins\/.*)$/.test(flat)) return CLAUDE_REASON;
+  }
+  return null;
+}
+
+// a prompt may not appear under bypassPermissions, so what is asked at every level is blocked there
+const BYPASSED = 'Permission mode bypassPermissions may not show a prompt, so it is blocked.';
 
 export function run(raw, deps = {}) {
   let command = '';
   let editTool = false;
+  let bypass = false;
+  const ask = (reason) => (bypass ? format('deny', `${reason} ${BYPASSED}`) : format('ask', reason));
   try {
     if (typeof raw !== 'string' || !raw.trim()) return '';
     const input = JSON.parse(raw);
     if (!input || typeof input !== 'object') return '';
+    bypass = input.permission_mode === 'bypassPermissions';
     const tool = input.tool_name;
     if (EDIT_TOOLS.has(tool)) {
       editTool = true;
@@ -1246,7 +1325,8 @@ export function run(raw, deps = {}) {
         : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
       if (!file) return '';
       const where = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
-      return isConfigPath(file, where) ? format('ask', CONFIG_REASON) : '';
+      const reason = pathReason(file, where);
+      return reason ? ask(reason) : '';
     }
     if (tool !== undefined && tool !== 'Bash' && tool !== 'PowerShell') return '';
     const cmd = input.tool_input && input.tool_input.command;
@@ -1255,16 +1335,24 @@ export function run(raw, deps = {}) {
     if (command.length > MAX_LEN) throw new Error('command too long to inspect');
     const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
     const root = (deps.findRoot || findRoot)(cwd);
-    const level = (deps.readLevel || readLevel)(root);
-    const cfg = referencesConfig(command);
-    const res = (deps.classify || classify)(command, { level, cwd, ...gitContext(root) });
-    if (cfg && res.decision !== 'deny') return format('ask', CONFIG_REASON);
-    return res.decision === 'pass' ? '' : format(res.decision, res.reason);
+    // agent_id marks a subagent's call
+    const level = (deps.readLevel || readLevel)(root, input.agent_id != null);
+    const guarded = commandReason(command);
+    const judge = (at) => (deps.classify || classify)(command, { level: at, cwd, ...gitContext(root) });
+    const res = judge(level);
+    if (res.decision === 'deny') return format('deny', res.reason);
+    if (guarded) return ask(guarded);
+    if (res.decision === 'pass') return '';
+    if (bypass) {
+      const top = level === 'auto' ? res : judge('auto');
+      if (top.decision !== 'pass') return ask(top.reason);
+    }
+    return format('ask', res.reason);
   } catch {
-    // on any internal error, ask whenever git, gh or the .guidebook folder is involved
+    // on any internal error, ask whenever git, gh, .guidebook, .claude or the trust record is involved
     const text = editTool || !command ? (editTool && typeof raw === 'string' ? raw : '') : command;
-    const hit = editTool ? /\.guidebook/i.test(text) : /\b(git|gh)(\.exe)?\b/i.test(text) || /\.guidebook/i.test(text);
-    return hit ? format('ask', 'guard error, asking to be safe') : '';
+    const own = /\.guidebook|\.claude|trust\.json/i.test(text);
+    return own || (!editTool && /\b(git|gh)(\.exe)?\b/i.test(text)) ? ask('guard error, asking to be safe') : '';
   }
 }
 
