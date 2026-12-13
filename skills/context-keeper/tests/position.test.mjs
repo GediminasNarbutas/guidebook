@@ -221,3 +221,11 @@ test('readConfig accepts string paths and a valid autonomy', () => {
   write(root, '.guidebook/config.json', JSON.stringify({ autonomy: 'merge', decisionsPath: 'd.md', questionsPath: 'q.md' }));
   assert.deepEqual(readConfig(root), cfg({ autonomy: 'merge', decisionsPath: 'd.md', questionsPath: 'q.md' }));
 });
+
+test('readConfig accepts auto and reads AUTO as ask', () => {
+  const root = tmp();
+  write(root, '.guidebook/config.json', JSON.stringify({ autonomy: 'auto' }));
+  assert.equal(readConfig(root).autonomy, 'auto');
+  write(root, '.guidebook/config.json', JSON.stringify({ autonomy: 'AUTO' }));
+  assert.equal(readConfig(root).autonomy, 'ask');
+});
