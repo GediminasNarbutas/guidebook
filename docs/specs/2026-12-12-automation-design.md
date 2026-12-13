@@ -1,6 +1,6 @@
 # Guidebook full automation: design
 
-Status: approved by owner 2026-12-13 (decision 25) · piece 6 · release 0.5.0 · build plan `docs/plans/automation.plan.md` · revised 2026-12-13 after the M4 gate and red-team reviews (decisions 29 to 36; findings in `docs/specs/automation-runtime-check.md`) · from decisions 1 to 36 of that plan and contract facts (a) to (e) in `docs/specs/hook-contracts.md`, section PreToolUse
+Status: approved by owner 2026-12-13 (decision 25) · piece 6 · release 0.5.0 · build plan `docs/plans/automation.plan.md` · revised 2026-12-13 after the M4 gate and red-team reviews (decisions 29 to 37; findings in `docs/specs/automation-runtime-check.md`) · from decisions 1 to 37 of that plan and contract facts (a) to (e) in `docs/specs/hook-contracts.md`, section PreToolUse
 
 A fourth autonomy level, `auto`, above `merge`. Cell words: allowed (the guard is silent), asked (the guard prints `ask`), blocked (the guard prints `deny`). The guard never prints `allow`.
 
@@ -186,7 +186,7 @@ The path, flag and mutation names are written from the GitHub REST, GraphQL and 
 | A submodule | Has its own git directory, so no record |
 | A file committed at `guidebook/trust.json` or anywhere in the work tree | Ignored: only the common directory is read |
 | A copy of the whole folder with its `.git` | Carries the record (known limit) |
-| A project set to `push` or `merge` before 0.5.0 | Has no record, so after the update it reads as `ask` until the owner grants the level once on that clone (an edit the guard asks about). This changes its behaviour; open with the owner, see the plan's open questions |
+| A project set to `push` or `merge` before 0.5.0 | Has no record, so after the update it acts as `ask` until the owner grants the level once on that clone. The guard's ask reason names the missing record; a setup re-run writes it (the guard asks); the CHANGELOG and the session notice say how (decision 37) |
 
 ## 5 Hook-enforced and instruction-only
 
