@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.0
+
+- Autonomy level `auto`, above `merge`: push, pull request, merge after green CI, tag, release, deploy, workflow run and page publish without asking. It needs `"autonomy": "auto"` in the config and a trust record `<git folder>/guidebook/trust.json` on this machine, else it acts as `ask`.
+- `guidebook:setup` offers it once, after CI is green, and shows the allow lines you can paste.
+- Config key `autoSubagents`: subagents act at `merge` unless it is `true` in both the config and the trust record.
+- Rules 9 and 16 describe `auto`. The autonomy skill's approval suggestions moved to `skills/autonomy/approvals.md`.
+
+Stricter at the existing levels:
+
+- Guard: deleting a ref on a remote by push, a feature branch included, is asked at `push` and `merge` too.
+- Guard: `gh release delete`, `gh repo delete` and `archive`, `gh secret` and `gh variable` writes, and sensitive `gh api` and `gh repo edit` calls are asked at every level.
+- Guard: `gh workflow enable` and `disable`, `gh repo rename`, `sync` and `unarchive`, and `gh run cancel`, `rerun` and `delete` are now asked. `gh repo sync --force` is blocked.
+- Guard: edits of Claude settings files, `.claude.json`, installed plugins and the trust record are asked at every level. Running a plugin script with plain `node` passes.
+- Guard: under `bypassPermissions`, what is still asked at `auto` is blocked.
+
+Fixed:
+
+- Guard: `gh release new`, `gh pr new` and `gh repo new` are judged like their `create` commands.
+
 ## 0.4.0 - 2026-12-12
 
 - Visibility skill `guidebook:visibility`: harness map, a plan page next to each plan, artifact publish after a merge to the default branch (owner asked first), and a read-only control panel on 127.0.0.1.

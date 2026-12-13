@@ -29,7 +29,7 @@ What it writes:
 What it never does:
 
 - Overwrite an existing file
-- Write the autonomy setting from a script
+- Write the autonomy setting from a script, or raise it to `auto` unasked
 - Ask for a secret
 - Run `git config core.hooksPath`
 
@@ -73,7 +73,44 @@ Example, the rules used for this repository:
 
 - Replace `npm test` and `node skills/` with your project's own test command and script folder.
 - A rule for a script runner (`npm test`, `npm run`, `make`) covers whatever that script later becomes. Save one only for scripts you review.
-- Leave out push, pull request, merge, tag, `gh`, `docker` and `ssh`: they reach outside the folder and stay asked.
+- Leave out push, pull request, merge, tag, `gh`, `docker` and `ssh`: they reach outside the folder and stay asked. The one exception is the list under Full automation.
+
+## Full automation
+
+A fourth autonomy level, `auto`, above `merge`. `guidebook:setup` offers it once, after CI is green: "keep asking" (your level stays) or "run fully automatic".
+
+- Done unasked: push, pull requests, merge after green CI, tag, release, deploy, workflow runs, publishing plan pages.
+- Never changes: force-push, pushing to the default branch and skipping checks are blocked at every level.
+- Still asked: destructive actions (deleting a remote ref, a release or a repository, archiving, secrets and variables), any write that could weaken branch protection or security settings, Claude settings, permissions and plugins, the autonomy setting, new dependencies and a missing secret. Under `bypassPermissions` these are blocked, not asked.
+- This machine only: the config says `"autonomy": "auto"` and `<git folder>/guidebook/trust.json` holds `{ "autonomy": "auto" }`. A clone, a fork or another machine has no record and acts as `ask`.
+- Subagents act at `merge`. To give them `auto`, put `"autoSubagents": true` in the config and in the trust record.
+- Turn it on: say yes to setup's offer. The guard asks on both writes and you approve. In a `bypassPermissions` session it blocks them, so setup prints the line and the record and you write both.
+- Turn it back: set `autonomy` to `ask`, `push` or `merge` and delete the trust record.
+
+Claude Code's own prompt stays until you paste these lines into `permissions.allow` in `.claude/settings.local.json`. The agent never writes that file. With the `gh api` and `gh repo edit` lines, a risky write the guard does not list gets no second prompt, so protect the default branch on the server.
+
+```
+Bash(git push *)
+Bash(git tag *)
+Bash(gh pr create *)
+Bash(gh pr edit *)
+Bash(gh pr ready *)
+Bash(gh pr comment *)
+Bash(gh pr merge *)
+Bash(gh pr review *)
+Bash(gh pr view *)
+Bash(gh pr checks *)
+Bash(gh run list *)
+Bash(gh run view *)
+Bash(gh run watch *)
+Bash(gh release create *)
+Bash(gh release edit *)
+Bash(gh release upload *)
+Bash(gh workflow run *)
+Bash(gh api *)
+Bash(gh repo create *)
+Bash(gh repo edit *)
+```
 
 ## Pings
 
@@ -90,7 +127,7 @@ Estimates and limits: before a run expected to take over about a minute, the age
 
 - Map: `docs/plans/harness.plan.md` is generated from the rules, hooks, agents and config. Committed; never edited by hand.
 - Plan pages: each `docs/plans/<name>.plan.md` has a generated `<name>.plan.html` next to it, committed in the same commit as the plan change.
-- Artifact: after a plan merges to the default branch, the agent publishes the plan page as a private artifact, once you approve. You share it; the agent cannot. The slug and address are committed once in `.guidebook/artifacts.json`. The published version and hash are per machine, not committed.
+- Artifact: after a plan merges to the default branch, the agent publishes the plan page as a private artifact, once you approve, or unasked at `auto`. You share it; the agent cannot. The slug and address are committed once in `.guidebook/artifacts.json`. The published version and hash are per machine, not committed.
 - Panel: on request, the agent starts a local, read-only page on 127.0.0.1 (default port 4519) and gives you its address. It exits after 30 minutes without a request. Per machine; nothing is committed.
 
 ## Docs
@@ -99,3 +136,5 @@ Estimates and limits: before a run expected to take over about a minute, the age
 - Plan: [docs/plans/core.plan.md](docs/plans/core.plan.md)
 - Visibility design: [docs/specs/2026-12-10-visibility-design.md](docs/specs/2026-12-10-visibility-design.md)
 - Visibility plan: [docs/plans/visibility.plan.md](docs/plans/visibility.plan.md)
+- Full automation design: [docs/specs/2026-12-12-automation-design.md](docs/specs/2026-12-12-automation-design.md)
+- Full automation plan: [docs/plans/automation.plan.md](docs/plans/automation.plan.md)
