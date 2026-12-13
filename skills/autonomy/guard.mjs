@@ -3,13 +3,13 @@
 // Reads the hook JSON on stdin. Prints nothing for commands it does not object to,
 // or one JSON decision (ask | deny). It never prints allow. Always exits 0.
 // Editing .guidebook/config.json (the autonomy setting itself) always asks.
-// Level comes from <project>/.guidebook/config.json, key "autonomy" (ask | push | merge).
+// Level comes from <project>/.guidebook/config.json, key "autonomy" (ask | push | merge | auto).
 import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve, posix } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const LEVELS = ['ask', 'push', 'merge'];
+const LEVELS = ['ask', 'push', 'merge', 'auto'];
 const RANK = { pass: 0, ask: 1, deny: 2 };
 const MAX_LEN = 50000;
 const MAX_DEPTH = 5;
@@ -191,7 +191,7 @@ function tokenize(src, mode) {
 }
 
 // ---------------------------------------------------------------- findings
-// kind: deny | push | merge | tag (ask at every level) | unsure | firstpush
+// kind: deny | push | merge | tag (asked below auto) | destructive, unsure, firstpush (asked at every level)
 const F = (kind, action, label, extra = {}) => ({ kind, action, label, ...extra });
 
 const TEXT = new Set([
@@ -235,17 +235,18 @@ function scan(args, vs, vl) {
       const eq = t.indexOf('=');
       const name = (eq < 0 ? t.slice(2) : t.slice(2, eq)).toLowerCase();
       let value = eq < 0 ? null : t.slice(eq + 1);
-      if (eq < 0 && vl.has(name)) { value = args[i + 1] ? args[i + 1].v : null; i++; }
-      flags.push({ long: true, name, value });
+      let word = w;
+      if (eq < 0 && vl.has(name)) { word = args[i + 1]; value = word ? word.v : null; i++; }
+      flags.push({ long: true, name, value, word });
       continue;
     }
     const chars = t.slice(1);
     for (let k = 0; k < chars.length; k++) {
       const ch = chars[k];
       if (vs.has(ch)) {
-        let value = chars.slice(k + 1);
-        if (!value) { value = args[i + 1] ? args[i + 1].v : ''; i++; }
-        flags.push({ long: false, name: ch, value });
+        let value = chars.slice(k + 1), word = w;
+        if (!value) { word = args[i + 1]; value = word ? word.v : ''; i++; }
+        flags.push({ long: false, name: ch, value, word });
         break;
       }
       flags.push({ long: false, name: ch, value: null });
@@ -437,6 +438,10 @@ function parsePush(flags, pos, c, out) {
   const usable = current && current !== 'HEAD' ? current : null;
   push();
   if (tags || follow) out.push(F('tag', 'tag', 'Pushing tags'));
+  // --delete, -d, --prune or a :<dst> refspec removes a ref on the remote, tag or branch
+  if (del || flags.some((f) => f.long && pref(f.name, 'prune', 3)) || refs.some((x) => /^\+?:./.test(x.v))) {
+    out.push(F('destructive', 'ref-delete', 'Deleting a ref on a remote'));
+  }
 
   const defaultPush = (branch, deleting) => {
     if (deleting) { out.push(F('deny', 'default-branch-delete', 'Deleting the default branch')); return; }
@@ -499,6 +504,64 @@ function parseTag(flags, pos, out) {
 }
 
 // ---------------------------------------------------------------- gh
+// The sensitive list: section 2 of docs/specs/2026-12-12-automation-design.md. Any write here is destructive.
+const API_VAL = [S('XfFHqtp'), L('method field raw-field input header jq template preview cache hostname repo')];
+const API_REPO = /^(?:repos\/[^/]+\/[^/]+|repositories\/[^/]+)$/;
+const API_SENSITIVE = new RegExp('^(?:(?:repos/[^/]+/[^/]+|repositories/[^/]+)/(?:branches/.+/(?:protection|rename)'
+  + '|rulesets|vulnerability-alerts|automated-security-fixes|private-vulnerability-reporting|code-scanning|secret-scanning'
+  + '|actions/(?:permissions|secrets|variables)|environments|git/refs|contents|merges|pulls/[^/]+/merge|merge-upstream'
+  + '|collaborators|transfer|keys|hooks)|orgs/[^/]+/rulesets)(?:/|$)');
+const API_FIELD = /^(?:visibility|private|default_branch|archived)$|^security_and_analysis(?:\[|$)/i;
+const MUTATION = /\b(?:createRef|updateRefs?|deleteRef|createCommitOnBranch|mergeBranch|(?:create|update|delete)(?:BranchProtectionRule|RepositoryRuleset|Environment))\b/i;
+const DELETE_MUTATION = /\bdelete[A-Z]\w*/;
+const EDIT_SENSITIVE = /^--(visibility|accept-visibility-change-consequences|enable-advanced-security|enable-secret-scanning|enable-secret-scanning-push-protection|default-branch)(=|$)/i;
+// scheme and host, /api/v3, query, extra slashes and case do not change which endpoint is called
+const apiPath = (v) => v.replace(/^[a-z]+:\/\/[^/]*(\/api\/v3)?/i, '').replace(/[?#].*$/, '')
+  .replace(/\/+/g, '/').replace(/^\/|\/$/g, '').toLowerCase();
+// a path built at run time, or spelled so that it names another endpoint than it reads
+const unreadablePath = (w) => {
+  const p = w.v.replace(/[?#].*$/, '').replace(/\{(owner|repo|branch)\}/g, 'x');
+  return w.dyn || (!w.lit && /[$`*[\]{}%]/.test(p)) || /(^|\/)\.\.(\/|$)|%[0-9a-f]{2}/i.test(p);
+};
+
+function parseApi(args, out) {
+  const t = args.map((w) => w.v);
+  const { flags, pos } = scan(args, ...API_VAL);
+  const [target, ...extra] = pos.slice(pos.findIndex((w) => w.v.toLowerCase() === 'api') + 1);
+  const value = (f) => ({ text: String(f.value ?? '').replace(/^=/, ''), dyn: Boolean(f.word?.dyn), lit: f.word?.lit !== false });
+  const methods = flags.filter((f) => f.name === 'X' || f.name === 'method').map(value);
+  const fields = flags.filter((f) => ['f', 'F', 'field', 'raw-field'].includes(f.name)).map((f) => {
+    const v = value(f);
+    const eq = v.text.indexOf('=');
+    return { ...v, key: eq < 0 ? v.text : v.text.slice(0, eq), val: eq < 0 ? '' : v.text.slice(eq + 1) };
+  });
+  const input = flags.some((f) => f.name === 'input');
+  const method = methods.length ? methods[methods.length - 1].text.toUpperCase() : null;
+  const write = method ? method !== 'GET'
+    : input || fields.length > 0 || t.some((a) => /^(--field|--raw-field|--input)(=|$)/.test(a) || /^-[fF]/.test(a));
+  const path = apiPath(target ? target.v : '');
+  // only the literal spelling gets the read-only query pass below
+  const literalGql = t.slice(1).find((a) => !a.startsWith('-')) === 'graphql' && target?.v === 'graphql';
+  const risky = () => out.push(F('destructive', 'api-write',
+    'Calling gh api to delete, to change protection, access or security, or with a request the guard cannot read,'));
+  const plainWrite = () => out.push(F('tag', 'api-write', 'Calling a write endpoint with gh api'));
+
+  if (literalGql || path === 'graphql') {
+    const unreadable = input || extra.some((w) => !w.lit)
+      || fields.some((f) => (f.key === 'query' && (f.dyn || f.val.startsWith('@'))) || (f.dyn && !/^[\w[\]]+=/.test(f.text)));
+    if (unreadable) return risky();
+    if (!write) return;
+    if (literalGql && !method && !t.some((a) => /mutation/i.test(a) || /=@/.test(a))) return;
+    const named = fields.some((f) => f.key === 'query' && (MUTATION.test(f.val) || DELETE_MUTATION.test(f.val)));
+    return method === 'DELETE' || named ? risky() : plainWrite();
+  }
+  if (!write) return;
+  const sensitive = input || method === 'DELETE' || !target || unreadablePath(target)
+    || methods.some((m) => m.dyn || !m.lit) || fields.some((f) => f.dyn) || extra.some((w) => !w.lit)
+    || API_SENSITIVE.test(path) || (API_REPO.test(path) && fields.some((f) => API_FIELD.test(f.key)));
+  return sensitive ? risky() : plainWrite();
+}
+
 function parseGh(args, out) {
   const t = args.map((w) => w.v);
   if (args.some(isSplat)) out.push(F('unsure', 'splat', UNRESOLVED_ARGS));
@@ -521,41 +584,25 @@ function parseGh(args, out) {
     } else if (v === 'review' && (has('--approve', '-a') || t.some((a) => /^--approve=/i.test(a)))) {
       out.push(F('merge', 'pr-approve', 'Approving a pull request'));
     }
-  } else if (g === 'release' && ['create', 'edit', 'delete', 'upload', 'delete-asset'].includes(v)) {
+  } else if (g === 'release' && ['create', 'edit', 'upload'].includes(v)) {
     out.push(F('tag', 'release', 'Creating or changing a release'));
-  } else if (g === 'workflow' && v === 'run') {
-    out.push(F('tag', 'workflow-run', 'Running a workflow'));
-  } else if (g === 'repo' && ['create', 'delete', 'edit'].includes(v)) {
+  } else if (g === 'release' && ['delete', 'delete-asset'].includes(v)) {
+    out.push(F('destructive', 'release', 'Deleting a release or its asset'));
+  } else if (g === 'workflow' && ['run', 'enable', 'disable'].includes(v)) {
+    out.push(F('tag', 'workflow-run', `Running or switching a workflow (gh workflow ${v})`));
+  } else if (g === 'run' && ['cancel', 'rerun', 'delete'].includes(v)) {
+    out.push(F('tag', 'workflow-run', `Changing a workflow run (gh run ${v})`));
+  } else if ((g === 'secret' || g === 'variable') && ['set', 'delete', 'remove'].includes(v)) {
+    out.push(F('destructive', 'repo-change', `Changing a secret or variable (gh ${g} ${v})`));
+  } else if (g === 'repo' && ['delete', 'archive'].includes(v)) {
+    out.push(F('destructive', 'repo-change', `Deleting or archiving a repository (gh repo ${v})`));
+  } else if (g === 'repo' && v === 'sync' && t.some((a) => /^--force(=(?!false$).*)?$/i.test(a))) {
+    out.push(F('deny', 'force-push', 'Force-syncing a repository (gh repo sync --force)'));
+  } else if (g === 'repo' && ['edit', 'sync'].includes(v) && (args.some((w) => !w.lit) || (v === 'edit' && t.some((a) => EDIT_SENSITIVE.test(a))))) {
+    out.push(F('destructive', 'repo-change', `Changing visibility, a security setting or the default branch, or unreadable arguments (gh repo ${v}),`));
+  } else if (g === 'repo' && ['create', 'edit', 'rename', 'sync', 'unarchive'].includes(v)) {
     out.push(F('tag', 'repo-change', `Changing a repository (gh repo ${v})`));
-  } else if (g === 'api') {
-    let method = null, field = false;
-    for (let i = 0; i < t.length; i++) {
-      const a = t[i];
-      if ((a === '-X' || a.toLowerCase() === '--method') && t[i + 1]) method = t[i + 1].toUpperCase();
-      else if (/^-X./.test(a)) method = a.slice(2).toUpperCase();
-      else if (/^--method=/i.test(a)) method = a.slice(9).toUpperCase();
-      else if (/^(--field|--raw-field|--input)(=|$)/.test(a) || /^-[fF]/.test(a)) field = true;
-    }
-    const graphql = t.slice(1).find((a) => !a.startsWith('-')) === 'graphql';
-    if (graphql) {
-      // a query read from a file, built by the shell, or sent with --input cannot be inspected
-      let unresolved = false;
-      for (let i = 0; i < args.length; i++) {
-        const a = t[i];
-        if (/^--input(=|$)/.test(a)) unresolved = true;
-        let tok = null, w = args[i];
-        if (/^(-[fF]|--(raw-)?field)$/.test(a) && args[i + 1]) { tok = t[i + 1]; w = args[i + 1]; }
-        else if (/^-[fF]./.test(a)) tok = a.slice(2);
-        else if (/^--(raw-)?field=/.test(a)) tok = a.slice(a.indexOf('=') + 1);
-        if (tok !== null && /^query=/.test(tok) && w.dyn) unresolved = true;
-      }
-      if (unresolved) { out.push(F('tag', 'api-write', 'Calling gh api graphql with a query the guard cannot read')); return; }
-    }
-    const write = method ? method !== 'GET' : field;
-    if (!write) return;
-    if (graphql && !t.some((a) => /mutation/i.test(a) || /=@/.test(a)) && !method) return;
-    out.push(F('tag', 'api-write', 'Calling a write endpoint with gh api'));
-  }
+  } else if (g === 'api') parseApi(args, out);
 }
 
 // ---------------------------------------------------------------- walking the command
@@ -994,8 +1041,9 @@ function evalSegment(words, c, depth, weak, out) {
 function decide(f, level) {
   let decision;
   if (f.kind === 'deny') decision = 'deny';
-  else if (f.kind === 'merge') decision = level === 'merge' ? 'pass' : 'ask';
+  else if (f.kind === 'merge') decision = level === 'merge' || level === 'auto' ? 'pass' : 'ask';
   else if (f.kind === 'push') decision = level === 'ask' ? 'ask' : 'pass';
+  else if (f.kind === 'tag') decision = level === 'auto' ? 'pass' : 'ask';
   else decision = 'ask';
   const where = `autonomy level '${level}', set in ${CFG}, key autonomy`;
   let reason = null;
@@ -1005,7 +1053,8 @@ function decide(f, level) {
     if (f.kind === 'deny') {
       reason = `${f.label} was found inside a quoted or wrapped string and is normally always blocked, so it needs your approval instead (${where}).`;
       decision = 'ask';
-    } else if (f.kind === 'tag') reason = `${f.label} always needs your approval, at any autonomy level (${where}).`;
+    } else if (f.kind === 'tag') reason = `${f.label} needs your approval below autonomy level 'auto' (${where}).`;
+    else if (f.kind === 'destructive') reason = `${f.label} needs your approval at every autonomy level, as it can destroy something or weaken protection (${where}).`;
     else if (f.kind === 'firstpush') reason = `${f.label}, so it needs your approval at every autonomy level (${where}).`;
     else if (f.kind === 'unsure') reason = `${f.label}, so it needs your approval (${where}).`;
     else reason = `${f.label} needs your approval at ${where}.`;
@@ -1081,7 +1130,8 @@ export function classify(command, opts = {}) {
   let best = { decision: 'pass', action: null, reason: null };
   for (const f of out) {
     const d = decide(f, level);
-    if (RANK[d.decision] > RANK[best.decision]) best = d;
+    // among equal asks, the destructive one gives the reason
+    if (RANK[d.decision] > RANK[best.decision] || (f.kind === 'destructive' && d.decision === best.decision)) best = d;
   }
   return best;
 }
@@ -1102,7 +1152,7 @@ export function readLevel(root) {
     const raw = readFileSync(join(root, '.guidebook', 'config.json'), 'utf8').replace(/^﻿/, '');
     const j = JSON.parse(raw);
     const v = j && typeof j === 'object' && !Array.isArray(j) ? j.autonomy : undefined;
-    return LEVELS.includes(v) ? v : 'ask';
+    return v !== 'auto' && LEVELS.includes(v) ? v : 'ask';
   } catch {
     return 'ask';
   }

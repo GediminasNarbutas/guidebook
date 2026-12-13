@@ -369,10 +369,11 @@ for (const cmd of [
   'gh repo sync owner/fork', 'gh repo sync --force=false', 'gh repo unarchive o/r', 'gh run cancel 1', 'gh run rerun 1',
   'gh run delete 1', 'gh repo edit --description x', 'gh release create v1 --notes x', 'gh repo create o/r --private',
   'gh api -X POST repos/o/r/issues/1/comments -f body=hi', 'gh api -X PATCH repos/o/r -f description=x',
-  'gh api repos/{owner}/{repo}/issues -f title=x', 'gh api -X POST repos/o/r/labels -f name=x',
+  'gh api "repos/{owner}/{repo}/issues" -f title=x', 'gh api -X POST repos/o/r/labels -f name=x',
   "gh api graphql -f query='mutation { addComment(input: {}) { clientMutationId } }'",
 ]) ROWS.push([TAGGY, cmd]);
 ROWS.push(
+  [ASKALL, 'gh api repos/{owner}/{repo}/issues -f title=x', {}, 'unquoted braces: unresolved, as before'],
   [ASKALL, 'gh api -X PUT repos/o/r/pulls/1/merge'],
   [MERGY, 'gh pr merge 1 --delete-branch'],
   [DENY, 'gh repo sync --force'],
