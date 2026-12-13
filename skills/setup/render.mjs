@@ -1,5 +1,5 @@
-// Turns setup answers and templates into new project files. Never writes .guidebook/config.json,
-// never overwrites a file, never passes an answer to a shell.
+// Turns setup answers and templates into new project files. Never writes .guidebook/config.json, the trust
+// record, Claude settings, .claude.json or a plugin file, never overwrites a file, never passes an answer to a shell.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -369,12 +369,17 @@ function part(p) {
   return resolvePins(fs.readFileSync(path.join(TEMPLATES, p), 'utf8').replace(/\r\n/g, '\n'));
 }
 
-// Refuses the config file (any case or slash style) and any path outside the project.
+// The owner's files besides the config: the grant of auto, Claude settings and installed plugins.
+const OWNER_FILE = /(^|\/)(guidebook\/trust\.json|\.claude\.json|\.claude\/(settings[^/]*\.json|plugins(\/.*)?))$/;
+// Refuses the config and the owner's files (any case or slash style) and any path outside the project.
 function safePath(rel, projectDir) {
   const root = path.resolve(projectDir);
   const full = path.resolve(root, String(rel).replace(/\\/g, '/'));
   const flat = full.replace(/\\/g, '/').replace(/\/+/g, '/').toLowerCase();
   if (/(^|\/)\.guidebook\/config\.json(:[^/]*)?[. ]*$/.test(flat)) throw new Error('render never writes .guidebook/config.json');
+  // Windows opens the same file with trailing dots, spaces or a :stream
+  const plain = flat.split('/').map((x) => x.replace(/(?!^):.*$/, '').replace(/(?<=[^. ])[. ]+$/, '')).join('/');
+  if (OWNER_FILE.test(plain)) throw new Error(`render never writes ${rel}`);
   const rel2 = path.relative(root, full);
   if (!rel2 || rel2.startsWith('..') || path.isAbsolute(rel2)) throw new Error(`path is outside the project: ${rel}`);
   return full;
