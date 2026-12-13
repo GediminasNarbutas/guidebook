@@ -3,7 +3,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 export const MAX_POSITION = 1500;
-const AUTONOMY = ['ask', 'push', 'merge'];
+const AUTONOMY = ['ask', 'push', 'merge', 'auto'];
 const DEFAULTS = { autonomy: 'ask', planPath: 'docs/PLAN.md', questionsPath: 'docs/OPEN-QUESTIONS.md' };
 
 export function findProjectRoot(cwd) {
