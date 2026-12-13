@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guidebook Full Automation Design</title>
+<meta name="claude:search" content="Design for piece 6 of Guidebook, full automation, approved by the owner on 2026-12-13. A fourth autonomy level, auto, above merge: the actions per level, the sensitive list that is asked at every level, config validation, the per-machine trust record, what the hook enforces, the allow lines, subagents and how to turn it back. The build plan is docs/plans/automation.plan.md.">
+<style>
+/* Layout idea: one reading column, each section = one picture plus a few short facts. Colour groups the kind of thing. */
+:root{
+  --bg:#f4f5f8; --surface:#ffffff; --ink:#161b2e; --muted:#5a6079; --line:#d5d8e3;
+  --accent:#2740c9;
+  --fable:#7a3fd1; --opus:#c2600a; --sonnet:#0b7f86; --haiku:#3c8a2e;
+  --fable-bg:#efe6fb; --opus-bg:#fdeeda; --sonnet-bg:#dcf3f3; --haiku-bg:#e4f3de;
+  --warn:#b3261e; --warn-bg:#fbe6e4;
+  --display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#11141f; --surface:#1a1f30; --ink:#e9ebf5; --muted:#a2a8c0; --line:#323951;
+    --accent:#8fa2ff;
+    --fable:#c09bf5; --opus:#f2a55a; --sonnet:#5fd0d6; --haiku:#8fd47e;
+    --fable-bg:#2c2147; --opus-bg:#3d2a12; --sonnet-bg:#103437; --haiku-bg:#1c3516;
+    --warn:#ff8a80; --warn-bg:#43201d;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#11141f; --surface:#1a1f30; --ink:#e9ebf5; --muted:#a2a8c0; --line:#323951;
+  --accent:#8fa2ff;
+  --fable:#c09bf5; --opus:#f2a55a; --sonnet:#5fd0d6; --haiku:#8fd47e;
+  --fable-bg:#2c2147; --opus-bg:#3d2a12; --sonnet-bg:#103437; --haiku-bg:#1c3516;
+  --warn:#ff8a80; --warn-bg:#43201d;
+}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5;overflow-wrap:break-word}
+main{max-width:920px;margin:0 auto;padding:40px 20px 72px;display:flex;flex-direction:column;gap:44px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:2.3rem;font-weight:700}
+h2{font-size:1.45rem;font-weight:700}
+h3{font-size:1rem;font-weight:500}
+p{margin:0;max-width:65ch}
+.muted{color:var(--muted)}
+header{display:flex;flex-direction:column;gap:12px}
+.status{display:flex;flex-wrap:wrap;gap:8px}
+.pill{font-family:var(--mono);font-size:.78rem;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface)}
+.pill.ok{border-color:var(--haiku);color:var(--haiku);background:var(--haiku-bg)}
+section{display:flex;flex-direction:column;gap:16px;min-width:0}
+.strike{background:var(--warn-bg);border:1px solid var(--warn);color:var(--ink);border-radius:8px;padding:12px 14px;font-size:.95rem}
+.note{background:var(--sonnet-bg);border:1px solid var(--sonnet);color:var(--ink);border-radius:8px;padding:12px 14px;font-size:.95rem}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:.92rem;min-width:420px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:.75rem;font-weight:500;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+tr:last-child td{border-bottom:0}
+.d{display:inline-block;font-family:var(--mono);font-size:.78rem;padding:2px 9px;border-radius:999px;border:1.5px solid;white-space:nowrap}
+.d.allow{color:var(--haiku);background:var(--haiku-bg)}
+.d.ask{color:var(--opus);background:var(--opus-bg)}
+.d.deny{color:var(--warn);background:var(--warn-bg)}
+.d.info{color:var(--fable);background:var(--fable-bg)}
+code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card p{font-size:.9rem;color:var(--muted)}
+.card ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:.93rem}
+.ask-box{border:2px solid var(--accent);border-radius:10px;padding:18px;background:var(--surface);display:flex;flex-direction:column;gap:10px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ans{border:1.5px solid;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.ans b{font-family:var(--mono);font-size:.75rem;font-weight:500}
+.ans span{font-family:var(--display);font-size:1.15rem;font-weight:700}
+.ans small{font-size:.85rem;color:var(--ink)}
+.t-fable{border-color:var(--fable);background:var(--fable-bg)} .t-fable b{color:var(--fable)}
+.t-sonnet{border-color:var(--sonnet);background:var(--sonnet-bg)} .t-sonnet b{color:var(--sonnet)}
+.t-opus{border-color:var(--opus);background:var(--opus-bg)} .t-opus b{color:var(--opus)}
+.t-haiku{border-color:var(--haiku);background:var(--haiku-bg)} .t-haiku b{color:var(--haiku)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.grp{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;font-size:.88rem;min-width:0}
+.grp h3{font-weight:600}
+.grp p{color:var(--muted);font-size:.85rem}
+.props{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.prop{background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--accent);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.prop b{font-family:var(--mono);font-size:.8rem;color:var(--accent)}
+.prop p{font-size:.9rem}
+.prop .why{color:var(--muted)}
+.prop.first{border-left-color:var(--warn);grid-column:1/-1}
+.prop.first b{color:var(--warn)}
+.mil{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px}
+.mil div{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:8px;padding:10px;font-size:.85rem}
+.mil b{display:block;font-family:var(--mono);font-size:.75rem;color:var(--muted);font-weight:500}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+/* diagrams */
+figure{margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.fig{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:10px}
+.fig svg{display:block;width:100%;min-width:600px;height:auto;color:var(--ink);font-family:var(--body)}
+figcaption{font-size:.88rem;color:var(--muted)}
+svg text{fill:currentColor;font-size:13px}
+svg .t{font-weight:600}
+svg .s{font-size:11.5px;opacity:.8}
+svg .l{font-size:11px;font-family:var(--mono)}
+svg .ar{stroke:currentColor;stroke-width:1.6;fill:none}
+svg .dash{stroke-dasharray:5 4}
+svg .b{stroke-width:1.6;rx:8}
+svg .f{fill:var(--fable-bg);stroke:var(--fable)}
+svg .o{fill:var(--opus-bg);stroke:var(--opus)}
+svg .n{fill:var(--sonnet-bg);stroke:var(--sonnet)}
+svg .h{fill:var(--haiku-bg);stroke:var(--haiku)}
+svg .w{fill:var(--warn-bg);stroke:var(--warn)}
+svg .p{fill:var(--surface);stroke:var(--line)}
+svg .zone{fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:6 5}
+@media (max-width:700px){
+  .three,.props,.two{grid-template-columns:1fr}
+  h1{font-size:1.8rem}
+}
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <div class="status"><span class="pill ok">approved 2026-12-13</span><span class="pill">piece 6</span><span class="pill">release 0.5.0</span></div>
+  <h1>Guidebook full automation</h1>
+  <p>A fourth autonomy level, <code>auto</code>, above <code>merge</code>. Cell words: allowed (the guard is silent), asked (the guard prints <code>ask</code>), blocked (the guard prints <code>deny</code>). The guard never prints <code>allow</code>.</p>
+</header>
+
+<section>
+  <h2>Contract caveats</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Fact</th><th>What this design may claim</th></tr></thead>
+    <tbody>
+      <tr><td>(a) hook <code>ask</code> and <code>deny</code> hold over a settings allow rule</td><td>Claimed. Observed for <code>ask</code>, documented for both</td></tr>
+      <tr><td>(b) hook <code>ask</code> prompts in <code>default</code>, <code>acceptEdits</code> and auto mode</td><td>Claimed for these modes only</td></tr>
+      <tr><td>(b) hook <code>ask</code> under <code>bypassPermissions</code></td><td>Unknown, so &quot;still asked&quot; is not claimed for this mode. Instead, when <code>permission_mode</code> is <code>bypassPermissions</code>, the guard prints <code>deny</code> for the items still asked at <code>auto</code>: every row of section 1 with &quot;asked&quot; in the <code>auto</code> column, and a guard error (decisions 13, 21, fact (d)). This holds at every level. An ask that exists only because the level is below <code>auto</code> (push, pull request, merge, tag, release, workflow run and the like) stays an ask, with no claim that it prompts in that mode</td></tr>
+      <tr><td>(c) <code>agent_id</code> is present for a subagent, absent for the main session</td><td>Observed, not documented. If a Claude Code version drops the field, a subagent is judged as the main session. The subagent rule in section 7 is best effort; one M4 runtime row checks it (decision 17)</td></tr>
+      <tr><td>(d) the input carries <code>permission_mode</code></td><td>Used for decision 13 only. A missing or other value changes nothing</td></tr>
+      <tr><td>(e) allow-rule syntax</td><td><code>Bash(&lt;prefix&gt; *)</code>. The PowerShell form is not in the contract</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>1 Actions by level</h2>
+  <p>&quot;Enforced by&quot;: hook (<code>skills/autonomy/guard.mjs</code>), instruction (rules 9 and 16, skill text), server (branch protection on GitHub).</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Action</th><th><code>ask</code></th><th><code>push</code></th><th><code>merge</code></th><th><code>auto</code></th><th>Enforced by</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td>Local commit</td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td>hook (silent)</td><td>Stays in the repository. <code>--no-verify</code> is in the always-blocked set</td></tr>
+      <tr><td>Push a feature branch</td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td>hook</td><td>Below <code>push</code> the owner decides each outward step</td></tr>
+      <tr><td>Open or update a pull request</td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td>hook</td><td>Same</td></tr>
+      <tr><td>Merge a pull request</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td>hook; &quot;only after green CI&quot; is instruction plus server</td><td>Below <code>merge</code> the owner decides each merge (decision 8 for CI)</td></tr>
+      <tr><td><code>gh pr review --approve</code></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td>hook</td><td>Treated as a merge step, as today</td></tr>
+      <tr><td>Create or push a tag; local <code>git tag -d</code></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td>hook</td><td>Below <code>auto</code> a tag starts a release, so the owner decides (decision 6)</td></tr>
+      <tr><td><code>gh release create</code>, <code>edit</code>, <code>upload</code></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td>hook</td><td>Same</td></tr>
+      <tr><td>Delete a ref on a remote by push, tag or branch (<code>--delete</code>, <code>-d</code>, <code>:&lt;dst&gt;</code>)</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>Destructive on the remote; the guard cannot tell a tag from a branch (decisions 6, 15). Stricter than 0.4.0 at <code>push</code> and <code>merge</code> for a feature branch. Deleting the default branch stays blocked</td></tr>
+      <tr><td><code>gh release delete</code>, <code>delete-asset</code></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>Destructive on the remote (decision 6)</td></tr>
+      <tr><td><code>gh workflow enable</code>, <code>disable</code>; <code>gh repo rename</code>, <code>sync</code> without <code>--force</code>, <code>unarchive</code>; <code>gh run cancel</code>, <code>rerun</code>, <code>delete</code></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td>hook</td><td>Outward writes the guard did not classify before 0.5.0 (decision 20)</td></tr>
+      <tr><td><code>gh secret</code> and <code>gh variable</code> writes; <code>gh repo archive</code></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>Destructive by decision 20</td></tr>
+      <tr><td><code>gh workflow run</code></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td>hook</td><td>Below <code>auto</code> the owner decides each run</td></tr>
+      <tr><td>Deploy command of the project</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td>instruction</td><td>The hook cannot know a project's deploy command; rule 9 says ask below <code>auto</code></td></tr>
+      <tr><td>Publish an artifact page</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td>instruction</td><td>Done through an artifact tool the hook does not watch; the visibility skill says ask below <code>auto</code></td></tr>
+      <tr><td><code>gh repo create</code></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td>hook</td><td>Below <code>auto</code> the owner decides; not destructive</td></tr>
+      <tr><td><code>gh repo edit</code>, no sensitive flag</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td>hook</td><td>Same</td></tr>
+      <tr><td><code>gh repo edit</code>, sensitive flag (section 2)</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>Changes visibility or a security feature (decision 6, follow-up)</td></tr>
+      <tr><td><code>gh repo delete</code></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>Destructive (decision 6)</td></tr>
+      <tr><td><code>gh api</code> write, plain</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td>hook</td><td>Below <code>auto</code> the owner decides</td></tr>
+      <tr><td><code>gh api</code> write, sensitive or unreadable (section 2)</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>May weaken protection or security, delete, or put a commit on the default branch without a push</td></tr>
+      <tr><td>First push of a default branch</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>The guard cannot confirm the remote lacks the branch</td></tr>
+      <tr><td>A command the guard cannot resolve</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>The guard cannot tell what runs. Blocked instead when its text carries an always-blocked marker</td></tr>
+      <tr><td>Edit of <code>.guidebook/config.json</code></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>The autonomy setting changes only with the owner's approval (decisions 1, 2)</td></tr>
+      <tr><td>Edit of the trust record</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>It is the owner's grant of <code>auto</code> on this machine (decision 4)</td></tr>
+      <tr><td>Edit of a Claude settings file, of <code>.claude.json</code>, or under a <code>.claude/plugins/</code> folder</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook for the files in section 5; instruction for the rest</td><td>Settings, permissions, hooks and the installed guard are the owner's (decisions 1, 19, rule 16)</td></tr>
+      <tr><td>Run a plugin script: plain <code>node &lt;script under .claude/plugins/&gt; args</code></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td>hook (silent)</td><td>Running is not an edit; the skills run their own scripts this way (decision 27)</td></tr>
+      <tr><td>Always-blocked set: force-push, <code>gh repo sync --force</code>, push to the default branch, skipped checks</td><td><span class="d deny">blocked</span></td><td><span class="d deny">blocked</span></td><td><span class="d deny">blocked</span></td><td><span class="d deny">blocked</span></td><td>hook; server as backstop</td><td>Never done by the agent at any level; the owner can run it. <code>gh repo sync --force</code> overwrites a remote branch like a force-push (decision 22)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Not changed by <code>auto</code>: every <code>deny</code> row, every unresolved or unsure row of the 0.3.2 hardening, the stop conditions of rules 2 and 15 (decision 7).</p>
+</section>
+
+<section>
+  <h2>2 Sensitive list</h2>
+  <p>A <code>gh api</code> call is a write when its method is not GET, or when it has a field or <code>--input</code> and no method. At <code>auto</code> a write passes unless a row below matches. Every match is kind <code>destructive</code>: asked at every level.</p>
+  <p>Matching: case-insensitive; the host (<code>https://api.github.com</code>, <code>https://&lt;host&gt;/api/v3</code>), a leading slash and the query string are dropped first; <code>{owner}</code>, <code>{repo}</code>, <code>{branch}</code> count as path segments. The guard cannot tell a strengthening from a weakening, so any write on a listed path asks.</p>
+  <p>REST paths, any write method (PUT, PATCH, POST, DELETE):</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Pattern</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/branches/&lt;b&gt;/protection</code> and everything under it</td><td>Branch protection: required status checks, admin enforcement, required reviews, signatures, restrictions</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/rulesets</code>, <code>repos/&lt;o&gt;/&lt;r&gt;/rulesets/&lt;id&gt;</code>, <code>orgs/&lt;org&gt;/rulesets</code> and under</td><td>Rulesets protect branches and tags</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/vulnerability-alerts</code></td><td>Security setting</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/automated-security-fixes</code></td><td>Security setting</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/private-vulnerability-reporting</code></td><td>Security setting</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/code-scanning/</code> and under</td><td>Code scanning setup and alert state</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/secret-scanning/</code> and under</td><td>Secret scanning alert state</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/actions/permissions</code> and under</td><td>Which actions and workflows may run, and with what token rights</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/environments</code> and under</td><td>Environments and their protection rules</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/git/refs</code> and under</td><td>Creates, moves or deletes a ref without a push</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/contents/</code> and under</td><td>Creates a commit on a branch without a push</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/merges</code></td><td>Merges into a branch without a push</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/pulls/&lt;n&gt;/merge</code></td><td>A merge through the API; with the <code>gh api</code> line pasted nothing else stands in front of an admin bypass (decision 23). <code>gh pr merge</code> is unchanged</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/merge-upstream</code></td><td>Moves a branch without a push</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/branches/&lt;b&gt;/rename</code></td><td>Renames a branch, the default one included</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/collaborators</code> and under</td><td>Who can write to the repository</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/transfer</code></td><td>Gives the repository away</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/keys</code> and under</td><td>Deploy keys: push access</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/hooks</code> and under</td><td>Webhooks: sends repository events elsewhere</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/actions/secrets</code>, <code>repos/&lt;o&gt;/&lt;r&gt;/actions/variables</code> and under</td><td>Secrets and variables the workflows run with</td></tr>
+    </tbody>
+  </table></div>
+  <p>Rows from <code>merge-upstream</code> down are decision 14.</p>
+  <p>Fields, on any write to <code>repos/&lt;o&gt;/&lt;r&gt;</code> (<code>-f</code>, <code>-F</code>, <code>--field</code>, <code>--raw-field</code>, key read before <code>=</code>):</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field key</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td><code>visibility</code>, <code>private</code></td><td>Makes the repository public or private</td></tr>
+      <tr><td><code>security_and_analysis</code> and any key starting with <code>security_and_analysis[</code></td><td>Turns secret scanning, push protection or advanced security on or off</td></tr>
+      <tr><td><code>default_branch</code></td><td>Changes which branch is protected as the default (decision 14)</td></tr>
+      <tr><td><code>archived</code></td><td>Makes the repository read-only (decision 14)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Methods and unreadable calls:</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Pattern</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td><code>-X DELETE</code>, <code>--method DELETE</code>, <code>--method=DELETE</code>, <code>-XDELETE</code>, on any path</td><td>Deletion on the remote</td></tr>
+      <tr><td>A write with <code>--input</code></td><td>The body is not on the command line</td></tr>
+      <tr><td>A write whose path, method or field is built at run time (<code>$</code>, a substitution, a glob, a splat)</td><td>The guard cannot read it</td></tr>
+      <tr><td><code>gh api graphql</code> whose <code>query</code> field is built at run time or read from a file (<code>query=@file</code>)</td><td>The guard cannot read the query (today's finding, moved to <code>destructive</code>)</td></tr>
+    </tbody>
+  </table></div>
+  <p>GraphQL mutation names, matched as whole words anywhere in a readable <code>query</code> field (an alias does not hide the name):</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Names</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td><code>createRef</code>, <code>updateRef</code>, <code>updateRefs</code>, <code>deleteRef</code></td><td>Refs without a push</td></tr>
+      <tr><td><code>createCommitOnBranch</code>, <code>mergeBranch</code></td><td>A commit on a branch without a push</td></tr>
+      <tr><td><code>createBranchProtectionRule</code>, <code>updateBranchProtectionRule</code>, <code>deleteBranchProtectionRule</code></td><td>Branch protection</td></tr>
+      <tr><td><code>createRepositoryRuleset</code>, <code>updateRepositoryRuleset</code>, <code>deleteRepositoryRuleset</code></td><td>Rulesets</td></tr>
+      <tr><td><code>createEnvironment</code>, <code>updateEnvironment</code>, <code>deleteEnvironment</code></td><td>Environments (decision 14)</td></tr>
+      <tr><td>Any mutation whose name starts with <code>delete</code></td><td>Deletion on the remote, as DELETE is for REST (decision 14)</td></tr>
+    </tbody>
+  </table></div>
+  <p><code>gh repo edit</code> flags, with any value:</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Flag</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td><code>--visibility</code>, <code>--accept-visibility-change-consequences</code></td><td>Visibility</td></tr>
+      <tr><td><code>--enable-advanced-security</code>, <code>--enable-secret-scanning</code>, <code>--enable-secret-scanning-push-protection</code></td><td>A security feature; the value is not judged</td></tr>
+      <tr><td><code>--default-branch</code></td><td>Changes which branch is protected as the default (decision 14)</td></tr>
+    </tbody>
+  </table></div>
+  <p><code>gh</code> subcommands and pushes:</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Command</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td><code>gh repo delete</code></td><td>Destructive</td></tr>
+      <tr><td><code>gh release delete</code>, <code>gh release delete-asset</code></td><td>Destructive</td></tr>
+      <tr><td><code>gh repo archive</code></td><td>Destructive by decision 20</td></tr>
+      <tr><td><code>gh secret set</code>, <code>delete</code>, <code>remove</code>; <code>gh variable set</code>, <code>delete</code></td><td>Destructive by decision 20</td></tr>
+      <tr><td><code>git push</code> with <code>--delete</code>, <code>-d</code> or a <code>:&lt;dst&gt;</code> refspec, any ref name</td><td>Deletes a ref on the remote, tag or branch (decision 15). The default branch stays blocked</td></tr>
+    </tbody>
+  </table></div>
+  <p>Newly classified, asked below <code>auto</code> and allowed at <code>auto</code> (decisions 20, 25): <code>gh workflow enable</code>, <code>disable</code>; <code>gh repo rename</code>, <code>sync</code>, <code>unarchive</code>; <code>gh run cancel</code>, <code>rerun</code>, <code>delete</code>. Reads (<code>gh secret list</code>, <code>gh variable list</code>, <code>get</code>) stay unclassified.</p>
+  <p>Aliases (decision 28, a fix in 0.5.0): <code>gh pr new</code>, <code>gh release new</code> and <code>gh repo new</code> are judged like <code>gh pr create</code>, <code>gh release create</code> and <code>gh repo create</code>. Before 0.5.0 the guard did not see them.</p>
+  <p>Blocked at every level (decision 22): <code>gh repo sync</code> with <code>--force</code>.</p>
+  <p>Not on the list (decision 24): <code>gh pr merge --delete-branch</code> stays a merge, unasked at <code>merge</code> and <code>auto</code>; it is cleanup after a merge.</p>
+  <p>The path, flag and mutation names are written from the GitHub REST, GraphQL and <code>gh</code> references as known to the author; they were not checked against the live references in this session. M1 checks each before its test row is written.</p>
+</section>
+
+<section>
+  <h2>3 Config validation</h2>
+  <p><code>.guidebook/config.json</code>, read by <code>readLevel</code>. Never throws.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Input</th><th>Effective level</th></tr></thead>
+    <tbody>
+      <tr><td><code>autonomy</code> is exactly <code>ask</code>, <code>push</code> or <code>merge</code></td><td>That level</td></tr>
+      <tr><td><code>autonomy</code> is exactly <code>auto</code> and the trust record is valid (section 4)</td><td><code>auto</code></td></tr>
+      <tr><td><code>autonomy</code> is exactly <code>auto</code>; trust record missing, unreadable, malformed, or without <code>&quot;autonomy&quot;: &quot;auto&quot;</code></td><td><code>ask</code></td></tr>
+      <tr><td><code>autonomy</code> is exactly <code>auto</code>; the git call for the common directory fails or times out</td><td><code>ask</code></td></tr>
+      <tr><td>Any other value: <code>AUTO</code>, <code>Auto</code>, <code> auto</code>, <code>automatic</code>, <code>true</code>, <code>[&quot;auto&quot;]</code>, a number, <code>null</code></td><td><code>ask</code></td></tr>
+      <tr><td>Missing file, bad JSON, top level not an object</td><td><code>ask</code></td></tr>
+      <tr><td>Guard error</td><td>asked when the call involves git, gh or <code>.guidebook</code></td></tr>
+    </tbody>
+  </table></div>
+  <p><code>autoSubagents</code> is on only when it is the boolean <code>true</code>. <code>&quot;true&quot;</code>, <code>1</code> and anything else is off. The harness map and the position block show the level as written in the config; the effective level can be lower.</p>
+</section>
+
+<section>
+  <h2>4 Trust record</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Item</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr><td>Path</td><td><code>&lt;git common dir&gt;/guidebook/trust.json</code>, next to <code>approvals.json</code>. The common directory comes from <code>git rev-parse --git-common-dir</code>, run only when the config says <code>auto</code></td></tr>
+      <tr><td>Shape</td><td><code>{ &quot;autonomy&quot;: &quot;auto&quot; }</code>, plus <code>&quot;autoSubagents&quot;: true</code> when the owner grants it. Valid JSON, top level an object, exact values; anything else reads as no record</td></tr>
+      <tr><td>Who writes it</td><td>The main session with an edit tool, at setup's last step, after the owner chose &quot;run fully automatic&quot;. The guard asks; the owner approves. The owner may write it by hand. In a <code>bypassPermissions</code> session the guard blocks that write and the config write, so setup prints the config line and the record's path and content and the owner writes both files (decision 26). <code>render.mjs</code> refuses to write it</td></tr>
+      <tr><td>Who never writes it</td><td>A script, a subagent without the owner's approval of the prompt, any hook</td></tr>
+      <tr><td>A fresh clone, a fork, another machine</td><td>No record: a committed <code>auto</code> reads as <code>ask</code></td></tr>
+      <tr><td>A second clone on the same machine</td><td>No record: it is per clone, not per machine</td></tr>
+      <tr><td>Worktrees of one clone</td><td>Share the common directory, so they share the record</td></tr>
+      <tr><td>A submodule</td><td>Has its own git directory, so no record</td></tr>
+      <tr><td>A file committed at <code>guidebook/trust.json</code> or anywhere in the work tree</td><td>Ignored: only the common directory is read</td></tr>
+      <tr><td>A copy of the whole folder with its <code>.git</code></td><td>Carries the record (known limit)</td></tr>
+      <tr><td>Trust for <code>push</code> and <code>merge</code></td><td>None. A committed config sets them, as today (cut from 0.5.0)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>5 Hook-enforced and instruction-only</h2>
+  <p>The hook sees Bash and PowerShell commands and the four edit tools (Edit, Write, MultiEdit, NotebookEdit). Nothing else.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Item</th><th>Enforced by</th><th>Backstop</th></tr></thead>
+    <tbody>
+      <tr><td>Rows marked hook in section 1</td><td>Hook</td><td>Server branch protection</td></tr>
+      <tr><td>Edit-tool call on <code>.guidebook/config.json</code>, the trust record, a file named <code>settings*.json</code> whose parent folder is <code>.claude</code> (project or user level), a file named <code>.claude.json</code>, or any file under a <code>.claude/plugins/</code> folder (decision 19)</td><td>Hook, asked at every level</td><td>Claude Code's own prompt</td></tr>
+      <tr><td>A plain <code>node &lt;script under .claude/plugins/&gt; args</code>: one command, no redirect, no pipe into a writer, no argument naming another protected file (decision 27)</td><td>Hook, silent at every level</td><td>Claude Code's own prompt</td></tr>
+      <tr><td>Shell command that names one of those files and is not a pure read</td><td>Hook, asked at every level</td><td>Same</td></tr>
+      <tr><td>Pure read of those files</td><td>Hook, silent</td><td></td></tr>
+      <tr><td>Permission mode, hooks and settings changed any other way</td><td>Instruction (rule 16)</td><td>None in the hook</td></tr>
+      <tr><td>New dependency</td><td>Instruction (rule 2)</td><td>None</td></tr>
+      <tr><td>Use of a missing secret</td><td>Instruction (rule 2)</td><td>None</td></tr>
+      <tr><td>Destructive action outside the repository</td><td>Instruction (rule 2)</td><td>Claude Code's own prompt</td></tr>
+      <tr><td>Deploy command</td><td>Instruction (rule 9)</td><td>None</td></tr>
+      <tr><td>Artifact publishing</td><td>Instruction (visibility skill)</td><td>None</td></tr>
+      <tr><td>Merge only after green CI</td><td>Instruction (decision 8)</td><td>Required checks in branch protection</td></tr>
+      <tr><td>A script written in an earlier command that edits the config or the trust record, or pushes</td><td>Not seen (known limit)</td><td>Claude Code's own prompt for the script; server branch protection</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>6 Claude Code's own prompt</h2>
+  <p>The guard passing a command does not stop Claude Code's own prompt. Setup shows these lines; the owner pastes them into <code>permissions.allow</code> in <code>.claude/settings.local.json</code>. No agent writes them (decision 5, rule 16).</p>
+  <pre class="card"><code>Bash(git push *)
+Bash(git tag *)
+Bash(gh pr create *)
+Bash(gh pr edit *)
+Bash(gh pr ready *)
+Bash(gh pr comment *)
+Bash(gh pr merge *)
+Bash(gh pr review *)
+Bash(gh pr view *)
+Bash(gh pr checks *)
+Bash(gh run list *)
+Bash(gh run view *)
+Bash(gh run watch *)
+Bash(gh release create *)
+Bash(gh release edit *)
+Bash(gh release upload *)
+Bash(gh workflow run *)
+Bash(gh api *)
+Bash(gh repo create *)
+Bash(gh repo edit *)</code></pre>
+  <p>The last three are decision 18. What they remove: for <code>gh api</code> and <code>gh repo edit</code>, Claude Code's own prompt no longer backs up a risky write that is missing from the sensitive list; the guard's list in section 2 is then the only check on the machine, with server branch protection behind it. <code>gh repo delete</code> has no line and must still be asked by the guard; so must every sensitive <code>gh api</code> write and every sensitive <code>gh repo edit</code> flag.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Property</th><th>How it holds</th></tr></thead>
+    <tbody>
+      <tr><td>A force-push, a default-branch push or a skipped check stays blocked with the lines in place</td><td>Fact (a): the hook's <code>deny</code> holds over an allow rule</td></tr>
+      <tr><td>A destructive or sensitive command stays asked</td><td>Fact (a), in the modes of fact (b); blocked under <code>bypassPermissions</code> (decisions 13, 21)</td></tr>
+      <tr><td>No line covers a command the guard does not parse</td><td>Every line is a literal <code>git</code> or <code>gh</code> prefix. No shell, interpreter, script runner, <code>ssh</code>, <code>git config</code>, <code>git -C</code>, <code>gh repo delete</code>, <code>gh release delete</code>, <code>gh secret</code> or <code>gh variable</code> line</td></tr>
+      <tr><td>A compound command is covered only when every part is</td><td>Fact (e)</td></tr>
+      <tr><td>No line names <code>--force</code>, <code>-f</code>, <code>--no-verify</code> or <code>--admin</code></td><td>Tested in M2</td></tr>
+      <tr><td>The lines stay after the level is turned back</td><td>The guard asks again in front of them</td></tr>
+    </tbody>
+  </table></div>
+  <p>Known limit: a push target changed by <code>git config</code> in an earlier, separate command is not seen by the guard. <code>git config</code> has no line, so Claude Code's own prompt covers that earlier command; server branch protection is the backstop.</p>
+  <p>Not in the contract: the rule form for the PowerShell tool, and whether <code>Bash(git push *)</code> matches a bare <code>git push</code>. Both are checked in the M4 runtime row; until then the lines are claimed for Bash only.</p>
+</section>
+
+<section>
+  <h2>7 Subagents (decisions 12, 17)</h2>
+  <p>A call is a subagent's when its hook input has <code>agent_id</code> (fact (c), observed, not documented; kept with that caveat and one M4 runtime row).</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Project level</th><th><code>autoSubagents</code> in config</th><th><code>autoSubagents</code> in trust record</th><th>Subagent judged as</th></tr></thead>
+    <tbody>
+      <tr><td><code>ask</code>, <code>push</code>, <code>merge</code></td><td>any</td><td>any</td><td>The project level</td></tr>
+      <tr><td><code>auto</code></td><td>not exactly <code>true</code></td><td>any</td><td><code>merge</code></td></tr>
+      <tr><td><code>auto</code></td><td>exactly <code>true</code></td><td>missing or not exactly <code>true</code></td><td><code>merge</code></td></tr>
+      <tr><td><code>auto</code></td><td>exactly <code>true</code></td><td>exactly <code>true</code></td><td><code>auto</code></td></tr>
+    </tbody>
+  </table></div>
+  <div class="card"><ul>
+    <li>No prompt text, environment variable or other file grants it.</li>
+    <li>A subagent's write to the config, the trust record or any other protected file of section 5 is asked, like anyone's.</li>
+    <li>A one-task grant has no hook form: the main session runs the outward step itself, or the owner approves the one prompt.</li>
+  </ul></div>
+</section>
+
+<section>
+  <h2>8 Turning it back</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Step</th><th>Who</th><th>Guard</th></tr></thead>
+    <tbody>
+      <tr><td>Set <code>autonomy</code> to <code>ask</code>, <code>push</code> or <code>merge</code> in <code>.guidebook/config.json</code></td><td>The owner, or the agent on the owner's request</td><td>Asks; the owner approves</td></tr>
+      <tr><td>Remove <code>autoSubagents</code> or set it to anything but <code>true</code></td><td>Same</td><td>Asks</td></tr>
+      <tr><td>Delete the trust record (decision 16)</td><td>Same</td><td>Asks</td></tr>
+      <tr><td>Remove the pasted allow lines</td><td>The owner only</td><td>Not needed for safety: the guard asks again in front of them</td></tr>
+    </tbody>
+  </table></div>
+  <p>Turning back is both the config change and the removal of the trust record; the confirmation text says so. With the record left in place, a later commit that sets <code>auto</code> in the config would bring it back on this clone unasked.</p>
+  <p>In a <code>bypassPermissions</code> session the guard blocks these writes too: the owner changes the config and deletes the trust record by hand (decision 26). The confirmation text and the autonomy skill say so.</p>
+  <p>The change holds from the next tool call: the guard reads the config on every call and keeps no state.</p>
+</section>
+
+</main>
+</body>
+</html>
