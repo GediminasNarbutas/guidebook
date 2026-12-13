@@ -52,5 +52,6 @@ Read `S/questions.json`. Keep the answers in a JSON file outside the project (sc
 4. Push and open a ready pull request, as the level in `guidebook:autonomy` allows. When it asks, the owner decides. Watch CI on every target OS to its result.
 5. A red run, the first "Image scan" included, goes through the failure loop of `guidebook:workflow`: fix, check, push, watch. Never remove the scan.
 6. Report: created, left alone, waiting in the plan.
+7. CI is green: follow [auto.md](auto.md) next to this file.
 
 Done only when CI is green or the owner chose not to push. Ask with `guidebook:ask-first`.
