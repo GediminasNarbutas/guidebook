@@ -1,15 +1,16 @@
 // Review-fix rows for the pure classifier: -n, gh api graphql, PowerShell arrays, subtree, separators,
-// -c overrides, assigned values, commands built by expansion, and the config-file reference check. Each row runs at all three levels.
+// -c overrides, assigned values, commands built by expansion, and the config-file reference check. Each row runs at all four levels.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { classify, referencesConfig } from '../guard.mjs';
 
-const PASS = ['pass', 'pass', 'pass'];
-const PUSHY = ['ask', 'pass', 'pass'];
-const ASKALL = ['ask', 'ask', 'ask'];
-const DENY = ['deny', 'deny', 'deny'];
-const MERGY = ['ask', 'ask', 'pass'];
-const LEVELS = ['ask', 'push', 'merge'];
+const PASS = ['pass', 'pass', 'pass', 'pass'];
+const PUSHY = ['ask', 'pass', 'pass', 'pass'];
+const MERGY = ['ask', 'ask', 'pass', 'pass'];
+const ASKALL = ['ask', 'ask', 'ask', 'ask'];
+const DENY = ['deny', 'deny', 'deny', 'deny'];
+const LEVELS = ['ask', 'push', 'merge', 'auto'];
+const STRICT = { pass: 0, ask: 1, deny: 2 };
 const BASE = { defaults: ['main', 'master'], current: 'feature/x', remoteHas: true };
 
 const ROWS = [
@@ -331,7 +332,7 @@ for (const [expected, command, over = {}, note = ''] of ROWS) {
   }
 }
 
-// a push whose target the same command changes first: never passes at the push and merge levels
+// a push whose target the same command changes first: never passes at the push, merge and auto levels
 const RETARGETED = [
   'git remote set-url --push origin x && git push',
   'git config include.path ../x.cfg; git push origin',
@@ -348,7 +349,7 @@ const RETARGETED = [
   'git checkout -t origin/main; git push',
 ];
 for (const command of RETARGETED) {
-  for (const level of ['push', 'merge']) {
+  for (const level of ['push', 'merge', 'auto']) {
     test(`[${level}] ${JSON.stringify(command)} -> ask or deny (retargeted push)`, () => {
       const got = classify(command, { level, defaultBranches: BASE.defaults, currentBranch: BASE.current, remoteHasBranch: true });
       assert.notEqual(got.decision, 'pass');
@@ -414,4 +415,16 @@ test('referencesConfig: asks for writes and unsure cases', () => {
 });
 test('referencesConfig: pure reads and unrelated commands pass', () => {
   for (const c of CONFIG_PASS) assert.equal(referencesConfig(c), false, c);
+});
+
+test('auto is never stricter than merge, and a deny at merge stays a deny', () => {
+  for (const [, command, over = {}] of ROWS) {
+    const ctx = { ...BASE, ...over };
+    const at = (level) => classify(command, {
+      level, defaultBranches: ctx.defaults, currentBranch: ctx.current, remoteHasBranch: ctx.remoteHas,
+    }).decision;
+    const [merge, auto] = [at('merge'), at('auto')];
+    assert.ok(STRICT[auto] <= STRICT[merge], command);
+    if (merge === 'deny') assert.equal(auto, 'deny', command);
+  }
 });
