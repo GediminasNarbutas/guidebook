@@ -79,6 +79,19 @@ export function planFacts(text) {
   return null;
 }
 
+// what this clone's trust record grants: a config above ask holds only up to it (the guard enforces this)
+function levelLine(root, level) {
+  const want = AUTONOMY.indexOf(level);
+  if (want <= 0) return null;
+  const dir = git(root, ['rev-parse', '--git-common-dir']);
+  const file = dir ? path.join(path.resolve(root, dir.trim()), 'guidebook', 'trust.json') : '<git common dir>/guidebook/trust.json';
+  let granted = 0;
+  try { granted = Math.max(AUTONOMY.indexOf(JSON.parse(readText(file)).autonomy), 0); } catch { /* no record */ }
+  if (granted >= want) return null;
+  return `- Autonomy: the config says '${level}', but this clone has no trust record granting it, so the project acts as '${AUTONOMY[granted]}' here. `
+    + `To grant it, re-run guidebook setup or write ${file} (the guard asks).`;
+}
+
 export function positionBlock(root, config) {
   const lines = ['Position (computed from disk):'];
 
@@ -95,6 +108,9 @@ export function positionBlock(root, config) {
     const n = status.split('\n').filter((l) => l.trim()).length;
     lines.push(n === 0 ? '- Tree: clean' : `- Tree: dirty (${n} changed file${n === 1 ? '' : 's'})`);
   }
+
+  const grant = levelLine(root, config.autonomy);
+  if (grant) lines.push(grant);
 
   const plan = readText(path.join(root, config.planPath));
   if (plan === null) lines.push(`- Plan: no plan file at ${config.planPath}`);

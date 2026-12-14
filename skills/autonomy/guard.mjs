@@ -4,9 +4,10 @@
 // or one JSON decision (ask | deny). It never prints allow. Always exits 0.
 // Editing .guidebook/config.json (the autonomy setting itself), the trust record, Claude Code settings,
 // .claude.json or an installed plugin always asks.
-// Level comes from <project>/.guidebook/config.json, key "autonomy" (ask | push | merge | auto). auto also needs
-// the trust record <git common dir>/guidebook/trust.json, else it reads as ask; a subagent gets merge instead,
-// unless "autoSubagents" is true in both. Under bypassPermissions, what auto would still ask is denied.
+// Level comes from <project>/.guidebook/config.json, key "autonomy" (ask | push | merge | auto). A level above ask
+// holds only as far as the trust record <git common dir>/guidebook/trust.json grants it on this clone; the lower of
+// the session project's and the cwd repository's level wins. A subagent gets merge at auto unless "autoSubagents"
+// is true in both files. Under bypassPermissions, what auto would still ask is denied.
 import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve, posix } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -61,11 +62,13 @@ function tokenize(src, mode) {
   const segments = [];
   const subs = [];
   let words = [];
+  const commands = []; // every segment with its redirect targets
+  let targets = [];
   let redirects = false; // an unquoted > somewhere
   let buf = '', has = false, quoted = false, dyn = false, lit = true, redirect = false, braces = 0, bs = -1, be = -1;
   const flush = () => {
     if (has) {
-      if (redirect) redirect = false; // target of > or <: not an argument
+      if (redirect) { redirect = false; if (!/^(\d+|-)$/.test(buf)) targets.push(buf); } // target of > or <: not an argument
       else if (bs >= 0) {
         for (const item of buf.slice(bs + 1, be).split(',')) {
           const v = buf.slice(0, bs) + item + buf.slice(be + 1);
@@ -79,7 +82,9 @@ function tokenize(src, mode) {
     flush();
     redirect = false;
     if (words.length) segments.push(words);
+    if (words.length || targets.length) commands.push({ words, targets });
     words = [];
+    targets = [];
   };
   const n = src.length;
   let i = 0;
@@ -192,7 +197,7 @@ function tokenize(src, mode) {
     buf += c; has = true; i++;
   }
   endSeg();
-  return { segments, subs, redirects };
+  return { segments, subs, redirects, commands };
 }
 
 // ---------------------------------------------------------------- findings
@@ -1235,30 +1240,41 @@ const jsonObject = (file) => {
   return j && typeof j === 'object' && !Array.isArray(j) ? j : {};
 };
 
-// The owner's grant of auto on this machine. It sits outside the work tree, so no commit or clone carries it.
+// The owner's grant of a level on this clone. It sits outside the work tree, so no commit or clone carries it.
+// Returns the record's path (null when git cannot tell) and its content ({} when there is none).
 function trustRecord(root) {
-  if (!existsSync(join(root, '.git'))) return {};
-  // the environment must not point git at another repository's record
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^git_(dir|common_dir|work_tree)$/i.test(k)));
-  const dir = execFileSync('git', [...SAFE_GIT_ARGS, 'rev-parse', '--git-common-dir'], {
-    cwd: root, env, timeout: 2000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
-  }).trim();
-  return jsonObject(join(resolve(root, dir), 'guidebook', 'trust.json'));
-}
-
-export function readLevel(root, subagent = false) {
+  if (!existsSync(join(root, '.git'))) return { file: null, record: {} };
+  let file = null;
   try {
-    const config = jsonObject(join(root, '.guidebook', 'config.json'));
-    const v = config.autonomy;
-    if (!LEVELS.includes(v)) return 'ask';
-    if (v !== 'auto') return v;
-    const trust = trustRecord(root);
-    if (trust.autonomy !== 'auto') return 'ask';
-    return !subagent || (config.autoSubagents === true && trust.autoSubagents === true) ? 'auto' : 'merge';
+    // the environment must not point git at another repository's record
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^git_(dir|common_dir|work_tree)$/i.test(k)));
+    const dir = execFileSync('git', [...SAFE_GIT_ARGS, 'rev-parse', '--git-common-dir'], {
+      cwd: root, env, timeout: 2000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
+    }).trim();
+    file = join(resolve(root, dir), 'guidebook', 'trust.json');
+    return { file, record: jsonObject(file) };
   } catch {
-    return 'ask';
+    return { file, record: {} };
   }
 }
+
+// the level that holds: the config's, lowered to what the record grants. missing: the record that would grant one
+function levelInfo(root, subagent) {
+  try {
+    const config = jsonObject(join(root, '.guidebook', 'config.json'));
+    const want = LEVELS.indexOf(config.autonomy);
+    if (want <= 0) return { level: 'ask' };
+    const { file, record } = trustRecord(root);
+    const granted = LEVELS.indexOf(record.autonomy);
+    if (granted <= 0) return { level: 'ask', missing: file || '<git common dir>/guidebook/trust.json' };
+    const level = LEVELS[Math.min(want, granted)];
+    if (level === 'auto' && subagent && !(config.autoSubagents === true && record.autoSubagents === true)) return { level: 'merge' };
+    return { level };
+  } catch {
+    return { level: 'ask' };
+  }
+}
+export const readLevel = (root, subagent = false) => levelInfo(root, subagent).level;
 
 // at most four git calls for the project and four for a target repository, 2 s each, no network
 function gitContext(root) {
@@ -1371,7 +1387,7 @@ const pureRead = (command) => ['bash', 'ps'].every((mode) => {
 // true when a shell command names the file and is not clearly a pure read (or, with runs, a plugin script run)
 function writesTo(command, { dir, refers, apart, runs }) {
   let text = String(command).toLowerCase().replace(/\\/g, '/').replace(/\/(\.\/)+/g, '/');
-  if (!dir.test(text) || pureRead(String(command))) return false;
+  if (!dir.test(text)) return false;
   if (runs) text = text.replace(/\s2>&1(?![\w&])/g, '');
   let found = false;
   for (const part of text.split(/[;&|\n\r(){}`]/)) {
@@ -1384,11 +1400,63 @@ function writesTo(command, { dir, refers, apart, runs }) {
   }
   return !found && apart(text);
 }
-export const referencesConfig = (command) => writesTo(command, CONFIG_FILE);
+// the protected names a glob word is matched against
+const GLOB_TARGETS = ['.guidebook/config.json', '.git/guidebook/trust.json', '.claude/settings.json', '.claude/settings.local.json',
+  '.claude.json', '.claude/plugins'].map((p) => p.split('/'));
+const globMatches = (glob, name) => {
+  if (name.startsWith('.') && !glob.startsWith('.')) return false;
+  const source = glob.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+  try { return new RegExp(`^${source}$`).test(name); } catch { return false; }
+};
+// the protected path a glob word can expand to, else the word itself
+function unglob(word) {
+  if (!/[*?[]/.test(word)) return word;
+  const parts = word.replace(/\\/g, '/').toLowerCase().split('/').filter((x) => x && x !== '.');
+  for (const want of GLOB_TARGETS) {
+    for (let i = 0; i + want.length <= parts.length; i++) {
+      if (want.every((name, k) => globMatches(parts[i + k], name))) return [...parts.slice(0, i), ...want, ...parts.slice(i + want.length)].join('/');
+    }
+  }
+  return word;
+}
+const requote = (w) => (/[\s;&|(){}`<>'"]/.test(w) ? (w.includes('"') ? `'${w}'` : `"${w}"`) : w);
+// the command as one shell reads it: quotes and escapes resolved, globs expanded; code handed to a shell is read too
+function spell(command, mode, depth, found) {
+  const { commands, subs } = tokenize(command, mode);
+  for (const { words, targets } of commands) {
+    const values = words.map((w) => unglob(w.v));
+    found.lines.push([...values.map(requote), ...targets.map((t) => `> ${requote(unglob(t))}`)].join(' '));
+    const names = values.map(exeName);
+    // checkout, restore, apply and patch write the files under a path they are given
+    const writer = names[0] === 'patch' || (names.includes('git') && values.some((v) => ['checkout', 'restore', 'apply'].includes(v)));
+    if (writer && values.some((v) => /(^|[\/=:])\.guidebook(\/|$)/i.test(v.replace(/\\/g, '/')))) found.pathspec = true;
+    const head = names[0] || '';
+    if (depth < 2 && (WRAPPERS.has(head) || (isRunner(head) && !INTERP_RE.test(head)))) {
+      for (const v of values) if (/\s/.test(v)) spell(v, mode, depth + 1, found);
+    }
+  }
+  if (depth < 2) for (const sub of subs) spell(sub, mode, depth + 1, found);
+  return found;
+}
+let spelled = { command: null };
+function spellings(command) {
+  if (spelled.command !== command) {
+    const [a, b] = ['bash', 'ps'].map((mode) => spell(command, mode, 0, { lines: [], pathspec: false }));
+    spelled = { command, texts: [command, a.lines.join('\n'), b.lines.join('\n')], pathspec: a.pathspec || b.pathspec };
+  }
+  return spelled;
+}
+const writesFile = (command, file) => {
+  const c = String(command);
+  if (pureRead(c)) return false;
+  const { texts, pathspec } = spellings(c);
+  return (file === CONFIG_FILE && pathspec) || texts.some((t) => writesTo(t, file));
+};
+export const referencesConfig = (command) => writesFile(command, CONFIG_FILE);
 const commandReason = (command) => {
   if (referencesConfig(command)) return CONFIG_REASON;
-  if (writesTo(command, TRUST_FILE)) return TRUST_REASON;
-  return CLAUDE_FILES.some((f) => writesTo(command, f)) ? CLAUDE_REASON : null;
+  if (writesFile(command, TRUST_FILE)) return TRUST_REASON;
+  return CLAUDE_FILES.some((f) => writesFile(command, f)) ? CLAUDE_REASON : null;
 };
 
 // lower case, forward slashes, no trailing dots, spaces or :stream in a name: Windows opens the same file
@@ -1446,7 +1514,16 @@ export function run(raw, deps = {}) {
     const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
     const root = (deps.findRoot || findRoot)(cwd);
     // agent_id marks a subagent's call
-    const level = (deps.readLevel || readLevel)(root, input.agent_id != null);
+    const read = deps.readLevel ? (r, sub) => ({ level: deps.readLevel(r, sub) }) : levelInfo;
+    let info = read(root, input.agent_id != null);
+    // the lower of the session project's level and the cwd repository's: neither raises the other
+    const project = (deps.env || process.env).CLAUDE_PROJECT_DIR;
+    const home = project ? (deps.findRoot || findRoot)(project) : root;
+    if (home !== root) {
+      const other = read(home, input.agent_id != null);
+      if (LEVELS.indexOf(other.level) < LEVELS.indexOf(info.level)) info = other;
+    }
+    const { level, missing } = info;
     const guarded = commandReason(command);
     const judge = (at) => (deps.classify || classify)(command, { level: at, cwd, ...gitContext(root) });
     const res = judge(level);
@@ -1457,7 +1534,8 @@ export function run(raw, deps = {}) {
       const top = level === 'auto' ? res : judge('auto');
       if (top.decision !== 'pass') return ask(top.reason);
     }
-    return format('ask', res.reason);
+    const grant = missing ? ` The config is above 'ask', but no trust record grants it on this clone: the owner grants the level in ${missing} (re-run guidebook setup, or write { "autonomy": "<level>" } there).` : '';
+    return format('ask', res.reason + grant);
   } catch {
     // on any internal error, ask whenever git, gh, .guidebook, .claude or the trust record is involved
     const text = editTool || !command ? (editTool && typeof raw === 'string' ? raw : '') : command;

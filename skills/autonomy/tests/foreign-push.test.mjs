@@ -35,6 +35,7 @@ function grant(project) {
   mkdirSync(join(project, '.git', 'guidebook'), { recursive: true });
   writeFileSync(join(project, '.git', 'guidebook', 'trust.json'), '{"autonomy":"merge"}');
 }
+delete process.env.CLAUDE_PROJECT_DIR;
 const fwd = (p) => p.replace(/\\/g, '/');
 // a project (session cwd) and a foreign repository with an empty bare remote
 function setup() {
