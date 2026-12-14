@@ -12,6 +12,7 @@ const GUARD = join(dirname(fileURLToPath(import.meta.url)), '..', 'guard.mjs');
 const HAS_GIT = !spawnSync('git', ['--version']).error;
 const skipGit = HAS_GIT ? false : 'git is not installed: skipping git-dependent cases';
 const made = [];
+delete process.env.CLAUDE_PROJECT_DIR;
 
 function guard(input, raw) {
   const r = spawnSync(process.execPath, [GUARD], {
@@ -88,8 +89,10 @@ test('a pass prints nothing, an ask and a deny print the contract shape', () => 
   assert.equal(decisionOf(guard(pre('git push --force origin feature/x', d, 'PowerShell'))), 'deny');
 });
 
-test('config levels: missing, malformed, unknown fall back to ask; push and merge relax', () => {
-  const d = tmp();
+test('config levels: missing, malformed, unknown fall back to ask; push and merge relax', { skip: skipGit }, () => {
+  const d = makeRepo();
+  git(d, 'checkout', '-q', '-b', 'feature/y');
+  setTrust(d, '{"autonomy":"merge"}');
   const cmdPush = 'gh pr create --fill';
   const cmdMerge = 'gh pr merge 5';
   const cases = [
@@ -118,15 +121,17 @@ test('config levels: missing, malformed, unknown fall back to ask; push and merg
   assert.equal(decisionOf(guard(pre('git tag v1', d))), 'ask');
 });
 
-test('readLevel and findRoot', () => {
+test('readLevel and findRoot', { skip: skipGit }, () => {
   const d = tmp();
   assert.equal(readLevel(d), 'ask');
   mkdirSync(join(d, '.guidebook', 'config.json'), { recursive: true }); // a directory, not a file
   assert.equal(readLevel(d), 'ask');
   rmSync(join(d, '.guidebook'), { recursive: true, force: true });
   setConfig(d, '{"autonomy":"push"}');
+  assert.equal(readLevel(d), 'ask', 'no record');
+  git(d, 'init', '-q');
+  setTrust(d, '{"autonomy":"push"}');
   assert.equal(readLevel(d), 'push');
-  mkdirSync(join(d, '.git'));
   mkdirSync(join(d, 'a', 'b'), { recursive: true });
   assert.equal(findRoot(join(d, 'a', 'b')), d);
   const e = tmp();
@@ -135,9 +140,10 @@ test('readLevel and findRoot', () => {
   assert.equal(findRoot(join(e, 'x')), e);
 });
 
-test('config is found from a subfolder', () => {
+test('config is found from a subfolder', { skip: skipGit }, () => {
   const d = tmp();
-  mkdirSync(join(d, '.git'));
+  git(d, 'init', '-q');
+  setTrust(d, '{"autonomy":"push"}');
   setConfig(d, '{"autonomy":"push"}');
   mkdirSync(join(d, 'src', 'deep'), { recursive: true });
   assert.equal(decisionOf(guard(pre('gh pr create --fill', join(d, 'src', 'deep')))), 'pass');
@@ -176,6 +182,7 @@ test('real repo: default branch and current branch', { skip: skipGit }, () => {
   assert.equal(decisionOf(guard(pre('git push origin HEAD', d))), 'deny');
   assert.equal(decisionOf(guard(pre('git push origin feature/x', d))), 'ask');
   setConfig(d, '{"autonomy":"merge"}');
+  setTrust(d, '{"autonomy":"merge"}');
   assert.equal(decisionOf(guard(pre('git push origin main', d))), 'deny', 'deny at every level');
   git(d, 'checkout', '-q', '-b', 'feature/x');
   assert.equal(decisionOf(guard(pre('git push', d))), 'pass');
@@ -196,6 +203,7 @@ test('real repo: detected default branch via origin/HEAD', { skip: skipGit }, ()
 test('real repo: first push of the default branch asks instead of deny', { skip: skipGit }, () => {
   const d = makeRepo({ remoteMain: false });
   setConfig(d, '{"autonomy":"merge"}');
+  setTrust(d, '{"autonomy":"merge"}');
   const out = guard(pre('git push -u origin main', d));
   assert.equal(decisionOf(out), 'ask');
   assert.match(JSON.parse(out).hookSpecificOutput.permissionDecisionReason, /first push of the default branch/);
@@ -338,7 +346,7 @@ test('auto with the trust record passes; without it, or malformed, it behaves as
   setConfig(d, '{"autonomy":"auto"}');
   expectAll(d, 'ask', 'no record');
   assert.equal(readLevel(d), 'ask');
-  for (const bad of ['', '{bad', '[]', 'null', '"auto"', '{}', '{"autonomy":"AUTO"}', '{"autonomy":["auto"]}', '{"autonomy":"merge"}']) {
+  for (const bad of ['', '{bad', '[]', 'null', '"auto"', '{}', '{"autonomy":"AUTO"}', '{"autonomy":["auto"]}']) {
     setTrust(d, bad);
     expectAll(d, 'ask', `record ${bad}`);
   }
@@ -385,4 +393,46 @@ test('auto: a guard error still asks', { skip: skipGit }, () => {
   setTrust(d, '{"autonomy":"auto"}');
   const boom = { classify() { throw new Error('boom'); } };
   assert.equal(JSON.parse(run(JSON.stringify(pre('git status', d)), boom)).hookSpecificOutput.permissionDecision, 'ask');
+});
+
+// decision 31: the record grants every level above ask; decision 37: the ask reason names the missing record
+test('the level is the lower of the config and the trust record', { skip: skipGit }, () => {
+  const d = makeRepo();
+  git(d, 'checkout', '-q', '-b', 'feature/y');
+  const reasonOf = (c) => JSON.parse(guard(pre(c, d))).hookSpecificOutput.permissionDecisionReason;
+  setConfig(d, '{"autonomy":"ask"}');
+  assert.doesNotMatch(reasonOf('git push origin feature/y'), /trust/);
+  for (const level of ['push', 'merge', 'auto']) {
+    setConfig(d, `{"autonomy":"${level}"}`);
+    assert.equal(readLevel(d), 'ask', level);
+    const why = reasonOf('git push origin feature/y');
+    assert.match(why, /trust record/, level);
+    assert.match(why, /guidebook[\\/]trust\.json/, level);
+    assert.match(why, /owner/, level);
+  }
+  for (const [config, record, want] of [
+    ['auto', 'merge', 'merge'], ['push', 'auto', 'push'], ['merge', 'push', 'push'], ['auto', 'push', 'push'],
+    ['merge', 'merge', 'merge'], ['ask', 'auto', 'ask'], ['merge', 'ask', 'ask'], ['merge', 'MERGE', 'ask'], ['merge', 'yes', 'ask'],
+  ]) {
+    setConfig(d, `{"autonomy":"${config}"}`);
+    setTrust(d, `{"autonomy":"${record}"}`);
+    assert.equal(readLevel(d), want, `${config}/${record}`);
+  }
+  setConfig(d, '{"autonomy":"merge"}');
+  setTrust(d, '{"autonomy":"merge"}');
+  assert.doesNotMatch(reasonOf('git tag v1'), /trust record/);
+});
+
+// decision 30 against real git config
+test('real repo: a push with no refspec follows the push config', { skip: skipGit }, () => {
+  const d = makeRepo();
+  git(d, 'checkout', '-q', '-b', 'feature/y');
+  git(d, 'remote', 'add', 'origin', d);
+  assert.equal(decisionOf(guard(pre('git push', d))), 'ask');
+  git(d, 'config', 'remote.origin.push', 'refs/heads/feature/y:refs/heads/main');
+  assert.equal(decisionOf(guard(pre('git push', d))), 'deny');
+  assert.equal(decisionOf(guard(pre('git push origin', d))), 'deny');
+  git(d, 'config', '--unset', 'remote.origin.push');
+  git(d, 'config', 'remote.origin.mirror', 'true');
+  assert.equal(decisionOf(guard(pre('git push', d))), 'deny');
 });

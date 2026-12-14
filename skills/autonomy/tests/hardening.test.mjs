@@ -337,13 +337,41 @@ ROWS.push(
   [PASS, 'gh api zzz/o', {}, 'F7: a read'],
 );
 
+// decision 30: a push with no refspec follows the effective push config (stubbed here)
+const cfg = (config) => ({ config });
+const BOTH = ['git push', 'git push origin'];
+for (const [expected, config, note] of [
+  [DENY, { 'remote.origin.mirror': 'true' }, 'mirror'],
+  [DENY, { 'remote.origin.push': 'refs/heads/x:refs/heads/main' }, 'remote.push names main'],
+  [DENY, { 'remote.origin.push': ['refs/heads/a', 'HEAD:master'] }, 'one of several names master'],
+  [DENY, { 'remote.origin.push': '+refs/heads/feature/x' }, 'a + refspec'],
+  [DENY, { 'remote.origin.push': 'refs/heads/*:refs/heads/*' }, 'a wildcard'],
+  [DENY, { 'remote.origin.push': ':' }, 'matching refspec'],
+  [DENY, { 'push.default': 'upstream', 'branch.feature/x.merge': 'refs/heads/main' }, 'upstream is main'],
+  [DENY, { 'push.default': 'tracking', 'branch.feature/x.merge': 'refs/heads/main' }, 'tracking'],
+  [DENY, { 'push.default': 'matching' }, 'matching'],
+  [PUSHY, { 'push.default': 'upstream', 'branch.feature/x.merge': 'refs/heads/feature/x' }, 'the feature branch'],
+  [PUSHY, { 'push.default': 'simple', 'branch.feature/x.merge': 'refs/heads/main' }, 'simple refuses another name'],
+  [PUSHY, { 'remote.origin.push': 'refs/heads/feature/x', 'remote.origin.mirror': 'false' }, 'the feature branch'],
+  [PUSHY, { 'remote.other.mirror': 'true' }, 'another remote'],
+]) for (const c of BOTH) ROWS.push([expected, c, cfg(config), note]);
+ROWS.push(
+  [DENY, 'git push', cfg({ 'branch.feature/x.pushremote': 'm', 'remote.m.mirror': 'true' }), 'pushRemote'],
+  [DENY, 'git push', cfg({ 'remote.pushdefault': 'm', 'remote.m.push': 'HEAD:main' }), 'pushDefault'],
+  [DENY, 'git push', cfg({ 'branch.feature/x.remote': 'm', 'remote.m.mirror': 'yes' }), 'the branch remote'],
+  [DENY, 'git push --tags', cfg({ 'remote.origin.mirror': 'true' }), 'mirror with --tags'],
+  [PUSHY, 'git push origin feature/x', cfg({ 'remote.origin.push': 'HEAD:main' }), 'an explicit refspec wins'],
+  [ASKALL, 'git push', cfg(null), 'unreadable config'],
+  [ASKALL, 'git push origin', cfg(null), 'unreadable config'],
+);
+
 for (const [expected, command, over = {}, note = ''] of ROWS) {
   for (let i = 0; i < LEVELS.length; i++) {
     const level = LEVELS[i];
     test(`[${level}] ${JSON.stringify(command)} -> ${expected[i]}${note ? ' (' + note + ')' : ''}`, () => {
       const ctx = { ...BASE, ...over };
       const got = classify(command, {
-        level, defaultBranches: ctx.defaults, currentBranch: ctx.current, remoteHasBranch: ctx.remoteHas,
+        level, defaultBranches: ctx.defaults, currentBranch: ctx.current, remoteHasBranch: ctx.remoteHas, pushConfig: ctx.config,
       });
       assert.equal(got.decision, expected[i], `reason: ${got.reason}`);
     });
@@ -448,7 +476,7 @@ test('auto is never stricter than merge, and a deny at merge stays a deny', () =
   for (const [, command, over = {}] of ROWS) {
     const ctx = { ...BASE, ...over };
     const at = (level) => classify(command, {
-      level, defaultBranches: ctx.defaults, currentBranch: ctx.current, remoteHasBranch: ctx.remoteHas,
+      level, defaultBranches: ctx.defaults, currentBranch: ctx.current, remoteHasBranch: ctx.remoteHas, pushConfig: ctx.config,
     }).decision;
     const [merge, auto] = [at('merge'), at('auto')];
     assert.ok(STRICT[auto] <= STRICT[merge], command);

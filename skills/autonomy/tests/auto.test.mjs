@@ -23,9 +23,9 @@ const git = (cwd, ...args) => {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
 };
-const AUTO = { autonomy: 'auto' };
+delete process.env.CLAUDE_PROJECT_DIR;
 
-// a repository on branch feature/x with origin/main known; level auto comes with its trust record
+// a repository on branch feature/x with origin/main known; a level above ask comes with its trust record
 function repo(level = 'auto', { config = {}, trust = {}, remoteMain = true } = {}) {
   const d = tmp();
   git(d, 'init', '-q', '-b', 'main');
@@ -35,7 +35,7 @@ function repo(level = 'auto', { config = {}, trust = {}, remoteMain = true } = {
     git(d, 'checkout', '-q', '-b', 'feature/x');
   }
   put(join(d, '.guidebook', 'config.json'), { autonomy: level, ...config });
-  if (level === 'auto') put(join(d, '.git', 'guidebook', 'trust.json'), { ...AUTO, ...trust });
+  if (level !== 'ask') put(join(d, '.git', 'guidebook', 'trust.json'), { autonomy: level, ...trust });
   return d;
 }
 
@@ -162,6 +162,7 @@ test('bypassPermissions: what is still asked at auto is denied, at every level',
       ['ref deletion', sh(d, 'git push origin --delete feature', BYPASS)],
       ['first push', sh(fresh, 'git push -u origin main', BYPASS)],
       ['unresolved', sh(d, 'git push origin $BRANCH', BYPASS)],
+      ['approval', sh(d, 'gh pr review 1 --approve', BYPASS)],
       ['config write', sh(d, 'echo x > .guidebook/config.json', BYPASS)],
       ['config edit', edit(d, join(d, '.guidebook', 'config.json'), BYPASS)],
       ['trust edit', edit(d, join(d, '.git', 'guidebook', 'trust.json'), BYPASS)],
@@ -288,4 +289,48 @@ test('a plain node run of a plugin script passes at every level, other uses of a
     }
     assert.equal(sh(d, PLUGIN_RUNS[0], BYPASS).decision, 'pass', level);
   }
+});
+
+// decision 31: quoting, escapes, globs and pathspec commands do not hide a protected file
+const HIDDEN = {
+  Bash: [
+    'echo x > .guide""book/config.json', 'echo x > .guide\\book/config.json', "echo x > .g'uidebook'/config.json",
+    'echo x > ".guidebook/con""fig.json"', 'echo x > .guidebook/conf*', 'echo x > .guide*/config.json', 'cp a .guideboo?/config.json',
+    'echo x > .claude/set*', 'echo x > .clau""de/settings.json', 'cp a .clau*/settings.local.json', 'rm .git/guide""book/tru\\st.json',
+    'echo x > .git/*/trust.json', 'git checkout HEAD~1 -- .guidebook', 'git restore .guidebook/', 'git restore --source=HEAD~1 .guidebook',
+    'git apply --directory=.guidebook x.patch', 'patch -d .guidebook -i x.diff', 'git -C . checkout main -- ".guidebook"',
+  ],
+  PowerShell: [
+    'Set-Content .guidebook/conf`ig.json x', 'Set-Content .guide`book\\config.json x', "Set-Content .g'uidebook'\\config.json x",
+    'Set-Content .guidebook\\conf* x', 'Set-Content .claude\\set* x', "Remove-Item '.guide*\\config.json'", 'git restore .guidebook',
+  ],
+};
+const SEEN = ['cat .guidebook/conf*', 'cat .claude/set*', 'git log -- .guidebook', 'git diff .guidebook', 'git checkout -b feature/y',
+  'git restore src', 'echo x > src/conf*', 'rm build/*.json', 'echo x > docs/*.md', 'cat .guidebook/config.json | grep ">"'];
+
+test('a hidden spelling of a protected file is asked at every level', { skip }, () => {
+  for (const level of LEVELS) {
+    const d = repo(level);
+    for (const [tool, list] of Object.entries(HIDDEN)) {
+      for (const c of list) assert.equal(sh(d, c, {}, tool).decision, 'ask', `${level} ${tool} ${c}`);
+    }
+    for (const c of SEEN) assert.equal(sh(d, c).decision, 'pass', `${level} ${c}`);
+  }
+});
+
+// decision 32: the lower of the session project and the cwd repository
+test('the level is the lower of the session project and the cwd repository', { skip }, () => {
+  const low = repo('ask');
+  const high = repo('auto');
+  const at = (cwd, project) => outcome(run(call(cwd, 'Bash', { command: 'git tag v1' }), { env: project ? { CLAUDE_PROJECT_DIR: project } : {} })).decision;
+  assert.equal(at(high, low), 'ask');
+  assert.equal(at(low, high), 'ask');
+  assert.equal(at(high, high), 'pass');
+  assert.equal(at(high, join(high, '.guidebook')), 'pass');
+  assert.equal(at(high), 'pass', 'without the variable the cwd repository decides');
+  assert.equal(at(low), 'ask');
+  const r = spawnSync(process.execPath, [GUARD], {
+    input: call(high, 'Bash', { command: 'git tag v1' }), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: low },
+  });
+  assert.equal(outcome(r.stdout).decision, 'ask');
 });
