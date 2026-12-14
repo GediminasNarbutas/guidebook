@@ -6,7 +6,7 @@
 - `skills/learning/lessons.mjs`: a read-only checker of the lessons file (any extra line inside a lesson is a format error), the next lesson number, and a flag for text that names a safeguard. Without `decisionsPath`, closed lessons are read from the plan and every `*.plan.md` beside it; one that cannot be read gives a warning, and a lesson number has at most 5 digits.
 - `tests/safeguards.test.mjs` pins the safeguard rules, the autonomy skill's always-blocked list and the guard hook entry.
 - Reminder hook `skills/learning/remind.mjs` (PostToolUse, Bash and PowerShell) after a milestone or blocked commit. Config key `lessonRemind`, default `true`; `false` turns it off.
-- Rule 13 names lessons. The gate reviewer reports a rule text change without your decision as HIGH; the decision cites its lesson when the change came from one.
+- Rule 13 names lessons. The gate reviewer reports a rule text change as HIGH unless a decision of yours covers it; the decision cites its lesson when the change came from one.
 - Briefing template: a subagent reports lesson candidates, and its report leads with the conclusion in at most 25 lines.
 - ECC map: `ecc:learn-eval` for a reusable technique that is not a rule.
 - `guidebook:context-keeper` sets context limits: 400k to 600k tokens for planning and orchestration, 200k to 300k for coding and execution agents.

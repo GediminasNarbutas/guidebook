@@ -202,7 +202,7 @@ A rule that came from a lesson and proves wrong gets a new lesson with new evide
 | Write `.guidebook/config.json`, the trust record or a Claude settings file | owner is asked | owner is asked | owner is asked | owner is asked |
 
 - `push`, `merge` and `auto` each hold only with the config plus the trust record on that machine. Nothing in piece 4 reads, writes or names the trust record, and no lesson, proposal or reminder can set or raise a level.
-- At `merge` and `auto` the hook does not hold back a rule-text merge. What holds it is the procedure (decision first), the gate-reviewer line (rule text changed without the owner's decision is HIGH; the decision cites its lesson when the change came from one) and the pin tests. A subagent is judged as `merge` unless `autoSubagents` is true in both files, so the guard does not stop it either: that a subagent never merges rule text rests on the procedure.
+- At `merge` and `auto` the hook does not hold back a rule-text merge. What holds it is the procedure (decision first), the gate-reviewer line (rule text changed without an owner's decision that covers the change is HIGH; the decision cites its lesson when the change came from one) and the pin tests. A subagent is judged as `merge` unless `autoSubagents` is true in both files, so the guard does not stop it either: that a subagent never merges rule text rests on the procedure.
 - The stop conditions of rules 2 and 15 hold at `auto` (automation decision 7), so a proposal is asked there too.
 
 Rule text means: `skills/standing-rules/core.md`, any `SKILL.md`, `agents/*.md`, `hooks/hooks.json`, hook scripts, and in a project the `CLAUDE.md` guidebook block.

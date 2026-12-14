@@ -110,3 +110,8 @@ L2 to L4 come from earlier HIGH findings and stay open.
 | | `enabled` in `remind.mjs` reads the config a second time | LOW | accepted: it mirrors `ping.mjs` |
 | | L1 says "before it opens" | LOW | accepted: decision 27 corrects it; a lesson is not rewritten |
 | CI, windows-latest, `b8eadba` | `tests/safeguards.test.mjs` "the Destructive and Approve rows are asked at all four levels": a CRLF checkout left `\r` on the row, so `endsWith` failed; `pins()` already handled CRLF | HIGH | fixed in `5f339ec`: the test reads LF, and a new test runs `pins()` on CRLF text |
+| Recheck, 2026-12-14, `b8eadba..821061d`: engineer PASS, security BLOCKED on one HIGH, no defect in the code; the senior confirmed its own HIGH closed | The diff to `tests/safeguards.test.mjs` had no recorded owner decision | HIGH | fixed: decision 33 |
+| | `chore(mN): ...` had never fired the hook in a live session | MEDIUM | fixed: rows above |
+| | The `unreadable` sentence and the reminder's count sentence had no decision | LOW | fixed: decision 33 |
+| | Nothing said that a decision must cover the change under review | LOW | fixed (decision 33) |
+| | The learning design still said "a decision citing it" for the pin test | LOW | fixed |

@@ -1,6 +1,6 @@
 # Guidebook learning loop: build plan
 
-> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-12-learning-design.md` · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 32, main-session decisions 24 and 25 · in progress: 0.5.0 is on `main`, M4 checks done, M5 in progress: pull request 10 open
+> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-12-learning-design.md` · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 33, main-session decisions 24 and 25 · in progress: 0.5.0 is on `main`, M4 checks done, M5 in progress: pull request 10 open
 
 Goal: one skill, `guidebook:learning`, in one folder, `skills/learning/`, released as 0.6.0 after 0.4.0 (visibility) and 0.5.0 (automation). A project keeps a lessons file; a lesson becomes rule text only after the owner's recorded approval, through a pull request and the normal gate; tests pin the safeguards; one hook reminds the session to record lessons (decision 3). The plan builds the design and nothing more.
 
@@ -52,7 +52,7 @@ An agent never verifies its own output. Haiku touches no safeguard text, no test
 
 ## Open questions for the owner
 
-None. LQ1 to LQ15 are decisions 1 to 15. The design approval is decision 16. The answers of 2026-12-14 are decisions 17 to 23 and 26 to 32; decisions 24 and 25 are the main session's, confirmed by decision 28.
+None. LQ1 to LQ15 are decisions 1 to 15. The design approval is decision 16. The answers of 2026-12-14 are decisions 17 to 23 and 26 to 33; decisions 24 and 25 are the main session's, confirmed by decision 28.
 
 ## Tasks
 
@@ -171,6 +171,7 @@ Source of the piece: the owner's approved core design, `docs/specs/2026-12-09-co
 30. 2026-12-14, owner, milestone commits: "chore(m1): ...". The workflow skill prescribes `chore(mN): <summary>`; the reminder fires on it and still on `mN: `.
 31. 2026-12-14, owner, rule changes: "Your decision is enough". Rule text needs the owner's recorded decision; it cites the lesson only when the change came from one.
 32. 2026-12-14, owner, senior review: "Once per pull request". Later commits get the two gate reviews on the added diff, and the senior checks only the fixes of its own HIGH or CRITICAL findings.
+33. 2026-12-14, owner, after the review of `b8eadba..821061d`: "approve these four changes". They are the CRLF fix in `tests/safeguards.test.mjs` (`5f339ec`), the `unreadable` sentence in `skills/learning/SKILL.md`, the reminder's "open and closed" count sentence (both `23a6f33`), and the gate reviewer's item 10: the owner's decision must cover the change under review.
 
 Planner decisions (2026-12-12, not the owner's):
 
