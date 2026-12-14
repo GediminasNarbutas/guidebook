@@ -81,9 +81,9 @@ A fourth autonomy level, `auto`, above `merge`. `guidebook:setup` offers it once
 
 - Done unasked: push, pull requests, merge after green CI, tag, release, deploy, workflow runs, publishing plan pages.
 - Never changes: force-push, pushing to the default branch and skipping checks are blocked at every level.
-- Still asked: destructive actions (deleting a remote ref, a release or a repository, archiving, secrets and variables), any write that could weaken branch protection or security settings, Claude settings, permissions and plugins, the autonomy setting, new dependencies and a missing secret. Under `bypassPermissions` these are blocked, not asked.
+- Still asked: destructive actions (deleting a remote ref, a release or a repository, archiving, secrets and variables), any write that could weaken branch protection or security settings, Claude settings, permissions and plugins, the autonomy setting, new dependencies and a missing secret. Under `bypassPermissions` only what the guard hook itself asks is blocked; dependencies, secrets and other instruction-only items are not enforced there.
 - This machine only: the config says `"autonomy": "auto"` and `<git folder>/guidebook/trust.json` holds `{ "autonomy": "auto" }`. A clone, a fork or another machine has no record and acts as `ask`.
-- Subagents act at `merge`. To give them `auto`, put `"autoSubagents": true` in the config and in the trust record.
+- At `auto`, subagents act at `merge`. To give them `auto`, put `"autoSubagents": true` in the config and in the trust record.
 - Turn it on: say yes to setup's offer. The guard asks on both writes and you approve. In a `bypassPermissions` session it blocks them, so setup prints the line and the record and you write both.
 - Turn it back: set `autonomy` to `ask`, `push` or `merge` and delete the trust record.
 

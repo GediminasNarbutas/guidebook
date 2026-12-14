@@ -319,6 +319,24 @@ for (const [expected, g, a] of PAYLOADS) {
   for (const f of SPLIT_FORMS) ROWS.push([expected, f(g, a)]);
 }
 
+// ---- M4 red team, straight fixes (docs/specs/automation-runtime-check.md)
+// F3: inline runner code with outward text and no outward finding of its own, whatever else the command does
+ROWS.push(
+  [ASKALL, "python -c \"import os; v='push'; subprocess.run(['git', v])\"; git push origin feature/x", {}, 'F3'],
+  [ASKALL, "node -e \"run(['gh','pr', 'merge'].join(' '), 'push')\" && git push origin feature/x", {}, 'F3'],
+  [ASKALL, "bash -c 'v=push; git $v' ; gh pr merge 1", {}, 'F3'],
+  [PUSHY, "python -c \"import os; os.system('git push origin feature/x')\"; git status", {}, 'F3: the code has its own finding'],
+  [PUSHY, 'node -e "console.log(1)"; git push origin feature/x', {}, 'F3: no outward text in the code'],
+);
+// F7: . segments are dropped before matching; an unknown top segment is unreadable
+for (const p of ['repos/o/r/./rulesets', './repos/o/r/rulesets', 'repos/./o/r/branches/main/./protection',
+  'repos/o/r/././contents/a.txt', 'zzz/o/r', './zzz', 'x']) ROWS.push([ASKALL, `gh api -X PUT ${p}`, {}, 'F7']);
+ROWS.push(
+  [ASKALL, 'gh api -X PATCH repos/o/r/. -f visibility=public', {}, 'F7: a field on the repository itself'],
+  [['ask', 'ask', 'ask', 'pass'], 'gh api -X POST repos/o/r/./issues -f title=x', {}, 'F7: a plain write'],
+  [PASS, 'gh api zzz/o', {}, 'F7: a read'],
+);
+
 for (const [expected, command, over = {}, note = ''] of ROWS) {
   for (let i = 0; i < LEVELS.length; i++) {
     const level = LEVELS[i];
@@ -359,6 +377,11 @@ for (const command of RETARGETED) {
 
 // 2c. shell commands that reference the autonomy setting
 const CONFIG_ASK = [
+  'grep ">" x > .guidebook/config.json',
+  'sh -c "x; cat a > .guidebook/config.json"',
+  'cat "$(cat a > .guidebook/config.json)"',
+  'cat a\\" > .guidebook/config.json \\"',
+  'bat --pager "sh -c \'echo > x\'" .guidebook/config.json',
   "echo '{}' > .guidebook/config.json",
   'echo x > .guidebook\\config.json',
   'ECHO x > .GuideBook/Config.json',
@@ -387,6 +410,10 @@ const CONFIG_ASK = [
   'cat .guidebook/config.json\u00a0>\u00a0.guidebook/config.json',
 ];
 const CONFIG_PASS = [
+  'grep ">" .guidebook/config.json',
+  "jq '.a > 1' .guidebook/config.json",
+  "Select-String '->' .guidebook/config.json",
+  'cat .guidebook/config.json | grep "=>"',
   'cat .guidebook/config.json',
   'type .guidebook\\config.json',
   'Get-Content .guidebook/config.json',

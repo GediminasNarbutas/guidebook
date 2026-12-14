@@ -93,6 +93,7 @@ test('other files print nothing', { skip }, () => {
 });
 
 const WRITES = [
+  'grep ">" x > .claude/settings.json',
   'echo x > .claude/settings.json',
   "Set-Content .claude\\settings.local.json '{}'",
   'sed -i s/a/b/ ~/.claude/settings.json',
@@ -110,6 +111,8 @@ const WRITES = [
   'cat .claude/settings.json > copy.json',
 ];
 const READS = [
+  'grep ">" .claude/settings.json',
+  "jq '.a > 1' .git/guidebook/trust.json",
   'cat .claude/settings.json',
   'Get-Content ~/.claude.json',
   'ls ~/.claude/plugins/cache',

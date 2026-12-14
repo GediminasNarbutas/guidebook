@@ -61,6 +61,7 @@ function tokenize(src, mode) {
   const segments = [];
   const subs = [];
   let words = [];
+  let redirects = false; // an unquoted > somewhere
   let buf = '', has = false, quoted = false, dyn = false, lit = true, redirect = false, braces = 0, bs = -1, be = -1;
   const flush = () => {
     if (has) {
@@ -160,7 +161,7 @@ function tokenize(src, mode) {
     if (c === '>' || c === '<') {
       if (has && !quoted && /^\d+$/.test(buf)) { buf = ''; has = false; } else flush();
       while (src[i + 1] === '>' || src[i + 1] === '&' || src[i + 1] === '|') i++;
-      redirect = true; i++; continue;
+      redirect = true; redirects ||= c === '>'; i++; continue;
     }
     if (c === '#' && !has) {
       while (i < n && src[i] !== '\n') i++;
@@ -191,7 +192,7 @@ function tokenize(src, mode) {
     buf += c; has = true; i++;
   }
   endSeg();
-  return { segments, subs };
+  return { segments, subs, redirects };
 }
 
 // ---------------------------------------------------------------- findings
@@ -522,7 +523,10 @@ const DELETE_MUTATION = /\bdelete[A-Z]\w*/;
 const EDIT_SENSITIVE = /^--(visibility|accept-visibility-change-consequences|enable-advanced-security|enable-secret-scanning|enable-secret-scanning-push-protection|default-branch)(=|$)/i;
 // scheme and host, /api/v3, query, extra slashes and case do not change which endpoint is called
 const apiPath = (v) => v.replace(/^[a-z]+:\/\/[^/]*(\/api\/v3)?/i, '').replace(/[?#].*$/, '')
-  .replace(/\/+/g, '/').replace(/^\/|\/$/g, '').toLowerCase();
+  .replace(/\/+/g, '/').split('/').filter((x) => x !== '.').join('/').replace(/^\/|\/$/g, '').toLowerCase();
+// the top segments of GitHub's REST API: a write anywhere else is a path the guard cannot read
+const API_TOPS = new Set(('repos repositories orgs organizations user users teams enterprises gists notifications markdown projects '
+  + 'issues search installation app applications licenses gitignore emojis meta rate_limit').split(' '));
 // a path built at run time, or spelled so that it names another endpoint than it reads
 const unreadablePath = (w) => {
   const p = w.v.replace(/[?#].*$/, '').replace(/\{(owner|repo|branch)\}/g, 'x');
@@ -561,7 +565,7 @@ function parseApi(args, out) {
     return method === 'DELETE' || named ? risky() : plainWrite();
   }
   if (!write) return;
-  const sensitive = input || method === 'DELETE' || !target || unreadablePath(target)
+  const sensitive = input || method === 'DELETE' || !target || unreadablePath(target) || !API_TOPS.has(path.split('/')[0])
     || methods.some((m) => m.dyn || !m.lit) || fields.some((f) => f.dyn) || extra.some((w) => !w.lit)
     || API_SENSITIVE.test(path) || (API_REPO.test(path) && fields.some((f) => API_FIELD.test(f.key)));
   return sensitive ? risky() : plainWrite();
@@ -571,14 +575,15 @@ function parseGh(args, out) {
   const t = args.map((w) => w.v);
   if (args.some(isSplat)) out.push(F('unsure', 'splat', UNRESOLVED_ARGS));
   const p = [];
-  for (let i = 0; i < t.length && p.length < 2; i++) {
+  for (let i = 0; i < t.length && p.length < 3; i++) {
     const a = t[i];
     if (a === '-R' || a === '--repo' || a === '--hostname') { i++; continue; }
     if (a.startsWith('-')) continue;
-    if (!args[i].lit) out.push(F('unsure', 'dynamic-command', 'This gh command is built at run time, so the guard cannot resolve it'));
+    // the third word matters for two groups only
+    if (!args[i].lit && (p.length < 2 || (p[0] === 'repo' && ['deploy-key', 'autolink'].includes(p[1])))) out.push(F('unsure', 'dynamic-command', 'This gh command is built at run time, so the guard cannot resolve it'));
     p.push(a.toLowerCase());
   }
-  const [g, verb] = p;
+  const [g, verb, third] = p;
   // `new` is gh's alias of create for pr, release and repo
   const v = verb === 'new' && ['pr', 'release', 'repo'].includes(g) ? 'create' : verb;
   const has = (...names) => t.some((a) => names.includes(a.toLowerCase()));
@@ -590,6 +595,11 @@ function parseGh(args, out) {
       if (t.some((a) => /^--admin(=|$)/i.test(a))) out.push(F('deny', 'skip-checks', 'Merging with --admin (skips required checks)'));
     } else if (v === 'review' && (has('--approve', '-a') || t.some((a) => /^--approve=/i.test(a)))) {
       out.push(F('merge', 'pr-approve', 'Approving a pull request'));
+    } else if (v === 'close' && scan(args, S('cR'), L('comment repo')).flags.some((f) => (f.long
+      ? f.name === 'delete-branch' && f.value !== 'false' : f.name === 'd'))) {
+      out.push(F('destructive', 'ref-delete', 'Closing a pull request and deleting its branch'));
+    } else if (['update-branch', 'lock'].includes(v)) {
+      out.push(F('tag', 'pr-change', `Changing a pull request (gh pr ${v})`));
     }
   } else if (g === 'release' && ['create', 'edit', 'upload'].includes(v)) {
     out.push(F('tag', 'release', 'Creating or changing a release'));
@@ -601,6 +611,10 @@ function parseGh(args, out) {
     out.push(F('tag', 'workflow-run', `Changing a workflow run (gh run ${v})`));
   } else if ((g === 'secret' || g === 'variable') && ['set', 'delete', 'remove'].includes(v)) {
     out.push(F('destructive', 'repo-change', `Changing a secret or variable (gh ${g} ${v})`));
+  } else if ((g === 'repo' && v === 'deploy-key' && ['add', 'delete'].includes(third)) || (g === 'ssh-key' && v === 'add')) {
+    out.push(F('destructive', 'repo-change', 'Changing a key that can push (gh repo deploy-key or gh ssh-key)'));
+  } else if ((g === 'repo' && v === 'autolink' && ['create', 'new'].includes(third)) || (['label', 'cache'].includes(g) && v === 'delete')) {
+    out.push(F('tag', 'repo-change', `Changing a repository (gh ${g} ${v})`));
   } else if (g === 'repo' && ['delete', 'archive'].includes(v)) {
     out.push(F('destructive', 'repo-change', `Deleting or archiving a repository (gh repo ${v})`));
   } else if (g === 'repo' && v === 'sync' && t.some((a) => /^--force(=(?!false$).*)?$/i.test(a))) {
@@ -627,6 +641,7 @@ function dangerous(raw, defaults) {
 }
 // outward words, for a command the guard did not resolve into a literal git or gh command
 const OUTWARD_TEXT = /\bpush\b|\bpr\s+merge\b|\bpr\s+review\b[^\n]*--approve|\brelease\s+(?:create|new)\b/i;
+const OUTWARD_KINDS = new Set(['push', 'merge', 'tag', 'destructive', 'firstpush', 'deny']);
 // consumers that only print or filter text: a pipe into one of them cannot run the text
 // [options that take a value, other allowed options]; any other option may run code (sort --compress-program, rg --pre)
 const GREP = ['ABCe', /^-[cvinlrEFwxHhoqs]+$/];
@@ -1031,7 +1046,12 @@ function evalSegment(words, c, depth, weak, out) {
         }
         break;
       }
+      const f1 = out.length;
       if (j === codeAt || /\s/.test(w.v) || /[;|&`]|\$\(/.test(w.v)) evalString(w.v, c, depth + 1, w2, out);
+      // inline code with outward text that gave no outward finding of its own: other findings do not cover it
+      if (j === codeAt && OUTWARD_TEXT.test(w.v) && /\b(git|gh)\b/i.test(c.text) && !out.slice(f1).some((f) => OUTWARD_KINDS.has(f.kind))) {
+        out.push(F('unsure', 'unresolved-outward', 'This inline code has an outward git or gh step the guard cannot resolve'));
+      }
       if (j > 0 && (c0 === 'powershell' || c0 === 'pwsh') && /^-e(nc(odedcommand)?)?$/i.test(w.v) && ws[j + 1]) {
         let text = null;
         try { text = Buffer.from(ws[j + 1].v, 'base64').toString('utf16le'); } catch { /* handled below */ }
@@ -1274,10 +1294,18 @@ function runsPluginScript(chunk) {
     && !/[<>]|\.claude(?![\w-])/.test(chunk.slice(m[0].length));
 }
 
+// every command only reads and nothing is redirected or substituted, in both shells: any > is quoted text
+// (bat, less and more are left out: they can run a pager or command)
+const PURE_READERS = new Set([...READERS].filter((r) => !['bat', 'less', 'more'].includes(r)));
+const pureRead = (command) => ['bash', 'ps'].every((mode) => {
+  const { segments, subs, redirects } = tokenize(command, mode);
+  return !redirects && !subs.length && segments.every((s) => s[0].lit && PURE_READERS.has(exeName(s[0].v)));
+});
+
 // true when a shell command names the file and is not clearly a pure read (or, with runs, a plugin script run)
 function writesTo(command, { dir, refers, apart, runs }) {
   let text = String(command).toLowerCase().replace(/\\/g, '/').replace(/\/(\.\/)+/g, '/');
-  if (!dir.test(text)) return false;
+  if (!dir.test(text) || pureRead(String(command))) return false;
   if (runs) text = text.replace(/\s2>&1(?![\w&])/g, '');
   let found = false;
   for (const part of text.split(/[;&|\n\r(){}`]/)) {

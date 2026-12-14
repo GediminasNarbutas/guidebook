@@ -15,7 +15,7 @@ A PreToolUse hook (`guard.mjs`) checks Bash, PowerShell and edits of protected f
 | Destructive: delete a remote ref by push; `gh release delete/delete-asset`; `gh repo delete/archive`; `gh secret`, `gh variable` writes; sensitive `gh repo edit` flags and `gh api` writes | asked | asked | asked | asked |
 | Always blocked (below) | blocked | blocked | blocked | blocked |
 
-Local commits, fetch, pull, branch, checkout and read-only `git`/`gh` commands pass.
+Local commits, fetch, pull, branch, checkout and read-only commands pass.
 
 ## Always blocked, at every level
 
@@ -31,7 +31,7 @@ Exception: a missing `refs/remotes/<remote>/<branch>` may mean a first push, so 
 - Hook: edits of `.guidebook/config.json`, the trust record, Claude settings, `.claude.json` and `.claude/plugins/`. Running a plugin script with plain `node` is not an edit and passes.
 - Instruction: other settings, permissions and hooks, new dependencies, a missing secret, destructive actions outside the repository. Merge only after green CI; required checks back this.
 
-Under `bypassPermissions` what is still asked at `auto` is blocked: the owner then writes the config line and the trust record by hand, and removes them to turn `auto` off.
+Under `bypassPermissions` only the guard's own asks at `auto` are blocked: the owner then writes the config line and trust record by hand, and removes them to turn `auto` off.
 
 ## When the guard asks or denies
 
@@ -40,9 +40,9 @@ Under `bypassPermissions` what is still asked at `auto` is blocked: the owner th
 
 ## Changing the level
 
-Only the owner changes it, or approves the change, for example `{ "autonomy": "push" }`. Never raise it yourself. Every edit or shell write to the config asks.
+Only the owner changes it, or approves the change, for example `{ "autonomy": "push" }`. Never raise it yourself, except in setup's offer. Every edit or shell write to the config asks.
 
-`auto` also needs this machine's trust record `<git common dir>/guidebook/trust.json`, `{ "autonomy": "auto" }`; without it `auto` acts as `ask`, though the position block and map show `auto`. `guidebook:setup` offers it once. A subagent is judged as `merge` unless `autoSubagents` is `true` in both files. To turn it back, set `ask`, `push` or `merge` and delete the trust record.
+`auto` also needs this machine's trust record `<git common dir>/guidebook/trust.json`, `{ "autonomy": "auto" }`; without it `auto` acts as `ask`, though the position block and map show `auto`. `guidebook:setup` offers it once. At `auto` a subagent is judged as `merge` unless `autoSubagents` is `true` in both files. To turn it back, set `ask`, `push` or `merge` and delete the trust record.
 
 ## Permission prompts
 

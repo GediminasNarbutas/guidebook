@@ -53,7 +53,7 @@ A subagent starts with no context. Its prompt has:
 - Time budget: expected minutes and the limit, two to three times that (rule 17).
 - "Report, do not guess": on a missing fact, a new dependency or a judgement call, stop and report.
 - Commands: every command carries a description of what it does (rule 16).
-- Autonomy: a subagent acts at `merge` unless `autoSubagents` is on for this machine, and never grants itself that; else the main session runs the outward step, or the owner approves the prompt.
+- Autonomy: at `auto` a subagent acts at `merge` unless `autoSubagents` is on for this machine, and never grants itself; else the main session runs the outward step, or the owner approves.
 - Plan commit: a plan change carries its page (`guidebook:visibility`).
 - Safety hook: when it asks for facts, answer from the quoted task and retry.
 Check the report against the task.
