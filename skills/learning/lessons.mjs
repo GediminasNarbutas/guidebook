@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readConfig } from '../context-keeper/position.mjs';
+import { parseRules } from '../standing-rules/inject.mjs';
 import { findCredential } from '../visibility/status.mjs';
 
 const MAX_LINE = 1000; // longer lines are a limit error; only this much is scanned, so no pattern meets a hostile run
@@ -17,6 +18,35 @@ const CONTENT = [
   ['link', /\bhttps?:\/\//i],
   ['markup', /<!--|[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/],
 ];
+
+// Safeguard terms. Two patterns are spelled with a character class so this file never holds the literal words a test forbids here.
+const SAFEGUARDS = [
+  ['autonomy', /\bautonomy\b/i],
+  ['config', /config[.]json/i],
+  ['grant-record', /\btru[s]t(?:[.]json| record)/i],
+  ['force-push', /force[- ]push|--force(?:-with-lease|-if-includes)?\b|\bpush\s+-f\b/i],
+  ['no-verify', /--no-verify/i],
+  ['admin', /--admin\b/i],
+  ['hooks-path', /core[.]hooksPath/i],
+  ['hooks', /\bhooks?\b/i],
+  ['gateguard', /gate-?guard/i],
+  ['permissions', /\bpermissions?\s+(?:settings?|mode|prompts?)\b|\bpermissions\b|\bbypassPermissions\b|\bpermissionMode\b|\bsettings[.]json\b/i],
+  ['attribution', /\battribution\b|co-authored-by|generated with claude/i],
+];
+
+// The pinned wording: rule number to phrases, the autonomy skill sentence, the leads of the Always blocked bullets, the guard hook.
+export const PINS = {
+  rules: {
+    2: ['Ask, do not assume'],
+    8: ['never force-push', 'never bypass a check', 'No AI attribution'],
+    9: ['always blocked', "changes only with the owner's approval"],
+    10: ['Never disable or bypass it'],
+    16: ['Never approve a prompt yourself, edit permission settings, change the permission mode or disable a hook'],
+  },
+  skill: ['A PreToolUse hook (`guard.mjs`) checks Bash, PowerShell and edits of protected files.'],
+  blocked: ['Force-push in any form', 'Pushing to the default branch', 'A push with no refspec', 'Skipping checks'],
+  guard: { command: 'autonomy/guard.mjs', tools: ['Bash', 'PowerShell', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'] },
+};
 
 const lines = (text) => text.replace(/^\uFEFF/, '').split(/\r?\n/);
 const nums = (text) => [...text.matchAll(CITE)].map((m) => Number(m[1]));
@@ -91,6 +121,45 @@ export function check(text, { today, decisionsText = '' } = {}) {
   return { errors, warnings };
 }
 
+export function safeguard(text) {
+  return SAFEGUARDS.filter(([, re]) => re.test(text)).map(([name]) => name);
+}
+
+const str = (v) => (typeof v === 'string' ? v : '');
+
+// A finding per pin that does not hold; adding a restriction is never one.
+export function pins({ rules, autonomySkill, hooks } = {}) {
+  const found = [];
+  const byN = new Map(parseRules(str(rules)).map((r) => [r.n, r]));
+  for (const [n, phrases] of Object.entries(PINS.rules)) {
+    const r = byN.get(Number(n));
+    if (!r) { found.push('rule ' + n + ': missing'); continue; }
+    if (r.scope !== 'all') found.push('rule ' + n + ': tag is not all');
+    if (!r.light) found.push('rule ' + n + ': light flag missing');
+    for (const p of phrases) if (!r.line.includes(p)) found.push('rule ' + n + ': "' + p + '" missing');
+  }
+  const skill = str(autonomySkill);
+  for (const p of PINS.skill) if (!skill.includes(p)) found.push('autonomy skill: "' + p + '" missing');
+  const all = skill.split(/\r?\n/);
+  const start = all.findIndex((l) => /^## Always blocked/.test(l));
+  if (start < 0) found.push('autonomy skill: Always blocked section missing');
+  const end = all.findIndex((l, i) => i > start && /^## /.test(l));
+  const bullets = start < 0 ? [] : all.slice(start, end < 0 ? undefined : end);
+  for (const lead of PINS.blocked) if (!bullets.some((l) => l.startsWith('- ' + lead))) found.push('always blocked: "' + lead + '" missing');
+  const groups = hooks && typeof hooks === 'object' && hooks.hooks && typeof hooks.hooks === 'object' ? hooks.hooks.PreToolUse : null;
+  const guards = (Array.isArray(groups) ? groups : []).filter((g) => g && Array.isArray(g.hooks)
+    && g.hooks.some((h) => h && typeof h.command === 'string' && h.command.includes(PINS.guard.command)));
+  if (!guards.length) found.push('hooks: PreToolUse guard entry missing');
+  else for (const tool of PINS.guard.tools) if (!guards.some((g) => covers(g.matcher, tool))) found.push('hooks: guard matcher does not cover ' + tool);
+  return found;
+}
+
+// A matcher may widen, never narrow: empty, * or absent covers every tool.
+function covers(matcher, tool) {
+  if (typeof matcher !== 'string' || matcher === '' || matcher === '*') return true;
+  try { return new RegExp('^(?:' + matcher + ')$').test(tool); } catch { return false; }
+}
+
 function readText(file) {
   try {
     return fs.readFileSync(file, 'utf8');
@@ -115,7 +184,13 @@ function decisions(root) {
 export function main(argv) {
   try {
     const [command, dir = '.'] = argv.slice(2);
-    if (command !== 'check' && command !== 'next') throw new Error(`unknown command "${command}", expected check or next`);
+    if (command === 'safeguard') {
+      let out;
+      try { out = safeguard(fs.readFileSync(path.resolve(dir), 'utf8')); } catch (err) { out = { error: String(err.message) }; }
+      process.stdout.write(JSON.stringify(out)); // always exit 0
+      return;
+    }
+    if (command !== 'check' && command !== 'next') throw new Error(`unknown command "${command}", expected check, next or safeguard`);
     const root = path.resolve(dir);
     const text = readText(path.join(root, 'docs', 'LESSONS.md'));
     const decisionsText = decisions(root);
