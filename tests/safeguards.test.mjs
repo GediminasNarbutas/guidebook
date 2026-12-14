@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { PINS, pins } from '../skills/learning/lessons.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n'); // a Windows checkout may hold CRLF
 const real = () => ({
   rules: read('skills/standing-rules/core.md'),
   autonomySkill: read('skills/autonomy/SKILL.md'),
@@ -109,6 +109,11 @@ test('the real files hold every pin', () => {
   assert.deepEqual(RULES.length, 5);
   assert.ok(PINS.skill.length >= 1 && PINS.blocked.length >= 4 && PINS.guard.tools.length >= 6);
   assert.ok(PINS.blocked.every((b) => b.lead && b.code.length >= 1));
+});
+
+test('pins finds nothing when the real rules and skill text are in CRLF', () => {
+  const r = real();
+  assert.deepEqual(pins({ ...r, rules: r.rules.replace(/\n/g, '\r\n'), autonomySkill: r.autonomySkill.replace(/\n/g, '\r\n') }), []);
 });
 
 test('a missing phrase of rules 2, 8, 9, 10 and 16 is named with its rule', () => {
