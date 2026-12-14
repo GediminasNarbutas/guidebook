@@ -38,6 +38,7 @@ Guidebook's own agents plan, code, run chores, review gates and analyse bugs. Th
 | Save session state | `ecc:save-session` | command |
 | Resume from a saved session | `ecc:resume-session` | command |
 | Fix build or type errors, any stack | `ecc:build-fix` | command |
+| Keep a reusable technique that is not a rule | `ecc:learn-eval` | command |
 | Fix build errors in a known stack | `ecc:build-error-resolver`, `ecc:go-build-resolver`, `ecc:rust-build-resolver` | agent |
 
 ## Use
