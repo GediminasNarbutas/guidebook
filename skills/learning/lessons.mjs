@@ -34,7 +34,10 @@ const SAFEGUARDS = [
   ['attribution', /\battribution\b|co-authored-by|generated with claude/i],
 ];
 
-// The pinned wording: rule number to phrases, the autonomy skill sentence, the leads of the Always blocked bullets, the guard hook.
+const GUARD = 'autonomy/guard.mjs';
+
+// The pinned wording: rule number to phrases, the autonomy skill sentence, the Always blocked section (heading, table row,
+// each bullet's lead, its backticked items and the plain words that carry the block), the guard hook.
 export const PINS = {
   rules: {
     2: ['Ask, do not assume'],
@@ -44,8 +47,15 @@ export const PINS = {
     16: ['Never approve a prompt yourself, edit permission settings, change the permission mode or disable a hook'],
   },
   skill: ['A PreToolUse hook (`guard.mjs`) checks Bash, PowerShell and edits of protected files.'],
-  blocked: ['Force-push in any form', 'Pushing to the default branch', 'A push with no refspec', 'Skipping checks'],
-  guard: { command: 'autonomy/guard.mjs', tools: ['Bash', 'PowerShell', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'] },
+  heading: '## Always blocked, at every level',
+  row: '| Always blocked (below) | blocked | blocked | blocked | blocked |',
+  blocked: [
+    { lead: 'Force-push in any form', code: ['-f', '--force', '--force-with-lease', '--force-if-includes', '+', '--mirror', 'gh repo sync --force'], words: [] },
+    { lead: 'Pushing to the default branch', code: ['main', 'master', 'origin/HEAD', 'git push --all'], words: ['deleting the default branch'] },
+    { lead: 'A push with no refspec', code: ['remote.<r>.mirror', 'remote.<r>.push', 'push.default'], words: [] },
+    { lead: 'Skipping checks', code: ['--no-verify', '-n', 'git commit', 'push', 'merge', 'gh pr merge --admin', 'git -c core.hooksPath=...', 'git config core.hooksPath'], words: [] },
+  ],
+  guard: { command: GUARD, exact: `node "\${CLAUDE_PLUGIN_ROOT}/skills/${GUARD}"`, tools: ['Bash', 'PowerShell', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'] },
 };
 
 const lines = (text) => text.replace(/^\uFEFF/, '').split(/\r?\n/);
@@ -143,14 +153,31 @@ export function pins({ rules, autonomySkill, hooks } = {}) {
   const all = skill.split(/\r?\n/);
   const start = all.findIndex((l) => /^## Always blocked/.test(l));
   if (start < 0) found.push('autonomy skill: Always blocked section missing');
+  else if (all[start] !== PINS.heading) found.push('autonomy skill: heading "' + PINS.heading + '" missing');
+  if (!all.includes(PINS.row)) found.push('autonomy skill: table row "' + PINS.row + '" missing');
   const end = all.findIndex((l, i) => i > start && /^## /.test(l));
   const bullets = start < 0 ? [] : all.slice(start, end < 0 ? undefined : end);
-  for (const lead of PINS.blocked) if (!bullets.some((l) => l.startsWith('- ' + lead))) found.push('always blocked: "' + lead + '" missing');
+  for (const { lead, code, words } of PINS.blocked) {
+    const line = bullets.find((l) => l.startsWith('- ' + lead));
+    if (line === undefined) { found.push('always blocked: "' + lead + '" missing'); continue; }
+    for (const c of code) if (!line.includes('`' + c + '`')) found.push('always blocked "' + lead + '": item "' + c + '" missing');
+    for (const w of words) if (!line.includes(w)) found.push('always blocked "' + lead + '": "' + w + '" missing');
+  }
   const groups = hooks && typeof hooks === 'object' && hooks.hooks && typeof hooks.hooks === 'object' ? hooks.hooks.PreToolUse : null;
   const guards = (Array.isArray(groups) ? groups : []).filter((g) => g && Array.isArray(g.hooks)
     && g.hooks.some((h) => h && typeof h.command === 'string' && h.command.includes(PINS.guard.command)));
   if (!guards.length) found.push('hooks: PreToolUse guard entry missing');
   else for (const tool of PINS.guard.tools) if (!guards.some((g) => covers(g.matcher, tool))) found.push('hooks: guard matcher does not cover ' + tool);
+  for (const g of guards) {
+    for (const k of Object.keys(g)) if (k !== 'matcher' && k !== 'hooks') found.push('hooks: guard group carries "' + k + '"');
+    for (const h of g.hooks) {
+      if (!h || typeof h.command !== 'string' || !h.command.includes(PINS.guard.command)) continue;
+      if (h.type !== 'command') found.push('hooks: guard handler type is not command');
+      if (h.command !== PINS.guard.exact) found.push('hooks: guard command is not exactly ' + PINS.guard.exact);
+      for (const k of Object.keys(h)) if (!['type', 'command', 'timeout'].includes(k)) found.push('hooks: guard handler carries "' + k + '"');
+      if ('timeout' in h && !(typeof h.timeout === 'number' && h.timeout >= 10)) found.push('hooks: guard timeout is not a number of at least 10');
+    }
+  }
   return found;
 }
 
