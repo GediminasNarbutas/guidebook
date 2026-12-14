@@ -84,6 +84,7 @@ Each case ends in a decision citing `L<n>`. The lesson stays in the file.
 - A newer lesson or decision contradicts it: propose which retires; the owner decides.
 - The code or practice it describes is gone: retire it at the next gate.
 - Open for 90 days: the checker warns (`stale`); propose or retire it at the next gate.
+
 ## Upstream
 
 A general lesson reaches the plugin only through the owner.

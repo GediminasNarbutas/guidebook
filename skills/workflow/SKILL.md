@@ -65,7 +65,7 @@ Check the report against the task.
 - One branch per piece of work, named `<type>/<short-description>`, cut from an up-to-date default branch. Never name a branch after a version.
 - Never commit to the default branch. Never force-push or rewrite pushed history.
 - Small commits are fine, none with failing checks except `wip`.
-- Run the full checks locally before any push, never to find out whether tests pass.
+- Run the full checks locally before any push; never push to find out whether tests pass.
 - Never commit secrets, generated output or local environment files.
 - Link issues with `Refs #N` in commits and `Closes #N` in the pull request.
 - After a merge, delete the local branch and worktree once every commit is confirmed kept.
