@@ -30,10 +30,10 @@ One heading and six lines in `docs/LESSONS.md`; any other line in a lesson fails
 
 ## Capture
 
-- The main session writes the lesson, runs `node lessons.mjs check .` and commits it with the work. Exit 1 lists `kind` and `line`: fix or drop it before the commit. Warning `unreadable`: a plan could not be read; fix that first.
+- The main session writes the lesson with the edit tools, runs `node lessons.mjs check .` and commits it with the work. Exit 1 lists `kind` and `line`: fix or drop it before the commit. Warning `unreadable`: a plan could not be read; fix it first.
 - A subagent writes no lesson; it reports a "Lesson candidate" with its evidence.
 - An owner's correction is a lesson with their words as evidence.
-- The reminder only prompts a look. `lessonRemind: false` in `.guidebook/config.json` turns it off.
+- The reminder prompts a look. `lessonRemind: false` in `.guidebook/config.json` turns it off.
 
 ## Proposal
 

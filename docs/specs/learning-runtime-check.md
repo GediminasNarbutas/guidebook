@@ -129,3 +129,4 @@ L2 to L4 come from earlier HIGH findings and stay open.
 | | The pull request did not list the trims of the skill | MEDIUM | fixed, listed there |
 | | The design's "stays in the file" sentence did not point to the exception | LOW | fixed |
 | | The skill does not name the limit and the duplicate number as no reason to remove; "never text" is only in the README; item 10 also names a rewrite; decision 35 does not name its follow-up | LOW | accepted: the design holds the detail, the skill is at its cap |
+| Recheck, 2026-12-14, `b216b8d..a49e3ed`, both gate reviewers: PASS | A trim had dropped "write with the edit tools" | LOW | fixed, restored |
