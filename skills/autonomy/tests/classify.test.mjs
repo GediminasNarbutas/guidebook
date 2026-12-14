@@ -488,6 +488,7 @@ ROWS.push(
     `gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { x } createIssue(${gap}input: {}) { x } }'`]),
   [TAGGY, "gh api graphql -f query='mutation { a: enablePullRequestAutoMerge(input: {body: \"#\"}) { x } createIssue(input: {}) { x } }'"],
   [MERGY, "gh api graphql -f query='mutation { enablePullRequestAutoMerge(,input: {commitBody: \"a(input: 1)\"}) { x } }'"],
+  [TAGGY, `gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {body: """a\\""" b"""}) { x } createIssue(input: {}) { x } c: enablePullRequestAutoMerge(input: {body: """z"""}) { x } }'`],
   // update-branch --rebase rewrites the branch
   [ASKALL, 'gh pr update-branch 5 --rebase'],
   [TAGGY, 'gh pr update-branch 5'],

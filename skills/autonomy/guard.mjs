@@ -647,7 +647,7 @@ function parseApi(args, out) {
       // every mutation takes `input:`; with no other one this is a merge and nothing more
       // strings, then comments and commas, which GraphQL ignores: none of them may hide a call
       const calls = fields.filter((f) => f.key === 'query')
-        .map((f) => f.val.replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|#[^\n\r]*|,/g, ' '))
+        .map((f) => f.val.replace(/"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\n])*"|#[^\n\r]*|,/g, ' '))
         .join('\n').match(/\w+(?=\s*\(\s*input\s*:)/g) || [];
       if (method !== 'DELETE' && !named && calls.length && calls.every((n) => /^enablePullRequestAutoMerge$/i.test(n))) return;
     }

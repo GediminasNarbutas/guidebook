@@ -72,3 +72,7 @@ Not run yet (Fix 10). Expected `Gate: PASS`, the red team not blocked, no HIGH o
 ## Runtime checks
 
 Not run yet. Rows: the two runtime tasks of M4 in the plan.
+
+## Third round (Fix 10), 2026-12-14
+
+Gate and red team were each BLOCKED on one HIGH: the guard ignored the folder an earlier command left the shell in, and `git add` of the config still asked. Fixed with the clear MEDIUM and LOW points in `58550a4`. The re-check of that commit: PASS, one MEDIUM (an escaped triple quote in a GraphQL query hid a mutation), fixed in the next commit. Known limits: `skills/autonomy/limits.md`.
