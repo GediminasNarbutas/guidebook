@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+Fixed:
+
+- Guard: in Bash, a plain `sed -i` on project files (literal `s`, `d` and `p` commands) no longer asks as if it ran the file it edits. A script that runs a program or writes another file, one the guard cannot read, and an edited file that the same command runs are still asked.
+
 ## 0.5.0 - 2026-12-14
 
 - Autonomy level `auto`, above `merge`: push, pull request, merge after green CI, tag, release, deploy, workflow run and page publish without asking. It needs `"autonomy": "auto"` in the config and a trust record `<git folder>/guidebook/trust.json` on this machine, else it acts as `ask`.

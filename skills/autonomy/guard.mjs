@@ -909,14 +909,71 @@ function collectWrites(c) {
     const nm = (ws[0] || '').toLowerCase();
     if (WRITERS.test(nm)) ws.slice(1).forEach(add);
     else if (nm === 'dd') ws.filter((w) => /^of=/.test(w)).forEach((w) => add(w.slice(3)));
-    else if (nm === 'sed' && ws.some((w) => /^(-i|--in-place)/.test(w))) ws.slice(1).forEach(add);
+    else if (nm === 'sed' && ws.some((w) => /^(-[nErsz]*i|--in-place)/.test(w))) ws.slice(1).forEach(add);
   }
   return c.written;
 }
 function writtenHere(c, path) {
   const written = collectWrites(c);
   const n = normPath(path);
-  return written.has(n) || written.has(noExt(n));
+  return written.has(n) || written.has(noExt(n)) || (/[\\/]/.test(path) && c.edited.has(stem(path)));
+}
+// ---- sed -i as a text edit. Null, false or an empty set means "cannot tell": the command is then judged as before.
+// A sed script of s, d and p commands only. e and w (command or flag), r, a, {} and anything else do not match; nor
+// does a delimiter inside [...], which sed versions read differently. d: the delimiter, as regex source
+const sedPattern = (d) => String.raw`(?:\\.|\[\^?\]?(?:\[:\w+:\]|(?!${d})[^\][\\\n])*\]|(?!${d})[^\\\n[])*`;
+const SED_ADDR = String.raw`(?:\d+|\$|\/${sedPattern('/')}\/I?)`;
+const SED_SUBST = String.raw`s([/|#,:@%!~+])${sedPattern('\\1')}\1(?:\\.|(?!\1)[^\\\n])*\1[gpiImM\d]*`;
+const SED_SCRIPT = new RegExp(String.raw`^(?:[ \t;\n]*(?:${SED_ADDR}(?:,${SED_ADDR})?(?:[ \t]*!)?[ \t]*)?(?:${SED_SUBST}|[dp])[ \t]*(?=[;\n]|$))+[ \t;\n]*$`);
+const SED_MAX = 2000; // characters of one script
+// folders and files whose edits are judged elsewhere: never a plain project path
+const KEPT = /^\.(?:git|guidebook|claude|claude\.json)[. ]*$/i;
+// a literal path inside the project and outside those, also after a cd to another such path
+function projectPath(root, w) {
+  if (!root || !w.lit || !w.v || UNSAFE_PATH.test(w.v) || /^[-+=@]|,/.test(w.v)) return false;
+  let p = w.v.replace(/\\/g, '/');
+  if (process.platform === 'win32') p = p.replace(/^\/([a-z])(?=\/)/i, '$1:');
+  if (ROOTED.test(p)) p = relative(root, resolve(p)).replace(/\\/g, '/');
+  return !isAbsolute(p) && !p.split('/').some((x) => x === '..' || x.includes(':') || KEPT.test(x));
+}
+// a plain sed command, or null: known options, literal scripts as above, project paths
+function plainSed(c, ws) {
+  if (ws[0].v !== 'sed') return null;
+  const scripts = [];
+  const files = [];
+  let inPlace = false;
+  for (let k = 1; k < ws.length; k++) {
+    const { v } = ws[k];
+    if (v === '-e' && !files.length && ws[k + 1]) scripts.push(ws[++k]);
+    else if (/^(-[nErsz]*i|--in-place)$/.test(v)) inPlace = true;
+    else if (!v.startsWith('-')) files.push(ws[k]);
+    else if (!/^-[nErsz]+$/.test(v)) return null;
+  }
+  if (!scripts.length) scripts.push(...files.splice(0, 1));
+  const plain = scripts.length && files.length && scripts.every((w) => w.lit && w.v.length <= SED_MAX && SED_SCRIPT.test(w.v))
+    && files.every((w) => projectPath(c.root, w));
+  return plain ? { inPlace, files: files.map((w) => w.v) } : null;
+}
+// name without folder and extension, so that neither a cd nor another spelling of the path hides a later run
+const stem = (p) => posix.basename(p.replace(/\\/g, '/')).toLowerCase().replace(/(?<=.)\.[^.]+$/, '');
+// the stems of the files that sed -i edits, also added to the written paths; empty unless every sed and every cd in
+// the command is plain, and nothing in it redirects a name (a link, a search path) or splits words in one parser only
+// (a control character or a space other than blank, tab and newline)
+const REDIRECTS_NAMES = /(^|[\\/])(?:sed|ln|mklink)(?:\.exe)?(?:=|$)|^(?:cdpath|path|bash_env|env)=/i;
+function collectEdits(c) {
+  const edited = new Set();
+  if (!c.root || /[^\S \t\n]|[\x00-\x08\x0e-\x1f\x7f\u200b]/.test(c.text)) return edited;
+  const written = collectWrites(c);
+  const add = (f) => { const n = normPath(f); edited.add(stem(f)); written.add(n); written.add(noExt(n)); };
+  for (const mode of ['bash', 'ps']) {
+    for (const ws of tokenize(c.text, mode).segments) {
+      const sed = plainSed(c, ws);
+      if (sed) { if (sed.inPlace) sed.files.forEach(add); continue; }
+      if (ws.some((w) => REDIRECTS_NAMES.test(w.v))) return new Set();
+      if (ws.some((w) => CD_RE.test(w.v)) && !(CD.has(ws[0].v) && ws.length === 2 && projectPath(c.root, ws[1]))) return new Set();
+    }
+  }
+  return edited;
 }
 // commands that only read a path as data: a written path handed to them is not a run
 const DATA_GIT = new Set(['add', 'diff', 'apply', 'commit']);
@@ -1094,7 +1151,9 @@ function evalSegment(words, c, depth, weak, out) {
   // a file written in this same command and then run or handed to a program, a build tool reading a
   // written or named file, or a text tool told to run a program
   const [sub, verb] = ws.slice(1).filter((w) => !w.v.startsWith('-')).map((w) => w.v.toLowerCase());
-  const dataOnly = TEXT.has(c0) || Object.hasOwn(TEXT_ONLY, c0) || PS_TEXT_ONLY.has(c0) || WRITERS.test(c0)
+  const edits = c.edited.size > 0;
+  const textEdit = edits && depth === 0 && plainSed(c, words) !== null;
+  const dataOnly = textEdit || TEXT.has(c0) || Object.hasOwn(TEXT_ONLY, c0) || PS_TEXT_ONLY.has(c0) || WRITERS.test(c0)
     || (c0 === 'git' && DATA_GIT.has(sub))
     || (c0 === 'gh' && (['pr', 'issue', 'api', 'release'].includes(sub) || (sub === 'repo' && verb === 'view')));
   // gh extension install/create/upgrade from a local path or a folder written here runs local code
@@ -1102,7 +1161,8 @@ function evalSegment(words, c, depth, weak, out) {
     && ws.slice(3).some((w) => !w.v.startsWith('-') && (!w.lit || /^(\.\.?|~)([\\/]|$)|^[\\/]|^[A-Za-z]:/.test(w.v)
       || [...collectWrites(c)].some((t) => t === normPath(w.v) || t.startsWith(`${normPath(w.v)}/`))));
   if ((ws[0].lit && writtenHere(c, ws[0].v)) || ghExt
-    || (!dataOnly && ws.slice(1).some((w) => w.lit && writtenHere(c, w.v)))
+    || (!dataOnly && ws.slice(1).some((w) => (w.lit ? writtenHere(c, w.v) || c.edited.has(stem(w.v)) : edits)))
+    || (edits && !dataOnly && ws.some((w) => /^(find|xargs|parallel)$/.test(exeName(w.v)))) // file names from elsewhere
     || (MAKERS.has(c0) && (ws.some((w) => /^(-f|--file|--makefile|--justfile)/.test(w.v)) || collectWrites(c).size > 0))
     || (c0 === 'sort' && ws.some((w) => /^--comp/.test(w.v)))
     || ((c0 === 'rg' || c0 === 'grep') && ws.some((w) => /^--pr/.test(w.v)))) {
@@ -1113,7 +1173,7 @@ function evalSegment(words, c, depth, weak, out) {
   if (CD.has(c0)) { c.dir = null; c.foreign = true; }
   if (c0 === 'git') parseGit(ws.slice(1), c, out);
   else if (c0 === 'gh') parseGh(ws.slice(1), out);
-  else if (TEXT.has(c0)) return;
+  else if (textEdit || TEXT.has(c0)) return;
   else {
     const wrapper = WRAPPERS.has(c0);
     const w2 = weak || !wrapper;
@@ -1212,8 +1272,11 @@ export function classify(command, opts = {}) {
   const dbRaw = opts.defaultBranches;
   const curRaw = opts.currentBranch;
   const rhRaw = opts.remoteHasBranch;
+  const root = typeof opts.root === 'string' && typeof opts.cwd === 'string' ? resolve(opts.root) : null;
   const c = {
     nodes: 0,
+    // the project folder, or null when the shell stands outside it or in .git
+    root: projectPath(root, { lit: true, v: opts.cwd }) ? root : null,
     dir: typeof opts.cwd === 'string' && opts.cwd && !/\bGIT_(DIR|WORK_TREE)\b/i.test(command) && !CD_RE.test(command)
       ? resolve(opts.cwd) : null,
     foreign: (CD_RE.test(command) && DEFINES.test(command)) || /\bGIT_(DIR|WORK_TREE)\b/i.test(command),
@@ -1250,7 +1313,8 @@ export function classify(command, opts = {}) {
   const text = String(command);
   c.text = text;
   // no git or gh text and nothing fed on stdin: a script path built at run time is not a concern
-  c.quiet = !/\b(git|gh)\b/i.test(text) && !/[|<]/.test(text.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '_'));
+  c.edited = collectEdits(c);
+  c.quiet = !c.edited.size && !/\b(git|gh)\b/i.test(text) && !/[|<]/.test(text.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '_'));
   collectWrites(c);
   if (c.gitInternal) {
     out.push(F('unsure', 'stdin-code', "This writes into git's own files (hooks or config)"));
@@ -1666,7 +1730,10 @@ export function run(raw, deps = {}) {
     }
     const { level, missing } = info;
     const guarded = commandReason(command, below(root, cwd));
-    const judge = (at) => (deps.classify || classify)(command, { level: at, cwd, ...gitContext(root, clock) });
+    // Windows PowerShell splits an argument again at its double quotes, so there a sed script is not what it seems
+    // outside a repository there is no project to stay in
+    const plainArgs = tool === 'PowerShell' || !existsSync(join(root, '.git')) ? null : root;
+    const judge = (at) => (deps.classify || classify)(command, { level: at, cwd, root: plainArgs, ...gitContext(root, clock) });
     const res = judge(level);
     if (res.decision === 'deny') return format('deny', res.reason);
     if (guarded) return ask(guarded);
