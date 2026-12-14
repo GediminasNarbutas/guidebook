@@ -913,17 +913,15 @@ function collectWrites(c) {
   }
   return c.written;
 }
-// an argument that names an edited file or its folder: x.js, src, --config=x.js, the module pkg.x
-const namesEdit = (c, v) => v.split('=').some((p) => c.edited.has(stem(p)) || c.edited.has(p.slice(p.lastIndexOf('.') + 1).toLowerCase()));
 function writtenHere(c, path) {
   const written = collectWrites(c);
   const n = normPath(path);
-  return written.has(n) || written.has(noExt(n)) || (/[\\/]/.test(path) && c.edited.has(stem(path)));
+  return written.has(n) || written.has(noExt(n));
 }
-// ---- sed -i as a text edit. Null, false or an empty set means "cannot tell": the command is then judged as before.
+// ---- sed -i as a text edit. Null or false means "cannot tell": the command is then judged as before.
 // A sed script of s, d and p commands only. e and w (command or flag), r, a, {} and anything else do not match; nor
-// does a delimiter inside [...], which sed versions read differently, nor a set
-// that starts with ]. There must be one way only to match a text, or the time explodes. d: the delimiter, as regex source
+// does a delimiter inside [...], nor a set that starts with ], which sed versions
+// read differently. A text must match in one way only, or the time explodes. d: the delimiter, as regex source
 const sedPattern = (d) => String.raw`(?:\\.|\[(?:\^(?!\])|(?![\^\]]))(?:\[:\w+:\]|(?!${d})[^\][\\\n])+\]|(?!${d})[^\\\n[])*`;
 const SED_ADDR = String.raw`(?:\d+|\$|\/${sedPattern('/')}\/I?)`;
 const SED_SUBST = String.raw`s([/|#,:@%!~+])${sedPattern('\\1')}\1(?:\\.|(?!\1)[^\\\n])*\1[gpiImM\d]*`;
@@ -939,7 +937,7 @@ function projectPath(root, w) {
   if (ROOTED.test(p)) p = relative(root, resolve(p)).replace(/\\/g, '/');
   return !isAbsolute(p) && !p.split('/').some((x) => x === '..' || x.includes(':') || KEPT.test(x));
 }
-// a plain sed command, or null: known options, literal scripts as above, project paths
+// a plain sed command ({ inPlace }), or null: known options, literal scripts as above, project paths
 function plainSed(c, ws) {
   if (ws[0].v !== 'sed') return null;
   const scripts = [];
@@ -955,28 +953,36 @@ function plainSed(c, ws) {
   if (!scripts.length) scripts.push(...files.splice(0, 1));
   const plain = scripts.length && files.length && scripts.every((w) => w.lit && w.v.length <= SED_MAX && SED_SCRIPT.test(w.v))
     && files.every((w) => projectPath(c.root, w));
-  return plain ? { inPlace, files: files.map((w) => w.v) } : null;
+  return plain ? { inPlace } : null;
 }
-// name without folder and extension, so that neither a cd nor another spelling of the path hides a later run
-const stem = (p) => posix.basename(p.replace(/\\/g, '/')).toLowerCase().replace(/(?<=.)\.[^.]+$/, '');
-// the stems of the files that sed -i edits and of their folders, also added to the written paths; empty unless every sed and every cd in
-// the command is plain, and nothing in it redirects a name (a link, a search path) or splits words in one parser only
-// (a control character or a space other than blank, tab and newline)
-const REDIRECTS_NAMES = /(^|[\\/])(?:sed|ln|mklink)(?:\.exe)?(?:=|$)|^(?:cdpath|path|bash_env|env)=/i;
-function collectEdits(c) {
-  const edited = new Set();
-  if (!c.root || /[^\S \t\n]|[\x00-\x08\x0e-\x1f\x7f\u200b]/.test(c.text)) return edited;
-  const written = collectWrites(c);
-  const add = (f) => { const n = normPath(f); ['.', ...f.split(/[\\/]/)].forEach((x) => edited.add(stem(x))); written.add(n); written.add(noExt(n)); };
-  for (const mode of ['bash', 'ps']) {
-    for (const ws of tokenize(c.text, mode).segments) {
-      const sed = plainSed(c, ws);
-      if (sed) { if (sed.inPlace) sed.files.forEach(add); continue; }
-      if (ws.some((w) => REDIRECTS_NAMES.test(w.v))) return new Set();
-      if (ws.some((w) => CD_RE.test(w.v)) && !(CD.has(ws[0].v) && ws.length === 2 && projectPath(c.root, ws[1]))) return new Set();
-    }
-  }
-  return edited;
+// Commands that run nothing and load nothing, whatever file they get. Only beside these is a sed -i a text edit and
+// inline code inert: anything else could run the edited file or change what the code loads
+const READS = new Set(['cat', 'diff', 'echo', 'egrep', 'fgrep', 'get-content', 'grep', 'head', 'ls', 'printf', 'pwd',
+  'select-object', 'select-string', 'tail', 'true', 'wc']);
+const GIT_PLAIN = new Set(['add', 'commit', 'diff', 'log', 'show', 'status']);
+const plainRead = (ws) => ws[0].lit && (READS.has(ws[0].v.toLowerCase())
+  || (ws[0].v === 'git' && ws[1] !== undefined && ws[1].lit && GIT_PLAIN.has(ws[1].v)));
+// a substitution that is only a quoted heredoc for cat, as in git commit -m "$(cat <<'EOF' ... )"
+function messageText(sub) {
+  const m = /^\s*cat <<'(\w+)'\n([\s\S]*)\n(\w+)\s*$/.exec(sub);
+  return m !== null && m[1] === m[3] && !m[2].split('\n').includes(m[1]);
+}
+// every command of the text, as both shells split it, passes test; those in a substitution only read
+const everyCommand = (text, test, depth = 0) => ['bash', 'ps'].every((mode) => {
+  const { commands, subs } = tokenize(text, mode);
+  return commands.every(({ words, targets }) => words.length > 0 && test(words, targets))
+    && subs.every((x) => messageText(x) || (depth < 3 && everyCommand(x, plainRead, depth + 1)));
+});
+// the command edits files with a plain sed -i and beside that only reads, changes folder in the project or commits.
+// Refused: control characters and odd spaces, which one parser splits at and another does not, and the sed of macOS
+function onlyEditsText(c) {
+  if (!c.root || process.platform === 'darwin' || /[^\S \t\n]|[\x00-\x08\x0e-\x1f\x7f\u200b]/.test(c.text)) return false;
+  let edits = false;
+  return everyCommand(c.text, (ws) => {
+    const sed = plainSed(c, ws);
+    if (sed) { edits ||= sed.inPlace; return true; }
+    return plainRead(ws) || (ws[0].v === 'cd' && ws.length === 2 && projectPath(c.root, ws[1]));
+  }) && edits;
 }
 // commands that only read a path as data: a written path handed to them is not a run
 const DATA_GIT = new Set(['add', 'diff', 'apply', 'commit']);
@@ -1039,31 +1045,34 @@ const CODE_HIDES = String.raw`[$\x60]|\\[xuUN0-7\n]|\bgit|\bgh\b|guidebook|claud
 const INERT = {
   node: {
     ok: /\b(?:const|let|var)\s+fs\s*=\s*require\((['"])(?:node:)?fs\1\)|(?:\brequire\((['"])(?:node:)?fs\2\)|\bfs)\.(?:readFileSync|existsSync|readdirSync|statSync)\b|\bprocess\.argv\b/g,
-    bad: new RegExp(String.raw`${CODE_HIDES}|require|\bfs\b|process|Function|constructor|__|global|Reflect|module|child|unlink|\brm|rename|copy|mkdir|truncate|link|chmod|chown|fromCharCode|atob|Buffer|\b(?:vm|net|https?|http2|tls|dgram|cluster|repl|inspector|wasi|sqlite|fetch|dns|this)\b|WebSocket|EventSource|[Ww]orker|WebAssembly`),
+    bad: new RegExp(String.raw`${CODE_HIDES}|require|\bfs\b|process|Function|constructor|__|global|Reflect|module|child|unlink|\brm|rename|copy|mkdir|truncate|link|chmod|chown|fromCharCode|setEngine|atob|Buffer|\b(?:vm|net|https?|http2|tls|dgram|cluster|repl|inspector|wasi|sqlite|fetch|dns|this)\b|WebSocket|EventSource|[Ww]orker|WebAssembly`),
   },
   python: {
-    ok: /\bimport (?:re|json|sys|math)(?:, ?(?:re|json|sys|math))*(?=\s*(?:;|\n|$))|\bopen\((['"])[^'"\\\n]*\1(?:, ?encoding=(['"])[\w-]+\2)?\)|\bsys\.(?:argv|stdin)\b/g,
+    ok: /\bimport (?:re|json|sys|math)(?:, ?(?:re|json|sys|math))*(?=\s*(?:;|\n|$))|\bopen\((['"])[\w./ :-]*\1(?:, ?encoding=(['"])[\w-]+\2)?\)|\bsys\.(?:argv|stdin)\b/g,
     bad: new RegExp(String.raw`${CODE_HIDES}|\bopen\b|__|compile|attr|globals|locals|vars|\bsys\b|modules|builtins|subprocess|shutil|pathlib|codecs|ctypes|breakpoint|chr\(|bltns|\benum\b|copyreg|functools|\._`),
   },
 };
 const CODE_MAX = 10000; // characters
 const NO_FILE = /^(?:\/dev\/null|\$null)$/i;
-// nothing else in the command writes a file the code could load, and its text holds no blocked word (memoised on c)
-const writesNothing = (c) => (c.still ??= !dangerous(c.text, c.defaults()) && ['bash', 'ps'].every((mode) => tokenize(c.text, mode).commands
-  .every(({ words, targets }) => targets.every((t) => NO_FILE.test(t)) && !(words[0] && /^(?:dd|sed|ln)$/.test(exeName(words[0].v)))
-    && !(words[0] && WRITERS.test(exeName(words[0].v))))));
-// the segment word by word: node -e <code> or python -c <code>, all literal, no option
-// after it (node reads those too)
-function inertCode(c, ws, codeAt) {
-  if (codeAt !== 2 || !ws.every((w, k) => w.lit && (k < 3 || !w.v.startsWith('-'))) || !ws[2].q || ws[2].v.length > CODE_MAX) return false;
+// node -e <code> or python -c <code>, all literal, no option after the code (node reads those too)
+function inertCode(c, ws) {
   const kind = { node: 'node', python: 'python', python3: 'python', py: 'python' }[ws[0].v];
-  if (!kind || (c.resplit && ws[2].v.includes('"'))) return false;
+  if (!kind || !ws[2] || !CODE_OPT[kind].test(ws[1].v) || !ws[2].q) return false;
+  if (!ws.every((w) => w.lit) || ws.slice(3).some((w) => w.v.startsWith('-'))) return false;
+  const code = ws[2].v;
+  if (code.length > CODE_MAX || code.normalize('NFKC') !== code) return false; // python reads full-width letters as plain ones
+  if (c.resplit && /["\u2018-\u201f]/.test(code)) return false; // PowerShell ends a string at curly quotes too
   const { ok, bad } = INERT[kind];
-  if (ws[2].v.normalize('NFKC') !== ws[2].v) return false; // python reads full-width letters as plain ones
-  const rest = ws[2].v.replace(ok, ' ');
+  const rest = code.replace(ok, ' ');
   const glued = rest.replace(/\\(?=[A-Za-z])/g, '').replace(/['"](?:\s*\+)?\s*['"]/g, ''); // 'ex' + 'ec' is exec
-  return !bad.test(rest) && !bad.test(glued) && writesNothing(c);
+  return !bad.test(rest) && !bad.test(glued);
 }
+// every command is inert code or only reads, none writes a file, and the text holds no blocked word (memoised on c).
+// Python loads modules from the current folder, so there no cd stands beside an import
+const onlyInertCode = (c) => (c.inert ??= !(/\bimport\b/.test(c.text) && CD_RE.test(c.text))
+  && everyCommand(c.text, (ws, targets) => targets.every((t) => NO_FILE.test(t))
+    && (plainRead(ws) || (ws[0].v === 'cd' && ws.length === 2 && ws[1].lit) || inertCode(c, ws)))
+  && !dangerous(c.text, c.defaults()));
 
 // null: no code runner here; { unsure }; { code: index } inline code word; { path: index } script path
 function runner(ws) {
@@ -1184,24 +1193,22 @@ function evalSegment(words, c, depth, weak, out) {
   const cond = PS_COND.test(ws[0].v) && ws[1] && PS_OP.test(ws[1].v);
   if (!ws[0].lit && !LIT_OK.has(ws[0].v) && !cond) out.push(F('unsure', 'dynamic-command', DYNAMIC));
   const c0 = exeName(ws[0].v);
+  if (c.textEdit && depth === 0 && c0 === 'sed') return;
   // a file written in this same command and then run or handed to a program, a build tool reading a
-  // written or named file, or a text tool told to run a program
+  // written or named file, or a text tool told to run a program (none of it when the command only edits text)
   const [sub, verb] = ws.slice(1).filter((w) => !w.v.startsWith('-')).map((w) => w.v.toLowerCase());
-  const edits = c.edited.size > 0;
-  const textEdit = edits && depth === 0 && plainSed(c, words) !== null;
-  const dataOnly = textEdit || TEXT.has(c0) || Object.hasOwn(TEXT_ONLY, c0) || PS_TEXT_ONLY.has(c0) || WRITERS.test(c0)
+  const dataOnly = TEXT.has(c0) || Object.hasOwn(TEXT_ONLY, c0) || PS_TEXT_ONLY.has(c0) || WRITERS.test(c0)
     || (c0 === 'git' && DATA_GIT.has(sub))
     || (c0 === 'gh' && (['pr', 'issue', 'api', 'release'].includes(sub) || (sub === 'repo' && verb === 'view')));
   // gh extension install/create/upgrade from a local path or a folder written here runs local code
   const ghExt = c0 === 'gh' && /^ext(ension)?s?$/.test(sub || '') && ['install', 'create', 'upgrade'].includes(verb)
     && ws.slice(3).some((w) => !w.v.startsWith('-') && (!w.lit || /^(\.\.?|~)([\\/]|$)|^[\\/]|^[A-Za-z]:/.test(w.v)
       || [...collectWrites(c)].some((t) => t === normPath(w.v) || t.startsWith(`${normPath(w.v)}/`))));
-  if ((ws[0].lit && writtenHere(c, ws[0].v)) || ghExt
-    || (!dataOnly && ws.slice(1).some((w) => (w.lit && !(edits && /[*?[]/.test(w.v)) ? writtenHere(c, w.v) || namesEdit(c, w.v) : edits)))
-    || (edits && !dataOnly && ws.some((w) => /^(find|xargs|parallel)$/.test(exeName(w.v)))) // file names from elsewhere
+  if (!c.textEdit && ((ws[0].lit && writtenHere(c, ws[0].v)) || ghExt
+    || (!dataOnly && ws.slice(1).some((w) => w.lit && writtenHere(c, w.v)))
     || (MAKERS.has(c0) && (ws.some((w) => /^(-f|--file|--makefile|--justfile)/.test(w.v)) || collectWrites(c).size > 0))
     || (c0 === 'sort' && ws.some((w) => /^--comp/.test(w.v)))
-    || ((c0 === 'rg' || c0 === 'grep') && ws.some((w) => /^--pr/.test(w.v)))) {
+    || ((c0 === 'rg' || c0 === 'grep') && ws.some((w) => /^--pr/.test(w.v))))) {
     out.push(F('unsure', 'stdin-code', 'This runs a program or file the guard cannot see'));
     c.complex = true;
   }
@@ -1209,7 +1216,7 @@ function evalSegment(words, c, depth, weak, out) {
   if (CD.has(c0)) { c.dir = null; c.foreign = true; }
   if (c0 === 'git') parseGit(ws.slice(1), c, out);
   else if (c0 === 'gh') parseGh(ws.slice(1), out);
-  else if (textEdit || TEXT.has(c0)) return;
+  else if (TEXT.has(c0)) return;
   else {
     const wrapper = WRAPPERS.has(c0);
     const w2 = weak || !wrapper;
@@ -1255,7 +1262,7 @@ function evalSegment(words, c, depth, weak, out) {
       }
       const f1 = out.length;
       if (j === codeAt || /\s/.test(w.v) || /[;|&`]|\$\(/.test(w.v)) evalString(w.v, c, depth + 1, w2, out);
-      if (j === codeAt && depth === 0 && out.slice(f1).some((f) => f.action === 'dynamic-command') && inertCode(c, words, codeAt)) {
+      if (j === codeAt && depth === 0 && out.slice(f1).some((f) => f.action === 'dynamic-command') && onlyInertCode(c)) {
         for (let k = out.length - 1; k >= f1; k--) if (out[k].action === 'dynamic-command') out.splice(k, 1);
       }
       // inline code with outward text that gave no outward finding of its own: other findings do not cover it
@@ -1354,9 +1361,9 @@ export function classify(command, opts = {}) {
   const text = String(command);
   c.text = text;
   // no git or gh text and nothing fed on stdin: a script path built at run time is not a concern
-  c.edited = collectEdits(c);
-  c.quiet = !c.edited.size && !/\b(git|gh)\b/i.test(text) && !/[|<]/.test(text.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '_'));
+  c.quiet = !/\b(git|gh)\b/i.test(text) && !/[|<]/.test(text.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '_'));
   collectWrites(c);
+  c.textEdit = onlyEditsText(c);
   if (c.gitInternal) {
     out.push(F('unsure', 'stdin-code', "This writes into git's own files (hooks or config)"));
     c.complex = true;

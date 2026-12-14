@@ -28,7 +28,7 @@ rows('computes or reads', [
   node("const fs=require('fs'); console.log(fs.readFileSync('a.md','utf8').split('x')[0])"),
   node('console.log(process.argv[1])'), 'node -p "[1,2].length"', "node -e 'console.log([1,2])'",
   py("import json; print(json.load(open('a.json'))['a'])"), py('import re, sys; print(re.sub(r\'a*b\', \'\', sys.argv[1]))'),
-  `python3 -c "print([1])"`, `${node('console.log([1])')} && npm test`,
+  `python3 -c "print([1])"`, `${node('console.log([1])')} | head -3`, `cd src && ${node('console.log([1])')} && git status`, `${node('console.log([1])')}; ${py('print([1])')}`,
 ], 'pass');
 rows('computes, with double quotes inside', [`node -e 'console.log("a*b", [1])'`], 'pass', ['Bash']);
 
@@ -67,6 +67,15 @@ rows('the shell changes the code or the command first', [
   `node --require ./evil.js -e "console.log([1])"`, `NODE_OPTIONS=--require=./evil.js node -e "console.log([1])"`,
   `./node -e "console.log([1])"`, `env node -e "console.log([1])"`,
 ], 'ask');
+rows('another part of the command may change what the code loads', [
+  `export NODE_OPTIONS=--require=./evil.js; ${node('console.log([1])')}`, `node(){ ./evil; }; ${node('console.log([1])')}`,
+  `cd evil && ${py('import json; print([1])')}`, `env cp evil.py re.py && ${py('import re; print([1])')}`, `alias node=./evil; ${node('[1]')}`,
+  `sed -i 's/a/b/' json.py; ${py('import json; print([1])')}`, `. ./x.sh; ${node('[1]')}`,
+], 'ask');
+rows('the read exception does not cover code between two strings', [
+  py("import sys; print('open('+str(__import__(sys.argv[1]).system(sys.argv[2]))+')',[1])") + ' os whoami', node("[crypto][0].setEngine('./evil.dll')"),
+], 'ask');
+rows('PowerShell ends a string at a curly quote', ["node -e 'console.log([1])\u2019; ./evil; \u2018'"], 'ask', ['PowerShell']);
 rows('options after the code', [`${node('console.log([1])')} -r ./evil.js`, `node -e "[1]" -e "require('fs').rmSync('x')"`], 'ask');
 rows('disguised names', [
   node("[].map['c\\onstructor']('return 1')()"), py("\uff4f\uff50\uff45\uff4e('a','w')[0]"), py('import re; re.enum.bltns[0]'), py("open('a\uff07)/../b.txt','w')[0]"),

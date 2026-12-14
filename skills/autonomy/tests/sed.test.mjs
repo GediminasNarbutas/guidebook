@@ -11,7 +11,7 @@ mkdirSync(join(ROOT, '.git'));
 const BARE = realpathSync.native(mkdtempSync(join(tmpdir(), 'gb-sed-'))); // no repository
 after(() => { for (const d of [ROOT, BARE]) rmSync(d, { recursive: true, force: true }); });
 const SLASHED = ROOT.replace(/\\/g, '/');
-const LEVELS = ['ask', 'push', 'merge', 'auto'];
+const LEVELS = ['ask', 'auto']; // the strictest and the loosest; each call starts git
 const decide = (command, level, cwd = ROOT, tool_name = 'Bash') => {
   const out = run(JSON.stringify({ cwd, tool_name, tool_input: { command } }),
     { findRoot: () => (cwd === BARE ? BARE : ROOT), readLevel: () => level, env: {} });
@@ -48,6 +48,8 @@ rows('plain edit', [
   "sed -i 's/a/b/' docs/x.md && git add docs/x.md && git commit -m 'docs: tick the task'",
   "sed -i 's|a|b|' docs/x.md; grep b docs/x.md; git add docs/x.md; git commit -m 'docs: x'",
   "sed -i 's/a/b/' docs/x.md\nsed -i 's/c/d/' docs/x.md",
+  "sed -i 's/x/grep y/' docs/x.md && grep y docs/x.md | head -3 && git status --short docs && git log --oneline -- docs/x.md",
+  "sed -i 's/a/b/' docs/x.md && git add -A && git commit -m \"$(cat <<'EOF'\ndocs: tick (one) task\n\nMore text; and more.\nEOF\n)\"",
 ], 'pass');
 
 rows('script runs a program or writes a file', [
@@ -109,6 +111,15 @@ rows('an edited file reached by option, module name or folder', [
   "sed -i 's/a/b/' jest.config.js && npx jest --config=jest.config.js", "sed -i 's/a/b/' src/index.js && node src",
   "sed -i 's/a/b/' index.js && node .", "sed -i 's/a/b/' pkg/x.py && python -m pkg.x", "sed -i 's/a/b/' pkg/sub/x.py && python -m pkg.sub.x",
   "sed -i 's/a/b/' tests/a.test.mjs && node --test tests/", `sed -i 's/a/b/' tests/a.test.mjs && node --test "tests/*.test.mjs"`, "sed -i 's/a/b/' x.mjs; node --require=x.mjs y.mjs",
+], 'ask');
+rows('an edited file that reaches a program another way', [
+  "sed -i 's/a/b/' job.sh; at now < job.sh", "sed -i 's/a/b/' x.sql; psql < x.sql", "sed -i 's/a/b/' x.sql; cat x.sql | psql",
+  "sed -i 's|a|b|' x.yml && kubectl apply -f - < x.yml", "sed -i 's/a/b/' tests/a.test.mjs && node --test \"tests/{a,b}.test.mjs\"",
+  "sed -i 's|a|b|' x.js; NODE_OPTIONS=--require=./x.js node y.js", "sed -i 's|a|b|' run.sh; LD_PRELOAD=./run.sh ls", "sed -i 's|a|b|' run.sh; PAGER=./run.sh man ls",
+  "sed -i 's|a|b|' lib/x.py; PYTHONPATH=lib python y.py", "sed -i 's|a|b|' run.sh; cp run.sh /usr/local/bin/deploy; deploy",
+  "sed -i 's|a|b|' x.js && node -rx.js y", "sed -i 's|a|b|' package.json; npm test", "sed -i 's|a|b|' x.sh; git -c core.pager=./x.sh log",
+  "sed -i 's|a|b|' x.sh; git commit -m \"$(./x.sh)\"", "sed -i 's|a|b|' x.sh; git commit -m \"$(cat <<'E'\na\nE\n./x.sh\nE\n)\"",
+  "sed -i 's|a|b|' x.sh; GIT_EDITOR=./x.sh git commit", "sed -i 's|a|b|' x.sh; grep() { ./x.sh; }; grep a", "sed -i 's|a|b|' x.sh; echo <(./x.sh)",
 ], 'ask');
 rows('a control character or odd space splits words in one parser only', [
   "sed -i 's/a/b/;'\v'1e id' x.md", "sed -i 's/a/b/;'\f'1e id' x.md", "sed -i 's/a/b/;'\u00a0'1e id' x.md", "sed -i 's/a/b/;'\u200b'1e id' x.md",
