@@ -263,7 +263,7 @@ skills/learning/
 tests/safeguards.test.mjs
 ```
 
-Changed outside the folder: `hooks/hooks.json` (one PostToolUse group) and `tests/hooks.test.mjs`, `docs/specs/hook-contracts.md`, `skills/visibility/map.mjs` (`lessonRemind` in `CONFIG_KEYS`), `skills/standing-rules/core.md` (rule 13, LQ9), `skills/workflow/SKILL.md` (one briefing line; existing sentences shortened by about 80 characters so it fits 6,000, no rule changed), `agents/gate-reviewer.md` (one checklist line), `skills/ecc-map/SKILL.md` (one row, LQ13), `README.md`, `CHANGELOG.md`, `docs/specs/2026-12-09-core-design.md` (the `lessonRemind` row among others), the regenerated harness map. One hook entry, one config key, no new agent, no new rule.
+Changed outside the folder: `hooks/hooks.json` (one PostToolUse group) and `tests/hooks.test.mjs`, `docs/specs/hook-contracts.md`, `skills/visibility/map.mjs` (`lessonRemind` in `CONFIG_KEYS`), `skills/standing-rules/core.md` (rule 13, LQ9), `skills/workflow/SKILL.md` (two briefing lines, plan decision 22; existing sentences shortened by about 125 characters so they fit 6,000, no rule changed), `agents/gate-reviewer.md` (one checklist line), `skills/ecc-map/SKILL.md` (one row, LQ13), `README.md`, `CHANGELOG.md`, `docs/specs/2026-12-09-core-design.md` (the `lessonRemind` row among others), the regenerated harness map. One hook entry, one config key, no new agent, no new rule.
 
 ## Testing
 
