@@ -1,6 +1,6 @@
 # Guidebook learning loop: build plan
 
-> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-12-learning-design.md` · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 33, main-session decisions 24 and 25 · in progress: 0.5.0 is on `main`, M4 checks done, M5 in progress: pull request 10 open
+> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-12-learning-design.md` · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 33, main-session decisions 24 and 25 · 0.6.0 merged, tagged and installed 2026-12-14; open: the page publish
 
 Goal: one skill, `guidebook:learning`, in one folder, `skills/learning/`, released as 0.6.0 after 0.4.0 (visibility) and 0.5.0 (automation). A project keeps a lessons file; a lesson becomes rule text only after the owner's recorded approval, through a pull request and the normal gate; tests pin the safeguards; one hook reminds the session to record lessons (decision 3). The plan builds the design and nothing more.
 
@@ -125,11 +125,11 @@ Roles: Opus (main session, `guidebook:gate-reviewer`, `ecc:security-reviewer`); 
 
 - [x] Version `0.6.0` in `.claude-plugin/plugin.json` and `package.json`; set the release date on the `## 0.6.0` heading in `CHANGELOG.md`. Done: `claude plugin validate .` and `npm test` pass.
 - [x] The two gate reviews (decision 27) on the diff added since `853374b`, in parallel: a mid to senior engineer on Opus through `guidebook:gate-reviewer`, a senior security expert on Opus through `ecc:security-reviewer`. HIGH and CRITICAL go through the failure loop, and the reviewer that found one checks the fix. Done: no HIGH or CRITICAL finding open; MEDIUM and LOW fixed or listed in the pull request.
-- [ ] Push the remaining commits and open a ready pull request to `main`; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.
+- [x] Push the remaining commits and open a ready pull request to `main`; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.
 - [x] The senior review (decision 27) of the whole pull request, the diff `origin/main...HEAD`, once it is open: a senior engineer on Fable (Opus if unavailable) through `guidebook:gate-reviewer` with `ecc:code-review`; it may read the pull request's description and CI results; its report goes to the main session, nothing is posted to GitHub. HIGH and CRITICAL go through the failure loop, and the reviewer checks the fix. Done: no HIGH or CRITICAL finding open; MEDIUM and LOW fixed or listed in the pull request.
-- [ ] Merge the pull request after the owner approves; watch CI on `main` to green.
-- [ ] Tag `guidebook--v0.6.0` on `main` and push the tag, only after CI is green on `main`.
-- [ ] Update `guidebook@guidebook` on the Windows PC and on the dev VM (`ssh user@devbox`); `claude plugin list` shows 0.6.0 on both; a new session lists `guidebook:learning` and its rule 13 names lessons.
+- [x] Merge the pull request after the owner approves; watch CI on `main` to green.
+- [x] Tag `guidebook--v0.6.0` on `main` and push the tag, only after CI is green on `main`.
+- [x] Update `guidebook@guidebook` on the Windows PC and on the dev VM (`ssh user@devbox`); `claude plugin list` shows 0.6.0 on both; a new session lists `guidebook:learning` and its rule 13 names lessons.
 - [ ] After the merge, on `main`: publish or mark behind the pages of this plan and the harness map by the Publish procedure of `guidebook:visibility` (asks first).
 
 Acceptance: CI green on the pull request and on `main`, both OS; tag `guidebook--v0.6.0` on the green commit; both machines report 0.6.0.
