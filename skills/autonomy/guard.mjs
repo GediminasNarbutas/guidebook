@@ -479,15 +479,16 @@ function parsePush(flags, pos, c, out) {
     const ci = s.indexOf(':');
     if (ci >= 0) { src = s.slice(0, ci); dst = s.slice(ci + 1); if (src === '') deleting = true; }
     if (dst === '') { unsure(); continue; }
-    if (dst.startsWith('refs/tags/') || src.startsWith('refs/tags/') || (ci < 0 && /^v?\d+\.\d+/.test(s))) {
-      out.push(F('tag', 'tag', 'Creating, deleting or pushing a tag')); continue;
-    }
+    // the destination decides what is a tag (without a colon it is the source)
+    const tagged = () => out.push(F('tag', 'tag', 'Creating, deleting or pushing a tag'));
+    if (/^refs\/tags\//i.test(dst) || (ci < 0 && /^v?\d+\.\d+/.test(s))) { tagged(); continue; }
+    // git may create a tag from an unqualified destination; the branch checks below still run
+    if (src.startsWith('refs/tags/') && !dst.startsWith('refs/')) tagged();
     if (dst.includes('*')) { out.push(F('deny', 'default-branch-push', 'Pushing a wildcard refspec (it includes the default branch)')); continue; }
-    let branch = dst;
+    let branch = dst.replace(/^(?:refs\/)?heads\//i, ''); // git reads heads/x as refs/heads/x
     if (dst === 'HEAD' && ci >= 0) { unsure(); continue; } // <src>:HEAD
     if (dst === 'HEAD') { if (!usable) { unsure(); continue; } branch = usable; }
-    else if (dst.startsWith('refs/heads/')) branch = dst.slice('refs/heads/'.length);
-    else if (dst.startsWith('refs/')) continue; // other namespaces, e.g. refs/for/main
+    else if (/^refs\/(?!heads\/)/i.test(dst)) continue; // other namespaces, e.g. refs/for/main
     branch = branch.replace(/(?:[~^]\d*)+$/, ''); // main~0, main^0
     if (defaults.has(branch.toLowerCase())) defaultPush(branch, deleting);
   }
