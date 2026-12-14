@@ -15,4 +15,4 @@ Example files for a project that uses guidebook. Read the annotated version in e
 
 - Copying a config never grants a level. A level above `ask` holds only after you grant it on that clone through setup.
 - You copy the Claude files yourself, never an agent.
-- The allow lines for `auto` are not here. Setup shows them after its offer.
+- The allow lines for `auto` that push, tag or call `gh` are not here. Setup shows them after its offer, with the local git lines.

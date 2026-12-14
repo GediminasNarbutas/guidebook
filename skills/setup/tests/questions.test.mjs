@@ -138,6 +138,7 @@ const ALLOW_RULES = [
   'git push', 'git tag', 'gh pr create', 'gh pr edit', 'gh pr ready', 'gh pr comment', 'gh pr merge', 'gh pr review',
   'gh pr view', 'gh pr checks', 'gh run list', 'gh run view', 'gh run watch', 'gh release create', 'gh release edit',
   'gh release upload', 'gh workflow run', 'gh api', 'gh repo create', 'gh repo edit',
+  'git fetch', 'git pull', 'git switch', 'git status', 'git diff', 'git log', 'git add', 'git commit',
 ].map((c) => `Bash(${c} *)`);
 
 test('autoOffer has a prompt and two options, keep asking first', () => {

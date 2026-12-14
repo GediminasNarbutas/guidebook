@@ -29,20 +29,24 @@ Exception: a missing `refs/remotes/<remote>/<branch>` may mean a first push, so 
 
 ## Still asked at `auto`
 
-- Hook: the destructive and approval rows, a first push, a command the guard cannot resolve or a repository it cannot read in time.
-- Hook: edits of `.guidebook/config.json`, the trust record, Claude settings, `.claude.json` and `.claude/plugins/`. Running a plugin script with plain `node` is not an edit and passes.
+- Hook: the destructive and approval rows, a first push, a command it cannot resolve or a repository it cannot read in time.
+- Hook: edits of `.guidebook/config.json`, the trust record, Claude settings, `.claude.json` and `.claude/plugins/`. Running a plugin script with `node` passes.
 - Instruction: other settings, permissions and hooks, new dependencies, a missing secret, destructive actions outside the repository. Merge only after green CI; required checks back this.
 
 Under `bypassPermissions` only the guard's own asks at `auto` are blocked: the owner then writes the config line and trust record by hand, and removes them to turn `auto` off.
 
 ## When the guard asks or denies
 
-- Asked: say what you are about to do and why; the owner decides in the prompt.
+- Asked: say what you will do and why; the owner decides in the prompt.
 - Denied: stop. Do not rephrase, split, wrap or script the command to get past the guard. Tell the owner what you wanted to do; they can run it.
+
+## Before a tag or release
+
+Run `git fetch`; if it is refused, stop. Tag the merge commit by its SHA, printed by a command, never a stale `origin/main`. Check that the tag points at it.
 
 ## Changing the level
 
-Only the owner changes it, or approves the change, for example `{ "autonomy": "push" }`. Never raise it yourself, except in setup's offer. Every edit or shell write to the config asks.
+Only the owner changes it or approves the change. Never raise it yourself, except in setup's offer. Every edit or shell write to the config asks.
 
 A level above `ask` also needs this clone's trust record `<git common dir>/guidebook/trust.json`, `{ "autonomy": "<level>" }` (`push`, `merge` or `auto`). The lower of the config and the record holds; without a record it is `ask`, though the map shows the config's level. With a session project and another repository, the lower of the two holds. `guidebook:setup` writes the record and offers `auto` once. At `auto` a subagent is judged as `merge` unless `autoSubagents` is `true` in both files. To turn it back, lower both; for `ask`, delete the record.
 
@@ -50,11 +54,11 @@ A level above `ask` also needs this clone's trust record `<git common dir>/guide
 
 Claude Code's prompt is separate from the guard. For a command that stays inside the project folder and contacts no remote:
 
-1. Ask the owner once to choose "always allow", or to save the rule themselves. When the approvals hook reports repeated approvals of one prefix, offer the four buttons below once; a subagent passes it up.
+1. Ask the owner once to choose "always allow", or to save the rule themselves. When the approvals hook reports repeated approvals of a prefix, offer the buttons below once; a subagent passes it up.
 2. A script runner rule (`npm run`, `make`) covers whatever the script becomes: save one only for reviewed scripts.
 3. Never approve a prompt yourself, edit `.claude` or user settings, change the permission mode or disable a hook.
 4. Commands outside the folder, on the network or outward are never part of "always"; they follow the levels above. Exception: the lines setup shows at `auto`, which the owner pastes.
-5. For a subagent stopped by a prompt, the main session tells the owner which agent waits, and for what command.
+5. For a subagent stopped by a prompt, the main session tells the owner which agent waits and on what.
 6. Every command that can raise a prompt, a subagent's too, carries a `description`: one plain line, effect first, saying what it does and to what (each effect, for a script).
 
 Buttons ([approvals.md](approvals.md)): "I'll pick 'don't ask again' next time", "Show me the line to paste", "Not now", "Never suggest for this".

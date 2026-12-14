@@ -98,10 +98,12 @@ test('the Claude settings example only allows local commands', () => {
   }
 });
 
-test('no file under examples holds an allow line of the auto offer', () => {
+test('no file under examples holds an outward allow line of the auto offer', () => {
   const { autoOffer } = JSON.parse(fs.readFileSync(path.join(ROOT, 'skills', 'setup', 'questions.json'), 'utf8'));
+  const outward = autoOffer.allowRules.filter((l) => /^Bash\((git push|git tag|gh)\b/.test(l));
+  assert.ok(outward.length >= 20, `${outward.length} outward lines`);
   for (const file of files()) {
-    for (const line of autoOffer.allowRules) assert.ok(!read(file).includes(line), `${file}: ${line}`);
+    for (const line of outward) assert.ok(!read(file).includes(line), `${file}: ${line}`);
   }
 });
 

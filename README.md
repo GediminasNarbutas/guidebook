@@ -110,6 +110,14 @@ Bash(gh workflow run *)
 Bash(gh api *)
 Bash(gh repo create *)
 Bash(gh repo edit *)
+Bash(git fetch *)
+Bash(git pull *)
+Bash(git switch *)
+Bash(git status *)
+Bash(git diff *)
+Bash(git log *)
+Bash(git add *)
+Bash(git commit *)
 ```
 
 ## Pings
