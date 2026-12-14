@@ -9,7 +9,7 @@ Scripts sit in this skill's folder (`<plugin>/skills/visibility/`) and run with 
 
 ## Publish
 
-Only the main session, only on the default branch, only from the committed page. Ask the owner before every publish, naming the plan and the tool. Artifacts start private; the owner shares them, the agent cannot.
+Only the main session, only on the default branch, only from the committed page. Ask the owner before every publish, naming the plan and the tool, unless the level is `auto` with this machine's trust record. Artifacts start private; the owner shares them, the agent cannot.
 
 1. State: `node status.mjs .` shows the plan as `unpublished`, `behind` or `unverified`. A `page stale` plan is regenerated first (Catch-up).
 2. P8: run `node page.mjs . <plan>` right before publishing. A credential or size stop (exit 1, kind and line, never the value) ends the run: report it, do not publish.

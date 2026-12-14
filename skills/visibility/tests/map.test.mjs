@@ -199,3 +199,18 @@ test('the input hash includes the map template text', () => {
     fs.rmSync(copy, { recursive: true, force: true });
   }
 });
+
+test('autoSubagents is a known config key', () => {
+  assert.ok(CONFIG_KEYS.includes('autoSubagents'));
+});
+
+test('at level auto the autonomy table holds only the auto column', () => {
+  const root = makeProject('full');
+  write(root, '.guidebook/config.json', '{ "planPath": "docs/plans/app.plan.md", "autonomy": "auto" }\n');
+  build(PLUGIN, root);
+  const section = text(root).split('## Autonomy')[1].split('## Gaps')[0];
+  const rows = section.split('\n').filter((l) => l.startsWith('|'));
+  assert.deepEqual(rows[0].split('|').slice(1, -1).map((c) => c.trim()), ['Action', 'auto']);
+  assert.ok(rows.length >= 7);
+  for (const r of rows) assert.equal(r.split('|').length, 4);
+});

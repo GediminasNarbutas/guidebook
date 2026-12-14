@@ -133,10 +133,75 @@ test('no prompt asks for a token, password or api key', () => {
   for (const x of load().questions) assert.ok(!/token|password|api key/i.test(x.prompt), x.id);
 });
 
+// The allow lines of section 6 of docs/specs/2026-12-12-automation-design.md.
+const ALLOW_RULES = [
+  'git push', 'git tag', 'gh pr create', 'gh pr edit', 'gh pr ready', 'gh pr comment', 'gh pr merge', 'gh pr review',
+  'gh pr view', 'gh pr checks', 'gh run list', 'gh run view', 'gh run watch', 'gh release create', 'gh release edit',
+  'gh release upload', 'gh workflow run', 'gh api', 'gh repo create', 'gh repo edit',
+  'git fetch', 'git pull', 'git switch', 'git status', 'git diff', 'git log', 'git add', 'git commit',
+].map((c) => `Bash(${c} *)`);
+
+test('autoOffer has a prompt and two options, keep asking first', () => {
+  const offer = load().autoOffer;
+  assert.ok(offer, 'autoOffer missing');
+  assert.ok(typeof offer.prompt === 'string' && offer.prompt.length > 0);
+  assert.deepEqual(offer.options, ['keep asking', 'run fully automatic']);
+});
+
+test('autoOffer.allowRules are the design note lines, none forcing, skipping checks or destructive', () => {
+  const rules = load().autoOffer.allowRules;
+  assert.deepEqual(rules, ALLOW_RULES);
+  for (const r of rules) {
+    assert.ok(!/--force|(^|\s)-f(\s|\)|$)|--no-verify|--admin/.test(r), r);
+    assert.ok(!/^Bash\((gh repo delete|gh release delete|gh secret|gh variable)/.test(r), r);
+  }
+});
+
+test('autoOffer.confirmation names what auto does, blocks, asks and how to turn it back', () => {
+  const offer = load().autoOffer;
+  const text = offer.confirmation;
+  assert.ok(typeof text === 'string' && text.length <= 900, `${text?.length} characters`);
+  const needles = [
+    'pull requests', 'merge after green CI', 'tag', 'release', 'deploy', 'publish pages',
+    'force-push', 'default branch', 'skipping checks',
+    'destructive actions', 'weakening branch protection or security settings', 'Claude settings and permissions',
+    'new dependencies', 'missing secret', 'pull request approval', 'unknown gh commands',
+    'this machine only', 'bypassPermissions', 'config line', 'trust record', 'by hand', 'setup prints', 'remove them',
+    'set autonomy to ask, push or merge', '.guidebook/config.json', 'lower the trust record', 'delete the trust record', 'guard asks', 'you approve',
+  ];
+  for (const n of needles) assert.ok(text.toLowerCase().includes(n.toLowerCase()), `confirmation lacks "${n}"`);
+  for (const t of [offer.prompt, text]) assert.ok(!/token|password|api key/i.test(t), t);
+});
+
+// decisions 31, 36 and 37
+test('setup grants push and merge in the trust record, on a re-run too, and commits what the auto offer changed', () => {
+  const read = (n) => fs.readFileSync(path.join(here, '..', n), 'utf8');
+  const skill = read('SKILL.md');
+  assert.match(skill, /`push` or `merge`.*re-run.*\[auto\.md\]\(auto\.md\)/);
+  const auto = read('auto.md');
+  for (const n of ['`push` or `merge`', 'trust record', '{ "autonomy": "<level>" }', 'do not ask the level again', 'bypassPermissions',
+    '`.guidebook/config.json` and `.guidebook/setup.json`', 'setup pull request', 'watch CI again', 'merged already', 'never commit the trust record']) {
+    assert.ok(auto.includes(n), `auto.md lacks "${n}"`);
+  }
+});
+
 test('ciWorkflow and releaseWorkflow are facts without a default', () => {
   for (const id of ['ciWorkflow', 'releaseWorkflow']) {
     const f = load().facts.find((x) => x.id === id);
     assert.ok(f, `${id} fact missing`);
     assert.ok(!('default' in f), id);
   }
+});
+
+test('setup re-run at auto writes the record after the confirmation, and lowers it with the level', () => {
+  const auto = fs.readFileSync(path.join(here, '..', 'auto.md'), 'utf8');
+  assert.match(auto, /re-run where the config is at `auto` and no record grants it.*`confirmation`.*`autoSubagents`/);
+  assert.match(auto, /lowers the level.*lower the trust record/i);
+  assert.match(fs.readFileSync(path.join(here, '..', 'SKILL.md'), 'utf8'), /`auto` on a re-run.*\[auto\.md\]/);
+});
+
+test('rule 9 names pull request approval and unknown gh commands as still asked', () => {
+  const rules = fs.readFileSync(path.join(here, '..', '..', 'standing-rules', 'core.md'), 'utf8');
+  const rule = rules.split('\n').find((l) => l.startsWith('9. '));
+  assert.match(rule, /still asked:.*PR approval.*unknown `gh` commands/);
 });

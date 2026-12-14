@@ -126,14 +126,14 @@ Rules:
 6. `all` Runtime verification: a feature is done only after the real app was driven and results compared with expectations, with screenshots where there is a UI.
 7. `all` Instructions follow behaviour: when behaviour changes, every document describing it changes in the same commit. Docs describe only the current state.
 8. `all` Git: Conventional Commits, feature branches, never push to find out whether tests pass, never force-push, never bypass a check, no AI attribution in commits, pull requests, comments or notes.
-9. `all` Autonomy: outward actions follow the project's `autonomy` setting and are gated by a hook.
+9. `all` Autonomy: outward actions follow the project's `autonomy` setting and are gated by a hook. At `auto`, set only by the owner on this machine, they run unasked; destructive actions and any weakening of settings, permissions, branch protection, required checks or security settings are still asked.
 10. `all` GateGuard: answer its facts and retry; never disable it. Subagent prompts quote their task verbatim.
 11. `main` Communication: tables, diagrams and short blocks over prose. Markdown plans hold no filler; the visual version is generated from them.
 12. `all` Minimal code (ponytail) and one folder per feature.
 13. `main` Context: delegate wide reading to subagents; tick tasks and record decisions as they happen; compact at phase boundaries.
 14. `main` Use the ECC skill or agent that fits the action (see `guidebook:ecc-map`).
 15. `all` Finish the goal: a task is not stopped until its goal is met and proven, locally and in CI/CD. A failure goes to analysis, fix, review and another run. Stop only for the owner's input, no alternative left, or a change to the approved design, a recorded decision or the plan's goals.
-16. `all` Permission prompts: for a command that stays inside the project folder and contacts no remote, ask the owner once to choose "always allow" in Claude Code's prompt, or to save the allow rule themselves. When the approvals hook reports repeated approvals of one command prefix, the agent offers once with four options: "I'll pick 'don't ask again' next time", "Show me the line to paste", "Not now", "Never suggest for this"; a subagent passes it up. The agent never approves a prompt, edits permission settings, changes the permission mode or disables a hook. Commands outside the folder, on the network or outward are never part of "always" and follow `guidebook:autonomy`. The main session tells the owner which subagent waits and for what command. Every command sent for approval carries a description of what it does and to what; a bare command is never sent.
+16. `all` Permission prompts: for a command that stays inside the project folder and contacts no remote, ask the owner once to choose "always allow" in Claude Code's prompt, or to save the allow rule themselves. When the approvals hook reports repeated approvals of one command prefix, the agent offers once with four options: "I'll pick 'don't ask again' next time", "Show me the line to paste", "Not now", "Never suggest for this"; a subagent passes it up. The agent never approves a prompt, edits permission settings, changes the permission mode or disables a hook. Commands outside the folder, on the network or outward are never part of "always" and follow `guidebook:autonomy`, except the lines setup shows at `auto`, which the owner pastes. The main session tells the owner which subagent waits and for what command. Every command sent for approval carries a description of what it does and to what; a bare command is never sent.
 17. `main` Pings and time limits: when the session waits on the owner it sends a push notification; before a long run it gives an estimate and a limit of two to three times that; a job past its limit is killed, restarted once, then reported.
 
 ### Agents
@@ -156,15 +156,17 @@ One table, action to ECC skill or specialist agent: architecture, TDD guidance, 
 
 ### Autonomy guard (`skills/autonomy`)
 
-PreToolUse hook, `guard.mjs`, on Bash, PowerShell and the file-editing tools. Any change to `.guidebook/config.json`, by an edit tool or a shell command, is "ask" at every level, so an agent cannot raise its own level. For shell commands it matches outward commands and decides from `autonomy`:
+PreToolUse hook, `guard.mjs`, on Bash, PowerShell and the file-editing tools. Any change to `.guidebook/config.json`, the trust record, a Claude settings file, `.claude.json` or an installed plugin, by an edit tool or a shell command, is "ask" at every level, so an agent cannot raise its own level. A plain `node <plugin script> args` passes. Under `bypassPermissions` what is still asked at `auto` is "deny". Level `auto` and its lists: `docs/specs/2026-12-12-automation-design.md`. For shell commands it matches outward commands and decides from `autonomy`:
 
-| Action | `ask` (default) | `push` | `merge` |
-|---|---|---|---|
-| Local commit | allow | allow | allow |
-| Push a non-default branch, open or update a pull request | ask | allow | allow |
-| Merge own pull request | ask | ask | allow |
-| Create a tag or release, deploy | ask | ask | ask |
-| Force-push, push to the default branch, bypass a check (`--no-verify`, `--admin`) | deny | deny | deny |
+| Action | `ask` (default) | `push` | `merge` | `auto` |
+|---|---|---|---|---|
+| Local commit | allow | allow | allow | allow |
+| Push a non-default branch, open or update a pull request | ask | allow | allow | allow |
+| Merge own pull request | ask | ask | allow | allow |
+| Approve a pull request; a `gh` alias or extension | ask | ask | ask | ask |
+| Create a tag or release, deploy | ask | ask | ask | allow |
+| Destructive: delete a remote ref, release or repository; weaken protection or security settings | ask | ask | ask | ask |
+| Force-push, push to the default branch (by refspec or by git config), bypass a check (`--no-verify`, `--admin`) | deny | deny | deny | deny |
 
 "ask" uses the hook's ask decision, so the owner gets the normal permission prompt. Allowed and unrelated commands get no hook output, so the normal permission flow applies. A command the guard cannot resolve (built by shell expansion or history expansion, a computed PowerShell call, a shell, interpreter, `source` or `iex` given neither inline code nor a plain script path, a script path written in the same command, `cmd /v`, a name redefined to run git or gh) is "ask" at every level, and "deny" when it carries a force flag, a default-branch push or a check skip. A command that names git or gh and has a runner, a heredoc or here-string, a `<` input, `<(` or `>(`, a background `&`, a subshell, or a pipe into anything but a text-only consumer with plain options (`tail -n 5`, `grep -c`, `cat` and the like; a plain `>` redirect does not count) is "deny" when its text, quoted parts included, holds one of those markers, and "ask" when it holds an outward step the guard did not resolve. Also unresolved: a file written and run in the same command, a text tool told to run a program (`sort --compress-program`, `rg --pre`), a push whose target the same command changes first (git config of push settings or the upstream, checkout or switch to a default branch; "deny" with a default name, `mirror` or `+refs` in the text), and a push to `<src>:HEAD`. Also unresolved: any write into a `.git/` directory (hooks, config); a written path handed to any command other than a text consumer, `git add/diff/apply/commit` or `gh pr/issue/api/release/repo view`; a `gh extension install/create/upgrade` from a local path; a build tool (`make`, `just`, `ninja`, `task`) given `-f` or run after a write; a git setting or environment variable that names a program (`core.editor`, `core.pager`, `alias.*`, `include.*`, `GIT_EDITOR`, `GIT_CONFIG_*` and the like) or, on a push, changes its target (`remote.*`, `push.*`, `branch.*`, `url.*`); and a push with no refspec, `HEAD` or `@` after a checkout or switch with `-t`, `-`, `@{-N}` or a default branch, `git branch -m`, `git symbolic-ref HEAD` or `git remote set-url`. A marker split by expansion (`${b}in`) stays "ask". Not seen: a script written in an earlier command, a custom hooks directory set outside the command. Outside what the guard can see: a script written in an earlier command and run alone, an alias defined in an earlier command, and an encoded payload; server-side branch protection is the backstop. The first push of a default branch that the remote does not have yet is "ask" at every level, not "deny". Deploy commands differ per project and are covered by rule 9, not by the hook.
 
@@ -181,7 +183,8 @@ PreToolUse hook, `guard.mjs`, on Bash, PowerShell and the file-editing tools. An
 
 | Key | Default | Meaning |
 |---|---|---|
-| `autonomy` | `ask` | See autonomy guard |
+| `autonomy` | `ask` | `ask`, `push`, `merge` or `auto`. A level above `ask` holds only as far as this clone's trust record `<git common dir>/guidebook/trust.json` grants it, else `ask`; the lower of the session project's and the working repository's level holds. See autonomy guard |
+| `autoSubagents` | `false` | `true` in the config and in the trust record lets subagents act at `auto`; else they act at `merge` |
 | `planPath` | `docs/PLAN.md` | One file. Milestones are `### M<n>` headings; tasks are `- [ ]` / `- [x]` lines. Current milestone is the heading above the first `- [ ]` |
 | `decisionsPath` | `planPath`, section `## Decisions` | Dated, numbered decisions |
 | `questionsPath` | `docs/OPEN-QUESTIONS.md` | Open questions only, one heading `### Q<n>: title` each; numbers are never reused; an answered question moves to the decisions |

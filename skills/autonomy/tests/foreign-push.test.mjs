@@ -30,6 +30,12 @@ function repo(dir, bare, branch = 'main') {
   git(dir, 'remote', 'add', 'origin', bare);
   return dir;
 }
+// the owner's grant on this clone: without it a level above ask reads as ask
+function grant(project) {
+  mkdirSync(join(project, '.git', 'guidebook'), { recursive: true });
+  writeFileSync(join(project, '.git', 'guidebook', 'trust.json'), '{"autonomy":"merge"}');
+}
+delete process.env.CLAUDE_PROJECT_DIR;
 const fwd = (p) => p.replace(/\\/g, '/');
 // a project (session cwd) and a foreign repository with an empty bare remote
 function setup() {
@@ -100,6 +106,7 @@ test('a wrapped cd (builtin, command, sudo) still makes the push foreign', { ski
   const project = repo(join(parent, 'proj'), bare);
   mkdirSync(join(project, '.guidebook'));
   writeFileSync(join(project, '.guidebook', 'config.json'), '{"autonomy":"push"}');
+  grant(project);
   const x = repo(join(parent, 'x'), bare);
   git(x, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
   assert.equal(decide('git push origin main', project), 'ask');
@@ -125,6 +132,7 @@ test('an unresolved foreign target asks for a push of any branch at every level'
   const o = fwd(other);
   const nonrepo = fwd(tmp('gb-none-'));
   mkdirSync(join(project, '.guidebook'));
+  grant(project);
   for (const level of ['ask', 'push', 'merge']) {
     writeFileSync(join(project, '.guidebook', 'config.json'), `{"autonomy":"${level}"}`);
     for (const cmd of [`git -C ${o} push origin trunk && echo ok`, `git -C ${nonrepo} push origin trunk`,
@@ -152,6 +160,7 @@ function setupFor(def) {
   git(project, 'symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${def}`);
   mkdirSync(join(project, '.guidebook'));
   writeFileSync(join(project, '.guidebook', 'config.json'), '{"autonomy":"push"}');
+  grant(project);
   const x = repo(join(parent, 'x'), bare, def);
   const other = repo(tmp('gb-other-'), bare, def);
   const tilde = join(project, '~+');

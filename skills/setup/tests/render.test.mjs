@@ -825,3 +825,37 @@ test('the M2 Security task names only the scans chosen', () => {
   assert.match(text(['securityMilestone', 'codeql']), /Read the CodeQL results and fix what they report\./);
   assert.doesNotMatch(text(['securityMilestone', 'dependabot']), /results and fix/);
 });
+
+// The owner's files: the trust record, Claude settings, .claude.json and installed plugins.
+const OWNERS = [
+  '.git/guidebook/trust.json', '.GIT\\Guidebook\\Trust.JSON', '.claude/settings.json', '.claude/settings.local.json',
+  'sub/../.claude/settings.json', '.Claude\\Settings.local.json', '.claude/settings.json.', '.claude.json',
+  'sub/.claude.json', '.claude/plugins/p/guard.mjs', 'sub/.claude/plugins/x.json',
+];
+
+test('write refuses the trust record, Claude settings, .claude.json and installed plugins', () => {
+  const dir = makeProject('empty');
+  for (const p of OWNERS) assert.throws(() => write([{ path: p, content: '{}', action: 'create' }], dir), /never writes/, p);
+  assert.ok(write([{ path: '.claude/agents/a.md', content: 'a', action: 'create' }], dir).length, 'other .claude files are not refused');
+});
+
+test('plan never lists an owner file, and a rendered project has no trust record and no auto level', () => {
+  const dir = makeProject('empty');
+  for (const planPath of ['.claude/settings.json', '.claude.json', '.claude/plugins/p.md']) {
+    put(dir, '.guidebook/config.json', JSON.stringify({ planPath }));
+    assert.throws(() => plan(answers('node'), dir, undefined, D), /planPath/, planPath);
+  }
+  const clean = makeProject('empty');
+  const list = plan(answers('node'), clean, undefined, D);
+  for (const p of paths(list)) assert.ok(!/trust\.json|\.claude\.json|\.claude\/(settings|plugins)/i.test(p), p);
+  for (const e of list) assert.ok(!/"autonomy"\s*:\s*"auto"/.test(e.content), e.path);
+  write(list, clean);
+  assert.ok(!fs.existsSync(path.join(clean, '.git', 'guidebook', 'trust.json')));
+  assert.ok(!fs.existsSync(path.join(clean, '.guidebook', 'config.json')));
+});
+
+test('setup.json keeps autoOffered', () => {
+  const dir = makeProject('empty');
+  const list = plan(answers('node', { autoOffered: true }), dir, undefined, D);
+  assert.equal(JSON.parse(find(list, '.guidebook/setup.json').content).autoOffered, true);
+});

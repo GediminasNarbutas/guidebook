@@ -11,11 +11,11 @@ The plan file is the record of progress. Position comes from disk, never from me
 1. `git status`, `git log --oneline -15`.
 2. Read the plan. Find the first unchecked task; the heading above it is the current milestone.
 3. Dirty tree: read the diff, then finish or revert the half-done task. Never discard blindly.
-4. Run the project's checks: the `check` command from `.guidebook/config.json` when it is set. Confirm the last gate is still green before new work.
+4. Run the checks (`check` in `.guidebook/config.json`, when set): the last gate must be green before new work.
 5. Read the open questions file. Start no work that waits on an unanswered question.
 
 ## One task at a time
-Pick the first unchecked task. Delegate it (`guidebook:model-routing`). Verify. Commit. The main session does no bulk implementation.
+Delegate the first unchecked task (`guidebook:model-routing`), verify, commit.
 
 ## The gate (six points, all required)
 A milestone closes only when:
@@ -24,15 +24,15 @@ A milestone closes only when:
 3. The milestone's acceptance checks pass, including runtime verification: the real app was driven, results compared with expectations, screenshots where there is a UI.
 4. `guidebook:gate-reviewer` reports no HIGH or CRITICAL finding.
 5. Docs are updated and the changelog has an entry.
-6. Plan pages are current before the merge; the artifact is published after it, or shown behind (`guidebook:visibility`).
+6. Plan pages are current before the merge; the artifact is published after it per the level, or shown behind (`guidebook:visibility`).
 
-Then commit `mN: <summary>`. Tagging a milestone is a step the owner approves, and any push follows `guidebook:autonomy`. Resume never depends on a tag.
+Then commit `mN: <summary>`. Tags and pushes follow the level in `guidebook:autonomy`. Resume never depends on a tag.
 
 ## Until the goal is met
 A task is done when its goal is met and proven, not when the code is written. Run this loop without asking the owner:
 1. Implement. Run the checks.
 2. A check fails: fix it. A trivial cause goes straight back to `guidebook:implementer`. Anything else goes to `guidebook:bug-analyst` for the root cause and a fix plan, then to `guidebook:implementer`, then to review: the main session reads the diff and runs the checks; `guidebook:gate-reviewer` at the gate.
-3. After a push, watch CI/CD to its result; it closes only when CI is green. A red run goes back to step 2.
+3. After a push, watch CI/CD to its result; it closes only when CI is green. Merge only after CI is green on the pull request. A red run goes back to step 2.
 4. The same fix fails twice: move it up one model tier (`guidebook:model-routing`). It fails a third time: stop repeating it and ask `guidebook:bug-analyst` for a different approach.
 5. Repeat until green everywhere, verify at runtime, move on.
 
@@ -41,7 +41,7 @@ Limits, so the loop always ends:
 - A failure caused by a shortage of memory, CPU, disk or ports, or by a CI service outage, is not a failed fix. Wait, then retry the same step. Still failing after three waits: it is a blocker.
 
 ## Instructions follow behaviour
-When a procedure or behaviour changes, every document that describes it changes in the same commit: agent files, skills, README, examples, comments. Grep for the old wording before committing. Docs describe the current state only; history lives in git and the changelog.
+A changed behaviour updates agent files, skills, README, examples and comments in the same commit: grep for the old wording. History lives in git and the changelog.
 
 ## Briefing a subagent
 A subagent starts with no context. Its prompt has:
@@ -53,6 +53,7 @@ A subagent starts with no context. Its prompt has:
 - Time budget: expected minutes and the limit, two to three times that (rule 17).
 - "Report, do not guess": on a missing fact, a new dependency or a judgement call, stop and report.
 - Commands: every command carries a description of what it does (rule 16).
+- Autonomy: at `auto` a subagent acts at `merge` unless `autoSubagents` is on for this machine, and never grants itself; else the main session runs the outward step, or the owner approves.
 - Plan commit: a plan change carries its page (`guidebook:visibility`).
 - Safety hook: when it asks for facts, answer from the quoted task and retry.
 Check the report against the task.
@@ -74,12 +75,12 @@ Interrupt the owner only for:
 - an unclear licence or terms question;
 - a destructive action outside the repository;
 - an ambiguous requirement;
-- an outward action the autonomy setting does not allow;
+- an outward action the level (`auto` too) does not allow;
 - no alternative left: bug analysis has run and every approach it named has failed;
 - a foundational change: the fix changes the approved design, a recorded decision or the plan's goals.
-How to ask: `guidebook:ask-first`.
+Ask with `guidebook:ask-first`.
 
-Stopping on one of the last two:
+On one of the last two:
 1. Write the blocker into the plan under "Blockers": what failed, what was tried, the options left.
 2. Commit as `wip(mN): blocked - <reason>`.
 3. Report to the owner with the options.

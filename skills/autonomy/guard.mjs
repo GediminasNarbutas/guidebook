@@ -2,14 +2,19 @@
 // Autonomy guard: PreToolUse hook for Bash, PowerShell and the file-editing tools.
 // Reads the hook JSON on stdin. Prints nothing for commands it does not object to,
 // or one JSON decision (ask | deny). It never prints allow. Always exits 0.
-// Editing .guidebook/config.json (the autonomy setting itself) always asks.
-// Level comes from <project>/.guidebook/config.json, key "autonomy" (ask | push | merge).
+// Editing .guidebook/config.json (the autonomy setting itself), the trust record, Claude Code settings,
+// .claude.json or an installed plugin always asks.
+// Level comes from <project>/.guidebook/config.json, key "autonomy" (ask | push | merge | auto). A level above ask
+// holds only as far as the trust record <git common dir>/guidebook/trust.json grants it on this clone; the lower of
+// the session project's and the cwd repository's level wins. A subagent gets merge at auto unless "autoSubagents"
+// is true in both files. Under bypassPermissions, what auto would still ask is denied.
 import { readFileSync, existsSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve, posix } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, posix } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { SAFE_GIT_ARGS } from '../setup/detect.mjs';
 
-const LEVELS = ['ask', 'push', 'merge'];
+const LEVELS = ['ask', 'push', 'merge', 'auto'];
 const RANK = { pass: 0, ask: 1, deny: 2 };
 const MAX_LEN = 50000;
 const MAX_DEPTH = 5;
@@ -57,10 +62,13 @@ function tokenize(src, mode) {
   const segments = [];
   const subs = [];
   let words = [];
+  const commands = []; // every segment with its redirect targets
+  let targets = [];
+  let redirects = false; // an unquoted > somewhere
   let buf = '', has = false, quoted = false, dyn = false, lit = true, redirect = false, braces = 0, bs = -1, be = -1;
   const flush = () => {
     if (has) {
-      if (redirect) redirect = false; // target of > or <: not an argument
+      if (redirect) { redirect = false; if (!/^(\d+|-)$/.test(buf)) targets.push(buf); } // target of > or <: not an argument
       else if (bs >= 0) {
         for (const item of buf.slice(bs + 1, be).split(',')) {
           const v = buf.slice(0, bs) + item + buf.slice(be + 1);
@@ -74,7 +82,9 @@ function tokenize(src, mode) {
     flush();
     redirect = false;
     if (words.length) segments.push(words);
+    if (words.length || targets.length) commands.push({ words, targets });
     words = [];
+    targets = [];
   };
   const n = src.length;
   let i = 0;
@@ -156,7 +166,7 @@ function tokenize(src, mode) {
     if (c === '>' || c === '<') {
       if (has && !quoted && /^\d+$/.test(buf)) { buf = ''; has = false; } else flush();
       while (src[i + 1] === '>' || src[i + 1] === '&' || src[i + 1] === '|') i++;
-      redirect = true; i++; continue;
+      redirect = true; redirects ||= c === '>'; i++; continue;
     }
     if (c === '#' && !has) {
       while (i < n && src[i] !== '\n') i++;
@@ -187,11 +197,11 @@ function tokenize(src, mode) {
     buf += c; has = true; i++;
   }
   endSeg();
-  return { segments, subs };
+  return { segments, subs, redirects, commands };
 }
 
 // ---------------------------------------------------------------- findings
-// kind: deny | push | merge | tag (ask at every level) | unsure | firstpush
+// kind: deny | push | merge | tag (asked below auto) | approve, destructive, unsure, firstpush (asked at every level)
 const F = (kind, action, label, extra = {}) => ({ kind, action, label, ...extra });
 
 const TEXT = new Set([
@@ -235,17 +245,18 @@ function scan(args, vs, vl) {
       const eq = t.indexOf('=');
       const name = (eq < 0 ? t.slice(2) : t.slice(2, eq)).toLowerCase();
       let value = eq < 0 ? null : t.slice(eq + 1);
-      if (eq < 0 && vl.has(name)) { value = args[i + 1] ? args[i + 1].v : null; i++; }
-      flags.push({ long: true, name, value });
+      let word = w;
+      if (eq < 0 && vl.has(name)) { word = args[i + 1]; value = word ? word.v : null; i++; }
+      flags.push({ long: true, name, value, word });
       continue;
     }
     const chars = t.slice(1);
     for (let k = 0; k < chars.length; k++) {
       const ch = chars[k];
       if (vs.has(ch)) {
-        let value = chars.slice(k + 1);
-        if (!value) { value = args[i + 1] ? args[i + 1].v : ''; i++; }
-        flags.push({ long: false, name: ch, value });
+        let value = chars.slice(k + 1), word = w;
+        if (!value) { word = args[i + 1]; value = word ? word.v : ''; i++; }
+        flags.push({ long: false, name: ch, value, word });
         break;
       }
       flags.push({ long: false, name: ch, value: null });
@@ -437,10 +448,13 @@ function parsePush(flags, pos, c, out) {
   const usable = current && current !== 'HEAD' ? current : null;
   push();
   if (tags || follow) out.push(F('tag', 'tag', 'Pushing tags'));
+  // --delete, -d, --prune or a :<dst> refspec removes a ref on the remote, tag or branch
+  if (del || flags.some((f) => f.long && pref(f.name, 'prune', 3)) || refs.some((x) => /^\+?:./.test(x.v))) {
+    out.push(F('destructive', 'ref-delete', 'Deleting a ref on a remote'));
+  }
 
-  const defaultPush = (branch, deleting) => {
+  const defaultPush = (branch, deleting, r = remote || 'origin') => {
     if (deleting) { out.push(F('deny', 'default-branch-delete', 'Deleting the default branch')); return; }
-    const r = remote || 'origin';
     if (resolved && c.remoteHas(r, branch, target) === false) {
       out.push(F('firstpush', 'first-push',
         `The remote-tracking branch '${r}/${branch}' does not exist here, so this may be the first push of the default branch; the guard cannot confirm the remote lacks it`));
@@ -454,7 +468,77 @@ function parsePush(flags, pos, c, out) {
     out.push(F('unsure', 'retarget', 'An earlier part of this command changes where this push goes'));
   }
 
+  // the push config; nothing when it cannot be read
+  const readConfig = () => {
+    if (c.foreign && !target) return null; // unsure already
+    const cfg = c.pushConfig(target);
+    if (!cfg) unsure();
+    return cfg;
+  };
+  const values = (cfg, k) => [cfg[k] ?? []].flat();
+  // a destination that git config names
+  const dest = (to, deleting, name) => {
+    let d = to;
+    if (d === 'HEAD' || d === '@') { if (!usable) { unsure(); return; } d = usable; }
+    if (d.includes('*')) { out.push(F('deny', 'default-branch-push', 'Pushing a configured wildcard refspec (it includes the default branch)')); return; }
+    if (/^refs\/tags\//i.test(d)) { out.push(F('tag', 'tag', 'Pushing a configured tag')); return; }
+    const b = d.replace(/^(?:refs\/)?heads\//i, '');
+    if (defaults.has(b.toLowerCase())) defaultPush(b, deleting, name);
+    else if (deleting) out.push(F('destructive', 'ref-delete', 'Deleting a ref on a remote'));
+  };
+  // without ':' git sends a local branch where remote.<r>.push maps it, else, under push.default upstream, to its
+  // upstream (also when branch.<b>.remote names another remote). HEAD and @ are not mapped
+  const mappedPush = (spec) => {
+    const b = spec.replace(/^(?:refs\/)?heads\//, '');
+    if (b === 'HEAD' || b === '@' || b.startsWith('refs/')) return;
+    const cfg = readConfig();
+    if (!cfg) return;
+    const ref = `refs/heads/${b}`;
+    let found = false;
+    for (const item of values(cfg, `remote.${remote}.push`)) {
+      const ci = item.indexOf(':');
+      if (item.startsWith('^') || ci < 0) continue;
+      const src = item.slice(0, ci).replace(/^\+/, '');
+      let to = item.slice(ci + 1);
+      const star = src.indexOf('*');
+      if (star < 0 ? src !== ref : !(ref.length >= src.length - 1 && ref.startsWith(src.slice(0, star)) && ref.endsWith(src.slice(star + 1)))) continue;
+      if (!to) continue;
+      if (star >= 0) to = to.replace('*', () => ref.slice(star, ref.length - (src.length - star - 1)));
+      if (item.startsWith('+')) out.push(F('deny', 'force-push', 'Force-pushing (a configured + refspec)'));
+      found = true;
+      dest(to, false, remote);
+    }
+    const merge = values(cfg, `branch.${b}.merge`).at(-1);
+    if (!found && merge && /^(upstream|tracking)$/i.test(values(cfg, 'push.default').at(-1) ?? '')) dest(merge, false, remote);
+  };
+
+  // without a refspec git follows its config: where to push, what, and whether to mirror
+  const followConfig = () => {
+    const cfg = readConfig();
+    if (!cfg) return;
+    const all_ = (k) => values(cfg, k);
+    const last = (k) => all_(k).at(-1);
+    const own = (k) => (usable ? last(`branch.${usable}.${k}`) : undefined);
+    const name = remote || own('pushremote') || last('remote.pushdefault') || own('remote') || 'origin';
+    const mirrored = last(`remote.${name}.mirror`);
+    if (mirrored !== undefined && !/^(false|no|off|0)$/i.test(mirrored)) out.push(F('deny', 'force-push', 'Pushing to a remote set to mirror'));
+    const specs = all_(`remote.${name}.push`);
+    for (let spec of specs) {
+      if (spec.startsWith('^')) continue;
+      if (spec.startsWith('+')) { out.push(F('deny', 'force-push', 'Force-pushing (a configured + refspec)')); spec = spec.slice(1); }
+      if (spec === ':') { out.push(F('deny', 'default-branch-push', 'A configured matching push (it includes the default branch)')); continue; }
+      const ci = spec.indexOf(':');
+      const to = ci < 0 ? spec : spec.slice(ci + 1);
+      if (to) dest(to, ci === 0, name); else unsure();
+    }
+    if (specs.length || (tags && !follow)) return; // --tags alone pushes no branch
+    const mode = String(last('push.default') ?? '').toLowerCase();
+    if (mode === 'matching') out.push(F('deny', 'default-branch-push', 'push.default matching (it includes the default branch)'));
+    else if ((mode === 'upstream' || mode === 'tracking') && own('merge')) dest(own('merge'), false, name);
+  };
+
   if (refs.length === 0) {
+    followConfig();
     if ((tags && !follow) || all || mirror) return;
     if (!usable) unsure();
     else if (defaults.has(usable.toLowerCase())) defaultPush(usable, false);
@@ -475,6 +559,7 @@ function parsePush(flags, pos, c, out) {
     if (/^refs\/tags\//i.test(dst) || (ci < 0 && /^v?\d+\.\d+/.test(s))) { tagged(); continue; }
     // git may create a tag from an unqualified destination; the branch checks below still run
     if (src.startsWith('refs/tags/') && !dst.startsWith('refs/')) tagged();
+    if (ci < 0 && !deleting) mappedPush(s);
     if (dst.includes('*')) { out.push(F('deny', 'default-branch-push', 'Pushing a wildcard refspec (it includes the default branch)')); continue; }
     let branch = dst.replace(/^(?:refs\/)?heads\//i, ''); // git reads heads/x as refs/heads/x
     if (dst === 'HEAD' && ci >= 0) { unsure(); continue; } // <src>:HEAD
@@ -500,18 +585,107 @@ function parseTag(flags, pos, out) {
 }
 
 // ---------------------------------------------------------------- gh
+// The sensitive list: section 2 of docs/specs/2026-12-12-automation-design.md. Any write here is destructive.
+const DELETE_GROUPS = new Set(['issue', 'gist', 'codespace', 'cs', 'project', 'discussion', 'ssh-key', 'gpg-key']);
+// package installers: a later gh word names a package, not a command
+const INSTALLERS = new Set(['brew', 'winget', 'apt', 'apt-get', 'choco', 'scoop', 'npm', 'pip', 'pip3']);
+const API_VAL = [S('XfFHqtp'), L('method field raw-field input header jq template preview cache hostname repo')];
+const API_REPO = /^(?:repos\/[^/]+\/[^/]+|repositories\/[^/]+)$/;
+const API_SENSITIVE = new RegExp('^(?:(?:repos/[^/]+/[^/]+|repositories/[^/]+)/(?:branches/.+/(?:protection|rename)'
+  + '|rulesets|dependabot/secrets|codespaces/secrets|invitations|tags/protection|vulnerability-alerts|automated-security-fixes|private-vulnerability-reporting|code-scanning|secret-scanning'
+  + '|actions/(?:permissions|secrets|variables|oidc)|environments|git/refs|contents|merges|pulls/[^/]+/merge|merge-upstream'
+  + '|collaborators|transfer|keys|hooks))(?:/|$)');
+// a write anywhere outside a repository (orgs, user, teams, an unknown path) is sensitive
+const API_REPOS = /^(?:repos|repositories)(?:\/|$)/;
+const API_REVIEWS = /^(?:repos\/[^/]+\/[^/]+|repositories\/[^/]+)\/pulls\/[^/]+\/reviews(?:\/|$)/;
+const API_FIELD = /^(?:visibility|private|default_branch|archived)$|^security_and_analysis(?:\[|$)/i;
+const MUTATION = /\b(?:createRef|updateRefs?|deleteRef|createCommitOnBranch|mergeBranch|archiveRepository|updateTeamsRepository|addPullRequestReview|submitPullRequestReview|(?:create|update|delete)(?:BranchProtectionRule|RepositoryRuleset|Environment))\b/i;
+const DELETE_MUTATION = /\bdelete[A-Z]\w*/;
+const EDIT_SENSITIVE = /^--(visibility|accept-visibility-change-consequences|enable-advanced-security|enable-secret-scanning|enable-secret-scanning-push-protection|default-branch)(=|$)/i;
+// scheme and host, /api/v3, query, extra slashes and case do not change which endpoint is called
+const apiPath = (v) => v.replace(/^[a-z]+:\/\/[^/]*(\/api\/v3)?/i, '').replace(/[?#].*$/, '')
+  .replace(/\/+/g, '/').split('/').filter((x) => x !== '.').join('/').replace(/^\/|\/$/g, '').toLowerCase();
+// a path built at run time, or spelled so that it names another endpoint than it reads
+const unreadablePath = (w) => {
+  const p = w.v.replace(/[?#].*$/, '').replace(/\{(owner|repo|branch)\}/g, 'x');
+  return w.dyn || (!w.lit && /[$`*[\]{}%]/.test(p)) || /(^|\/)\.\.(\/|$)|%[0-9a-f]{2}/i.test(p);
+};
+
+function parseApi(args, out) {
+  const t = args.map((w) => w.v);
+  const { flags, pos } = scan(args, ...API_VAL);
+  const [target, ...extra] = pos.slice(pos.findIndex((w) => w.v.toLowerCase() === 'api') + 1);
+  const value = (f) => ({ text: String(f.value ?? '').replace(/^=/, ''), dyn: Boolean(f.word?.dyn), lit: f.word?.lit !== false });
+  const methods = flags.filter((f) => f.name === 'X' || f.name === 'method').map(value);
+  const fields = flags.filter((f) => ['f', 'F', 'field', 'raw-field'].includes(f.name)).map((f) => {
+    const v = value(f);
+    const eq = v.text.indexOf('=');
+    return { ...v, key: eq < 0 ? v.text : v.text.slice(0, eq), val: eq < 0 ? '' : v.text.slice(eq + 1) };
+  });
+  const input = flags.some((f) => f.name === 'input');
+  const method = methods.length ? methods[methods.length - 1].text.toUpperCase() : null;
+  const write = method ? method !== 'GET'
+    : input || fields.length > 0 || t.some((a) => /^(--field|--raw-field|--input)(=|$)/.test(a) || /^-[fF]/.test(a));
+  const path = apiPath(target ? target.v : '');
+  // only the literal spelling gets the read-only query pass below
+  const literalGql = t.slice(1).find((a) => !a.startsWith('-')) === 'graphql' && target?.v === 'graphql';
+  const risky = () => out.push(F('destructive', 'api-write',
+    'Calling gh api to delete, to change protection, access or security, or with a request the guard cannot read,'));
+  const plainWrite = () => out.push(F('tag', 'api-write', 'Calling a write endpoint with gh api'));
+
+  if (literalGql || path === 'graphql') {
+    const unreadable = input || extra.some((w) => !w.lit)
+      || fields.some((f) => (f.key === 'query' && (f.dyn || f.val.startsWith('@'))) || (f.dyn && !/^[\w[\]]+=/.test(f.text)));
+    if (unreadable) return risky();
+    if (!write) return;
+    if (literalGql && !method && !t.some((a) => /mutation/i.test(a) || /=@/.test(a))) return;
+    const queries = fields.filter((f) => f.key === 'query').map((f) => f.val).join('\n');
+    const named = MUTATION.test(queries) || DELETE_MUTATION.test(queries);
+    if (/\bmergePullRequest\b/i.test(queries)) out.push(F('unsure', 'pr-merge', 'Merging a pull request with a GraphQL mutation'));
+    if (/\benablePullRequestAutoMerge\b/i.test(queries)) {
+      out.push(F('merge', 'pr-merge', 'Enabling auto-merge on a pull request'));
+      // every mutation takes `input:`; with no other one this is a merge and nothing more
+      // strings, then comments and commas, which GraphQL ignores: none of them may hide a call
+      const calls = fields.filter((f) => f.key === 'query')
+        .map((f) => f.val.replace(/"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\n])*"|#[^\n\r]*|,/g, ' '))
+        .join('\n').match(/\w+(?=\s*\(\s*input\s*:)/g) || [];
+      if (method !== 'DELETE' && !named && calls.length && calls.every((n) => /^enablePullRequestAutoMerge$/i.test(n))) return;
+    }
+    return method === 'DELETE' || named ? risky() : plainWrite();
+  }
+  if (!write) return;
+  const sensitive = input || method === 'DELETE' || !target || unreadablePath(target) || !API_REPOS.test(path)
+    || methods.some((m) => m.dyn || !m.lit) || fields.some((f) => f.dyn) || extra.some((w) => !w.lit)
+    || API_SENSITIVE.test(path) || (API_REPO.test(path) && fields.some((f) => API_FIELD.test(f.key)));
+  // a review that approves, or whose event is read from a file
+  if (API_REVIEWS.test(path) && fields.some((f) => f.key === 'event' && /^(approve$|@)/i.test(f.val))) {
+    out.push(F('approve', 'pr-approve', 'Approving a pull request'));
+  }
+  return sensitive ? risky() : plainWrite();
+}
+
+// built-in commands: `gh help` and `gh help reference` of gh 2.104.0, plus their built-in aliases (cs, ext, rs, at).
+// `co` is left out: it is a default alias the owner can redefine
+const GH_BUILTIN = new Set(('agent-task alias api at attestation auth browse cache codespace cs completion config copilot discussion '
+  + 'ext extension extensions gist gpg-key help issue label licenses org pr preview project release repo rs ruleset run search secret '
+  + 'skill ssh-key status variable version workflow').split(' '));
+
 function parseGh(args, out) {
   const t = args.map((w) => w.v);
   if (args.some(isSplat)) out.push(F('unsure', 'splat', UNRESOLVED_ARGS));
   const p = [];
-  for (let i = 0; i < t.length && p.length < 2; i++) {
+  for (let i = 0; i < t.length && p.length < 3; i++) {
     const a = t[i];
     if (a === '-R' || a === '--repo' || a === '--hostname') { i++; continue; }
     if (a.startsWith('-')) continue;
-    if (!args[i].lit) out.push(F('unsure', 'dynamic-command', 'This gh command is built at run time, so the guard cannot resolve it'));
+    // the third word matters for two groups only
+    if (!args[i].lit && (p.length < 2 || (p[0] === 'repo' && ['deploy-key', 'autolink'].includes(p[1])))) out.push(F('unsure', 'dynamic-command', 'This gh command is built at run time, so the guard cannot resolve it'));
     p.push(a.toLowerCase());
   }
-  const [g, v] = p;
+  const [g, verb, third] = p;
+  if (g && !GH_BUILTIN.has(g)) out.push(F('unsure', 'gh-alias', 'This gh command is not built in (an alias or extension), so the guard cannot tell what it runs'));
+  // `new` is gh's alias of create for pr, release and repo
+  const v = verb === 'new' && ['pr', 'release', 'repo'].includes(g) ? 'create' : verb;
   const has = (...names) => t.some((a) => names.includes(a.toLowerCase()));
   if (g === 'pr') {
     if (['create', 'edit', 'ready', 'comment', 'reopen'].includes(v)) {
@@ -519,44 +693,44 @@ function parseGh(args, out) {
     } else if (v === 'merge') {
       out.push(F('merge', 'pr-merge', 'Merging a pull request'));
       if (t.some((a) => /^--admin(=|$)/i.test(a))) out.push(F('deny', 'skip-checks', 'Merging with --admin (skips required checks)'));
-    } else if (v === 'review' && (has('--approve', '-a') || t.some((a) => /^--approve=/i.test(a)))) {
-      out.push(F('merge', 'pr-approve', 'Approving a pull request'));
+    } else if (v === 'review' && (has('--approve') || t.some((a) => /^(--approve=|-[A-Za-z]*a[A-Za-z]*(=|$))/.test(a)))) {
+      out.push(F('approve', 'pr-approve', 'Approving a pull request'));
+    } else if (v === 'close' && scan(args, S('cR'), L('comment repo')).flags.some((f) => (f.long
+      ? f.name === 'delete-branch' && f.value !== 'false' : f.name === 'd'))) {
+      out.push(F('destructive', 'ref-delete', 'Closing a pull request and deleting its branch'));
+    } else if (v === 'update-branch' && t.some((a) => /^--rebase(=(?!false$).*)?$/i.test(a))) {
+      out.push(F('destructive', 'pr-change', 'Rebasing a pull request branch (it rewrites the branch)'));
+    } else if (['update-branch', 'lock'].includes(v)) {
+      out.push(F('tag', 'pr-change', `Changing a pull request (gh pr ${v})`));
     }
-  } else if (g === 'release' && ['create', 'edit', 'delete', 'upload', 'delete-asset'].includes(v)) {
+  } else if (DELETE_GROUPS.has(g) && /(^|-)delete$/.test(v || '')) {
+    out.push(F('destructive', 'repo-change', `Deleting with gh ${g} ${v}`));
+  } else if ((g === 'skill' && v === 'publish') || (g === 'gist' && ['create', 'new'].includes(v)
+    && scan(args, S('df'), L('desc filename')).flags.some((f) => (f.long ? f.name === 'public' : f.name === 'p') && f.value !== 'false'))) {
+    out.push(F('tag', 'publish', `Publishing with gh ${g} ${v}`));
+  } else if (g === 'release' && ['create', 'edit', 'upload'].includes(v)) {
     out.push(F('tag', 'release', 'Creating or changing a release'));
-  } else if (g === 'workflow' && v === 'run') {
-    out.push(F('tag', 'workflow-run', 'Running a workflow'));
-  } else if (g === 'repo' && ['create', 'delete', 'edit'].includes(v)) {
+  } else if (g === 'release' && ['delete', 'delete-asset'].includes(v)) {
+    out.push(F('destructive', 'release', 'Deleting a release or its asset'));
+  } else if (g === 'workflow' && ['run', 'enable', 'disable'].includes(v)) {
+    out.push(F('tag', 'workflow-run', `Running or switching a workflow (gh workflow ${v})`));
+  } else if (g === 'run' && ['cancel', 'rerun', 'delete'].includes(v)) {
+    out.push(F('tag', 'workflow-run', `Changing a workflow run (gh run ${v})`));
+  } else if ((g === 'secret' || g === 'variable') && ['set', 'delete', 'remove'].includes(v)) {
+    out.push(F('destructive', 'repo-change', `Changing a secret or variable (gh ${g} ${v})`));
+  } else if ((g === 'repo' && v === 'deploy-key' && ['add', 'delete'].includes(third)) || (g === 'ssh-key' && v === 'add')) {
+    out.push(F('destructive', 'repo-change', 'Changing a key that can push (gh repo deploy-key or gh ssh-key)'));
+  } else if ((g === 'repo' && v === 'autolink' && ['create', 'new'].includes(third)) || (['label', 'cache'].includes(g) && v === 'delete')) {
+    out.push(F('tag', 'repo-change', `Changing a repository (gh ${g} ${v})`));
+  } else if (g === 'repo' && ['delete', 'archive'].includes(v)) {
+    out.push(F('destructive', 'repo-change', `Deleting or archiving a repository (gh repo ${v})`));
+  } else if (g === 'repo' && v === 'sync' && t.some((a) => /^--force(=(?!false$).*)?$/i.test(a))) {
+    out.push(F('deny', 'force-push', 'Force-syncing a repository (gh repo sync --force)'));
+  } else if (g === 'repo' && ['edit', 'sync'].includes(v) && (args.some((w) => !w.lit) || (v === 'edit' && t.some((a) => EDIT_SENSITIVE.test(a))))) {
+    out.push(F('destructive', 'repo-change', `Changing visibility, a security setting or the default branch, or unreadable arguments (gh repo ${v}),`));
+  } else if (g === 'repo' && ['create', 'edit', 'rename', 'sync', 'unarchive'].includes(v)) {
     out.push(F('tag', 'repo-change', `Changing a repository (gh repo ${v})`));
-  } else if (g === 'api') {
-    let method = null, field = false;
-    for (let i = 0; i < t.length; i++) {
-      const a = t[i];
-      if ((a === '-X' || a.toLowerCase() === '--method') && t[i + 1]) method = t[i + 1].toUpperCase();
-      else if (/^-X./.test(a)) method = a.slice(2).toUpperCase();
-      else if (/^--method=/i.test(a)) method = a.slice(9).toUpperCase();
-      else if (/^(--field|--raw-field|--input)(=|$)/.test(a) || /^-[fF]/.test(a)) field = true;
-    }
-    const graphql = t.slice(1).find((a) => !a.startsWith('-')) === 'graphql';
-    if (graphql) {
-      // a query read from a file, built by the shell, or sent with --input cannot be inspected
-      let unresolved = false;
-      for (let i = 0; i < args.length; i++) {
-        const a = t[i];
-        if (/^--input(=|$)/.test(a)) unresolved = true;
-        let tok = null, w = args[i];
-        if (/^(-[fF]|--(raw-)?field)$/.test(a) && args[i + 1]) { tok = t[i + 1]; w = args[i + 1]; }
-        else if (/^-[fF]./.test(a)) tok = a.slice(2);
-        else if (/^--(raw-)?field=/.test(a)) tok = a.slice(a.indexOf('=') + 1);
-        if (tok !== null && /^query=/.test(tok) && w.dyn) unresolved = true;
-      }
-      if (unresolved) { out.push(F('tag', 'api-write', 'Calling gh api graphql with a query the guard cannot read')); return; }
-    }
-    const write = method ? method !== 'GET' : field;
-    if (!write) return;
-    if (graphql && !t.some((a) => /mutation/i.test(a) || /=@/.test(a)) && !method) return;
-    out.push(F('tag', 'api-write', 'Calling a write endpoint with gh api'));
-  }
+  } else if (g === 'api') parseApi(args, out);
 }
 
 // ---------------------------------------------------------------- walking the command
@@ -573,7 +747,8 @@ function dangerous(raw, defaults) {
     || new RegExp(`\\bpush\\b[^;&|\\n]*?(\\b(${names})\\b|[\\s,'"]-[A-Za-z]*f|[\\s,'"]\\+[\\w/])`, 'i').test(text);
 }
 // outward words, for a command the guard did not resolve into a literal git or gh command
-const OUTWARD_TEXT = /\bpush\b|\bpr\s+merge\b|\bpr\s+review\b[^\n]*--approve|\brelease\s+create\b/i;
+const OUTWARD_TEXT = /\bpush\b|\bpr\s+merge\b|\bpr\s+review\b[^\n]*--approve|\brelease\s+(?:create|new)\b/i;
+const OUTWARD_KINDS = new Set(['push', 'merge', 'approve', 'tag', 'destructive', 'firstpush', 'deny']);
 // consumers that only print or filter text: a pipe into one of them cannot run the text
 // [options that take a value, other allowed options]; any other option may run code (sort --compress-program, rg --pre)
 const GREP = ['ABCe', /^-[cvinlrEFwxHhoqs]+$/];
@@ -968,6 +1143,10 @@ function evalSegment(words, c, depth, weak, out) {
         const argv = sp ? flattenStartProcess(rest) : rest;
         if (sp && argv.some((x) => x.dyn || isSplat(x))) out.push(F('unsure', 'splat', UNRESOLVED_ARGS));
         if (nm === 'git') parseGit(argv, c, out); else parseGh(argv, out);
+        // a word in another program's arguments (brew install gh jq) is not a gh alias call
+        if (INSTALLERS.has(c0) && !(c0 === 'npm' && /^(exec|x|run)/.test(sub || ''))) {
+          for (let k = out.length - 1; k >= f0; k--) if (out[k].action === 'gh-alias') out.splice(k, 1);
+        }
         withWeak(out, f0, w2);
         if (['xargs', 'find', 'parallel'].includes(c0)) {
           out.push(F('unsure', 'piped-args', 'This push gets its arguments from another command', { weak: true }));
@@ -978,7 +1157,12 @@ function evalSegment(words, c, depth, weak, out) {
         }
         break;
       }
+      const f1 = out.length;
       if (j === codeAt || /\s/.test(w.v) || /[;|&`]|\$\(/.test(w.v)) evalString(w.v, c, depth + 1, w2, out);
+      // inline code with outward text that gave no outward finding of its own: other findings do not cover it
+      if (j === codeAt && OUTWARD_TEXT.test(w.v) && /\b(git|gh)\b/i.test(c.text) && !out.slice(f1).some((f) => OUTWARD_KINDS.has(f.kind))) {
+        out.push(F('unsure', 'unresolved-outward', 'This inline code has an outward git or gh step the guard cannot resolve'));
+      }
       if (j > 0 && (c0 === 'powershell' || c0 === 'pwsh') && /^-e(nc(odedcommand)?)?$/i.test(w.v) && ws[j + 1]) {
         let text = null;
         try { text = Buffer.from(ws[j + 1].v, 'base64').toString('utf16le'); } catch { /* handled below */ }
@@ -995,8 +1179,9 @@ function evalSegment(words, c, depth, weak, out) {
 function decide(f, level) {
   let decision;
   if (f.kind === 'deny') decision = 'deny';
-  else if (f.kind === 'merge') decision = level === 'merge' ? 'pass' : 'ask';
+  else if (f.kind === 'merge') decision = level === 'merge' || level === 'auto' ? 'pass' : 'ask';
   else if (f.kind === 'push') decision = level === 'ask' ? 'ask' : 'pass';
+  else if (f.kind === 'tag') decision = level === 'auto' ? 'pass' : 'ask';
   else decision = 'ask';
   const where = `autonomy level '${level}', set in ${CFG}, key autonomy`;
   let reason = null;
@@ -1006,7 +1191,9 @@ function decide(f, level) {
     if (f.kind === 'deny') {
       reason = `${f.label} was found inside a quoted or wrapped string and is normally always blocked, so it needs your approval instead (${where}).`;
       decision = 'ask';
-    } else if (f.kind === 'tag') reason = `${f.label} always needs your approval, at any autonomy level (${where}).`;
+    } else if (f.kind === 'tag') reason = `${f.label} needs your approval below autonomy level 'auto' (${where}).`;
+    else if (f.kind === 'destructive') reason = `${f.label} needs your approval at every autonomy level, as it can destroy something or weaken protection (${where}).`;
+    else if (f.kind === 'approve') reason = `${f.label} needs your approval at every autonomy level, as a merge may depend on it (${where}).`;
     else if (f.kind === 'firstpush') reason = `${f.label}, so it needs your approval at every autonomy level (${where}).`;
     else if (f.kind === 'unsure') reason = `${f.label}, so it needs your approval (${where}).`;
     else reason = `${f.label} needs your approval at ${where}.`;
@@ -1046,6 +1233,13 @@ export function classify(command, opts = {}) {
       const v = typeof curRaw === 'function' ? curRaw() : curRaw;
       return typeof v === 'string' && v ? v : null;
     }),
+    // git config as { key: values }; null when it cannot be read
+    pushConfig: (dir) => {
+      const k = `p:${dir || ''}`;
+      const raw = opts.pushConfig;
+      if (!(k in memo)) memo[k] = typeof raw === 'function' ? raw(dir) : raw === undefined ? {} : raw;
+      return memo[k];
+    },
     remoteHas: (r, b, dir) => {
       const k = `r:${dir || ''}\0${r}\0${b}`;
       if (!(k in memo)) memo[k] = typeof rhRaw === 'function' ? rhRaw(r, b, dir) : rhRaw === undefined ? true : rhRaw;
@@ -1076,13 +1270,14 @@ export function classify(command, opts = {}) {
   if (retarget || (unresolved && dangerous(text, c.defaults())) || (complex && gitText && dangerous(scan, c.defaults()))) {
     out.push(F('deny', 'unresolved-dangerous', 'A command the guard cannot resolve, carrying a force-push, default-branch push or skipped checks,'));
   } else if (complex && gitText && OUTWARD_TEXT.test(scan)
-    && !out.some((f) => ['push', 'merge', 'tag', 'firstpush', 'deny'].includes(f.kind))) {
+    && !out.some((f) => ['push', 'merge', 'approve', 'tag', 'firstpush', 'deny'].includes(f.kind))) {
     out.push(F('unsure', 'unresolved-outward', 'This command has an outward git or gh step the guard cannot resolve'));
   }
   let best = { decision: 'pass', action: null, reason: null };
   for (const f of out) {
     const d = decide(f, level);
-    if (RANK[d.decision] > RANK[best.decision]) best = d;
+    // among equal asks, the destructive one gives the reason
+    if (RANK[d.decision] > RANK[best.decision] || (f.kind === 'destructive' && d.decision === best.decision)) best = d;
   }
   return best;
 }
@@ -1098,28 +1293,77 @@ export function findRoot(cwd) {
   }
 }
 
-export function readLevel(root) {
+const jsonObject = (file) => {
+  const j = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+  return j && typeof j === 'object' && !Array.isArray(j) ? j : {};
+};
+
+// One time limit for all git lookups of a hook call, safely under the hook's 10 s timeout. late: something went unread
+export const GIT_LIMIT_MS = 6000;
+function gitClock(limit = GIT_LIMIT_MS) {
+  const end = Date.now() + limit;
+  const clock = {
+    late: false,
+    git(args, opts) {
+      const left = end - Date.now();
+      if (left <= 0) { clock.late = true; throw new Error('out of time'); }
+      try {
+        return execFileSync('git', args, {
+          ...opts, timeout: Math.min(2000, left), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
+        });
+      } catch (e) {
+        if (Date.now() >= end) clock.late = true;
+        throw e;
+      }
+    },
+  };
+  return clock;
+}
+
+// The owner's grant of a level on this clone. It sits outside the work tree, so no commit or clone carries it.
+// Returns the record's path (null when git cannot tell) and its content ({} when there is none).
+function trustRecord(root, clock) {
+  if (!existsSync(join(root, '.git'))) return { file: null, record: {} };
+  let file = null;
   try {
-    const raw = readFileSync(join(root, '.guidebook', 'config.json'), 'utf8').replace(/^﻿/, '');
-    const j = JSON.parse(raw);
-    const v = j && typeof j === 'object' && !Array.isArray(j) ? j.autonomy : undefined;
-    return LEVELS.includes(v) ? v : 'ask';
+    // the environment must not point git at another repository's record
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^git_(dir|common_dir|work_tree)$/i.test(k)));
+    const dir = clock.git([...SAFE_GIT_ARGS, 'rev-parse', '--git-common-dir'], { cwd: root, env }).trim();
+    file = join(resolve(root, dir), 'guidebook', 'trust.json');
+    return { file, record: jsonObject(file) };
   } catch {
-    return 'ask';
+    return { file, record: {} };
   }
 }
 
-// at most three git calls for the project and three for a target repository, 2 s each, no network
-function gitContext(root) {
+// the level that holds: the config's, lowered to what the record grants. missing: the record that would grant one
+function levelInfo(root, subagent, clock = gitClock()) {
+  try {
+    const config = jsonObject(join(root, '.guidebook', 'config.json'));
+    const want = LEVELS.indexOf(config.autonomy);
+    if (want <= 0) return { level: 'ask' };
+    const { file, record } = trustRecord(root, clock);
+    if (clock.late) return { level: 'ask' };
+    const granted = LEVELS.indexOf(record.autonomy);
+    if (granted <= 0) return { level: 'ask', missing: file || '<git common dir>/guidebook/trust.json' };
+    const level = LEVELS[Math.min(want, granted)];
+    if (level === 'auto' && subagent && !(config.autoSubagents === true && record.autoSubagents === true)) return { level: 'merge' };
+    return { level };
+  } catch {
+    return { level: 'ask' };
+  }
+}
+export const readLevel = (root, subagent = false) => levelInfo(root, subagent).level;
+
+// at most four git calls for the project and four for a target repository, 2 s each within the limit, no network
+function gitContext(root, clock) {
   const calls = { p: 0, t: 0 };
   const run = (args, dir) => {
     const k = dir ? 't' : 'p';
-    if (calls[k] >= 3) return { ok: false, status: null, text: '' };
+    if (calls[k] >= 4) return { ok: false, status: null, text: '' };
     calls[k]++;
     try {
-      const text = execFileSync('git', args, {
-        cwd: dir || root, timeout: 2000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
-      });
+      const text = clock.git(args, { cwd: dir || root });
       return { ok: true, status: 0, text: text.trim() };
     } catch (e) {
       return { ok: false, status: typeof e.status === 'number' ? e.status : null, text: '' };
@@ -1131,6 +1375,16 @@ function gitContext(root) {
       const r = run(['for-each-ref', '--format=%(symref:short)', 'refs/remotes/origin/HEAD'], dir);
       if (!r.ok) return null;
       return r.text ? [r.text.replace(/^origin\//, '')] : [];
+    },
+    pushConfig: (dir) => {
+      const r = run(['config', '--list', '-z'], dir);
+      if (!r.ok) return null;
+      const cfg = Object.create(null);
+      for (const entry of r.text.split('\0').filter(Boolean)) {
+        const nl = entry.indexOf('\n');
+        (cfg[nl < 0 ? entry : entry.slice(0, nl)] ||= []).push(nl < 0 ? 'true' : entry.slice(nl + 1));
+      }
+      return cfg;
     },
     currentBranch: () => {
       const r = run(['rev-parse', '--abbrev-ref', 'HEAD']);
@@ -1153,6 +1407,8 @@ const format = (decision, reason) => JSON.stringify({
 // returns the text to print ('' for nothing); never throws
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const CONFIG_REASON = 'Changing the autonomy setting needs your approval.';
+const TRUST_REASON = 'Changing the trust record, which grants an autonomy level on this clone, needs your approval.';
+const CLAUDE_REASON = 'Changing Claude Code settings, permissions, hooks or installed plugins needs your approval.';
 const READERS = new Set(['cat', 'type', 'less', 'more', 'head', 'tail', 'bat', 'get-content', 'gc', 'jq', 'grep',
   'select-string', 'ls', 'dir', 'test', 'test-path', 'stat']);
 
@@ -1163,32 +1419,222 @@ export function isConfigPath(file, cwd) {
   return /(^|\/)\.guidebook\/config\.json(:[^/]*)?[. ]*$/.test(full);
 }
 
-// true when a shell command mentions the config file and is not clearly a pure read
-export function referencesConfig(command) {
-  const text = String(command).toLowerCase().replace(/\\/g, '/');
-  if (!text.includes('.guidebook')) return false;
-  const chunks = text.split(/[;&|\n\r(){}`]/).map((x) => x.replace(/['"]/g, '').replace(/\/+/g, '/'));
+// Files a shell command may only read without approval. dir: the text cannot involve the file without it;
+// refers: one part of the command names it; apart: the folder and the file are named in different places.
+// gitReads: matches a part whose git diff, show, log, status and blame are reads; gitAdds: so is git add
+const CONFIG_FILE = {
+  gitReads: /(?:)/,
+  gitAdds: true,
+  dir: /\.guidebook/,
+  refers: /\.guidebook\/config\.json|\.guidebook\/?[^\s]{0,40}[*?[$]/,
+  apart: (t) => t.includes('config.json') || /\.guidebook[^\s]{0,40}[*?[$]/.test(t),
+};
+const TRUST_FILE = {
+  dir: /guidebook/,
+  refers: /guidebook\/trust\.json|\.git\/(?:\S{0,40}\/)?guidebook\/\S{0,40}[*?[$]/,
+  apart: (t) => /(^|[\s/=>'"])trust\.json/.test(t),
+};
+const CLAUDE_DIR = /\.claude(?![\w-])/;
+const CLAUDE_FILES = [
+  {
+    dir: CLAUDE_DIR,
+    gitReads: /\.claude\/settings\.local\.json/,
+    refers: /\.claude\/(?:settings[^\s/]*\.json|[^\s/]{0,40}[*?[$])/,
+    apart: (t) => /(^|[\s/=>'"])settings[^\s/]*\.json/.test(t),
+  },
+  { dir: CLAUDE_DIR, refers: /(^|[\s/=<>:,])\.claude\.json(?![\w-])/, apart: () => false },
+  { dir: CLAUDE_DIR, refers: /\.claude\/plugins(?![\w.-])/, apart: () => false, runs: true },
+];
+
+// `node <script of an installed plugin> args` and nothing more: no node option, a literal path, no redirect,
+// no other .claude path among the arguments
+const NODE_SCRIPT = /^\s*node(?:\.exe)?\s+(?:"([^"$`%*?[\]]+)"|'([^'$`%*?[\]]+)'|([^\s"'$`%*?[\]]+))(?=\s|$)/;
+function runsPluginScript(chunk) {
+  const m = NODE_SCRIPT.exec(chunk);
+  if (!m) return false;
+  const script = m[1] ?? m[2] ?? m[3];
+  return !script.startsWith('-') && /\.claude\/plugins\/.*\.[cm]?js$/.test(script) && !/\/\.\.(\/|$)/.test(script)
+    && !/[<>]|\.claude(?![\w-])/.test(chunk.slice(m[0].length));
+}
+
+// every command only reads or changes folder, and nothing is redirected or substituted, in both shells: any > is quoted text
+// (bat, less and more are left out: they can run a pager or command)
+const PURE_READERS = new Set([...READERS].filter((r) => !['bat', 'less', 'more'].includes(r)));
+const pureRead = (command) => ['bash', 'ps'].every((mode) => {
+  const { segments, subs, redirects } = tokenize(command, mode);
+  return !redirects && !subs.length && segments.every((s) => s[0].lit && (PURE_READERS.has(exeName(s[0].v)) || CD.has(exeName(s[0].v))));
+});
+
+const GIT_READ = /^\s*git(?:\.exe)?(?:\s+(?:--no-pager|-c\s+\S+))*\s+(?:diff|show|log|status|blame)(?=\s|$)/;
+const GIT_ADD = /^\s*git(?:\.exe)?(?:\s+(?:--no-pager|-c\s+\S+))*\s+add(?=\s|$)/;
+// -p, -i and -e, also combined or as long options: they can change what is staged by hand
+const BY_HAND = /\s(?:-[a-z]*[pie]|--[pie])/;
+
+// true when a shell command names the file and is not clearly a pure read (or, with runs, a plugin script run)
+function writesTo(command, { dir, refers, apart, runs, gitReads, gitAdds }) {
+  let text = String(command).toLowerCase().replace(/\\/g, '/').replace(/\/(\.\/)+/g, '/');
+  if (!dir.test(text)) return false;
+  if (runs) text = text.replace(/\s2>&1(?![\w&])/g, '');
   let found = false;
-  for (const ch of chunks) {
-    if (!ch.includes('.guidebook')) continue;
-    const refers = /\.guidebook\/config\.json/.test(ch) || /\.guidebook\/?[^\s]{0,40}[*?[$]/.test(ch);
-    if (!refers) continue;
+  for (const part of text.split(/[;&|\n\r(){}`]/)) {
+    if (runs && runsPluginScript(part.replace(/\/+/g, '/'))) continue;
+    const ch = part.replace(/['"]/g, '').replace(/\/+/g, '/');
+    if (!refers.test(ch)) continue;
     found = true;
+    if (gitReads?.test(ch) && GIT_READ.test(ch) && !/>|\s--ou/.test(ch)) continue; // --output writes
+    if (gitAdds && GIT_ADD.test(ch) && !BY_HAND.test(ch) && !/>/.test(ch)) continue;
     const first = ch.split(/[\s\u200b]+/).find((x) => x) || '';
     if (!READERS.has(exeName(first)) || /[>]/.test(ch)) return true;
   }
-  // the folder and the file named in different places (cd .guidebook && ... config.json): unsure
-  if (!found) return text.includes('config.json') || /\.guidebook[^\s]{0,40}[*?[$]/.test(text);
-  return false;
+  return !found && apart(text);
 }
+// the protected names a glob word is matched against
+const GLOB_TARGETS = ['.guidebook/config.json', '.git/guidebook/trust.json', '.claude/settings.json', '.claude/settings.local.json',
+  '.claude.json', '.claude/plugins'].map((p) => p.split('/'));
+// a Windows 8.3 short name of `name`, such as trust~1.jso; after four collisions it is two characters and four hex digits
+const SHORT = /~\d/;
+function shortMatches(part, name) {
+  const m = /^([^~.]{1,6})~\d+(?:\.([^.~]{0,3}))?$/.exec(part);
+  if (!m) return false;
+  const plain = name.replace(/^\.+/, '');
+  const dot = plain.lastIndexOf('.');
+  const base = (dot < 0 ? plain : plain.slice(0, dot)).replace(/[. ]/g, '');
+  const [, stem, ext = ''] = m;
+  return ext === (dot < 0 ? '' : plain.slice(dot + 1, dot + 4))
+    && (base.startsWith(stem) || (/^..[0-9a-f]{4}$/.test(stem) && base.startsWith(stem.slice(0, 2))));
+}
+const globMatches = (glob, name) => {
+  if (SHORT.test(glob)) return shortMatches(glob, name);
+  if (name.startsWith('.') && !glob.startsWith('.')) return false;
+  const source = glob.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+  try { return new RegExp(`^${source}$`).test(name); } catch { return false; }
+};
+// the protected path a glob word or short name can stand for, else the word itself
+function unglob(word) {
+  const short = SHORT.test(word);
+  if (!short && !/[*?[]/.test(word)) return word;
+  const parts = word.replace(/\\/g, '/').toLowerCase().split('/').filter((x) => x && x !== '.');
+  // the trust record's folder has a short name of its own, so it is matched without .git before it
+  for (const want of short ? [...GLOB_TARGETS, ['guidebook', 'trust.json']] : GLOB_TARGETS) {
+    for (let i = 0; i + want.length <= parts.length; i++) {
+      if (want.every((name, k) => globMatches(parts[i + k], name))) return [...parts.slice(0, i), ...want, ...parts.slice(i + want.length)].join('/');
+    }
+  }
+  return word;
+}
+const requote = (w) => (/[\s;&|(){}`<>'"]/.test(w) ? (w.includes('"') ? `'${w}'` : `"${w}"`) : w);
+const ROOTED = /^([~$\\/]|[a-z]:)/i;
+// a word as written from inside the folder an earlier cd entered; a value after -x= or -x: is a path too
+function inDir(dir, word) {
+  const flag = /^(--?[\w-]+[=:])(.+)$/.exec(word);
+  if (flag) return flag[1] + inDir(dir, flag[2]);
+  if (!word || /\s/.test(word) || word.startsWith('-') || ROOTED.test(word)) return word;
+  return posix.join(dir, word.replace(/\\/g, '/'));
+}
+// follows cd, pushd, Set-Location and the like: at.dir is the folder as the command spells it
+function enter(at, values) {
+  const k = /^(builtin|command)$/.test(exeName(values[0] || '')) ? 1 : 0;
+  const name = exeName(values[k] || '');
+  if (name === 'popd' || name === 'pop-location') { at.dir = at.stack.pop() ?? ''; return; }
+  if (!CD.has(name)) return;
+  if (name === 'pushd' || name === 'push-location') at.stack.push(at.dir);
+  const to = values.slice(k + 1).map((v) => v.replace(/^-\w+:/, '')).find((v) => !v.startsWith('-') && !/^\/d$/i.test(v));
+  if (to) at.dir = ROOTED.test(to) ? to.replace(/\\/g, '/') : posix.join(at.dir, to.replace(/\\/g, '/'));
+}
+
+// the command as one shell reads it: quotes and escapes resolved, globs expanded; code handed to a shell is read too
+function spell(command, mode, depth, found, at = { dir: '', stack: [] }) {
+  const { commands, subs } = tokenize(command, mode);
+  for (const { words, targets } of commands) {
+    const values = words.map((w) => unglob(w.v));
+    const line = (vs, ts) => [...vs.map(requote), ...ts.map((t) => `> ${requote(t)}`)].join(' ');
+    found.lines.push(line(values, targets.map(unglob)));
+    // the same command with its paths seen from the folder a cd entered
+    // a read or add subcommand of git is not a path
+    const verb = (i) => i === 1 && exeName(values[0]) === 'git' && /^(diff|show|log|status|blame|add)$/.test(values[1]);
+    const here = at.dir ? words.map((w, i) => (i && !verb(i) ? unglob(inDir(at.dir, w.v)) : values[i && 1])) : [];
+    if (at.dir) found.lines.push(line(here, targets.map((t) => unglob(inDir(at.dir, t)))));
+    enter(at, words.map((w) => w.v));
+    const names = values.map(exeName);
+    // checkout, restore, apply and patch write the files under a path they are given
+    const writer = names[0] === 'patch' || (names.includes('git') && values.some((v) => ['checkout', 'restore', 'apply'].includes(v)));
+    if (writer && [...values, ...here].some((v) => /(^|[\/=:])\.guidebook(\/|$)/i.test(v.replace(/\\/g, '/')))) found.pathspec = true;
+    const head = names[0] || '';
+    if (depth < 2 && (WRAPPERS.has(head) || (isRunner(head) && !INTERP_RE.test(head)))) {
+      for (const v of values) if (/\s/.test(v)) spell(v, mode, depth + 1, found, { dir: at.dir, stack: [] });
+    }
+  }
+  if (depth < 2) for (const sub of subs) spell(sub, mode, depth + 1, found, { dir: at.dir, stack: [] });
+  return found;
+}
+let spelled = { command: null };
+// start: the folder below the project that an earlier call left the shell in
+function spellings(command, start) {
+  if (spelled.command !== command || spelled.start !== start) {
+    const [a, b] = ['bash', 'ps'].map((mode) => spell(command, mode, 0, { lines: [], pathspec: false }, { dir: start, stack: [] }));
+    spelled = { command, start, texts: [command, a.lines.join('\n'), b.lines.join('\n')], pathspec: a.pathspec || b.pathspec };
+  }
+  return spelled;
+}
+// a redirect that can only reach the null device or another stream is no write: 2>/dev/null, >/dev/null, &>/dev/null,
+// 2>$null, *>$null, 2>&1, 1>&2; it stands after a space and before a space, a separator or the end (>/dev/null/../x stays)
+const NULL_REDIRECT = /(?<=\s)(?:(?:\d|\*|&)?>[ \t]?(?:\/dev\/null|\$null)|\d>&\d)(?=\s|[;|&)]|$)/gi;
+const writesFile = (command, file, start = '') => {
+  const c = String(command).replace(NULL_REDIRECT, '');
+  if (pureRead(c)) return false;
+  const { texts, pathspec } = spellings(c, start);
+  return (file === CONFIG_FILE && pathspec) || texts.some((t) => writesTo(t, file));
+};
+export const referencesConfig = (command, start) => writesFile(command, CONFIG_FILE, start);
+const commandReason = (command, start) => {
+  if (referencesConfig(command, start)) return CONFIG_REASON;
+  if (writesFile(command, TRUST_FILE, start)) return TRUST_REASON;
+  return CLAUDE_FILES.some((f) => writesFile(command, f, start)) ? CLAUDE_REASON : null;
+};
+// cwd as written from the project root; '' at the root or outside it (never absolute: a project under
+// ~/.claude/plugins would ask on everything)
+function below(root, cwd) {
+  const rel = relative(root, resolve(cwd));
+  return isAbsolute(rel) || /^\.\.([\\/]|$)/.test(rel) ? '' : rel.replace(/\\/g, '/');
+}
+
+// lower case, forward slashes, no trailing dots, spaces or :stream in a name: Windows opens the same file
+const flatPath = (p) => p.replace(/\\/g, '/').replace(/\/+/g, '/').toLowerCase().split('/')
+  .map((x) => x.replace(/(?!^):.*$/, '').replace(/(?<=[^. ])[. ]+$/, '')).join('/');
+// the path with links resolved, as far as it exists
+function realPath(full) {
+  try {
+    return realpathSync.native(full);
+  } catch {
+    const up = dirname(full);
+    return up === full ? full : join(realPath(up), basename(full));
+  }
+}
+function pathReason(file, cwd) {
+  const full = resolve(cwd, String(file).replace(/\\/g, '/'));
+  for (const found of [full, realPath(full)]) {
+    const p = SHORT.test(found) ? unglob(found) : found;
+    if (isConfigPath(p, cwd)) return CONFIG_REASON;
+    const flat = flatPath(p);
+    if (/(^|\/)guidebook\/trust\.json$/.test(flat)) return TRUST_REASON;
+    if (/(^|\/)\.claude(\/settings[^/]*\.json|\.json|\/plugins\/.*)$/.test(flat)) return CLAUDE_REASON;
+  }
+  return null;
+}
+
+// a prompt may not appear under bypassPermissions, so what is asked at every level is blocked there
+const BYPASSED = 'Permission mode bypassPermissions may not show a prompt, so it is blocked.';
 
 export function run(raw, deps = {}) {
   let command = '';
   let editTool = false;
+  let bypass = false;
+  const ask = (reason) => (bypass ? format('deny', `${reason} ${BYPASSED}`) : format('ask', reason));
   try {
     if (typeof raw !== 'string' || !raw.trim()) return '';
     const input = JSON.parse(raw);
     if (!input || typeof input !== 'object') return '';
+    bypass = input.permission_mode === 'bypassPermissions';
     const tool = input.tool_name;
     if (EDIT_TOOLS.has(tool)) {
       editTool = true;
@@ -1197,7 +1643,8 @@ export function run(raw, deps = {}) {
         : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
       if (!file) return '';
       const where = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
-      return isConfigPath(file, where) ? format('ask', CONFIG_REASON) : '';
+      const reason = pathReason(file, where);
+      return reason ? ask(reason) : '';
     }
     if (tool !== undefined && tool !== 'Bash' && tool !== 'PowerShell') return '';
     const cmd = input.tool_input && input.tool_input.command;
@@ -1206,16 +1653,38 @@ export function run(raw, deps = {}) {
     if (command.length > MAX_LEN) throw new Error('command too long to inspect');
     const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
     const root = (deps.findRoot || findRoot)(cwd);
-    const level = (deps.readLevel || readLevel)(root);
-    const cfg = referencesConfig(command);
-    const res = (deps.classify || classify)(command, { level, cwd, ...gitContext(root) });
-    if (cfg && res.decision !== 'deny') return format('ask', CONFIG_REASON);
-    return res.decision === 'pass' ? '' : format(res.decision, res.reason);
+    // agent_id marks a subagent's call
+    const clock = gitClock(deps.gitLimit);
+    const read = deps.readLevel ? (r, sub) => ({ level: deps.readLevel(r, sub) }) : (r, sub) => levelInfo(r, sub, clock);
+    let info = read(root, input.agent_id != null);
+    // the lower of the session project's level and the cwd repository's: neither raises the other
+    const project = (deps.env || process.env).CLAUDE_PROJECT_DIR;
+    const home = project ? (deps.findRoot || findRoot)(project) : root;
+    if (home !== root) {
+      const other = read(home, input.agent_id != null);
+      if (LEVELS.indexOf(other.level) < LEVELS.indexOf(info.level)) info = other;
+    }
+    const { level, missing } = info;
+    const guarded = commandReason(command, below(root, cwd));
+    const judge = (at) => (deps.classify || classify)(command, { level: at, cwd, ...gitContext(root, clock) });
+    const res = judge(level);
+    if (res.decision === 'deny') return format('deny', res.reason);
+    if (guarded) return ask(guarded);
+    if (clock.late && /\b(git|gh)(\.exe)?\b/i.test(command)) {
+      return ask('Looking up the repository took too long, so the guard cannot tell what this does and it needs your approval.');
+    }
+    if (res.decision === 'pass') return '';
+    if (bypass) {
+      const top = level === 'auto' ? res : judge('auto');
+      if (top.decision !== 'pass') return ask(top.reason);
+    }
+    const grant = missing ? ` The config is above 'ask', but no trust record grants it on this clone: the owner grants the level in ${missing} (re-run guidebook setup, or write { "autonomy": "<level>" } there).` : '';
+    return format('ask', res.reason + grant);
   } catch {
-    // on any internal error, ask whenever git, gh or the .guidebook folder is involved
+    // on any internal error, ask whenever git, gh, .guidebook, .claude or the trust record is involved
     const text = editTool || !command ? (editTool && typeof raw === 'string' ? raw : '') : command;
-    const hit = editTool ? /\.guidebook/i.test(text) : /\b(git|gh)(\.exe)?\b/i.test(text) || /\.guidebook/i.test(text);
-    return hit ? format('ask', 'guard error, asking to be safe') : '';
+    const own = /\.guidebook|\.claude|trust\.json/i.test(text);
+    return own || (!editTool && /\b(git|gh)(\.exe)?\b/i.test(text)) ? ask('guard error, asking to be safe') : '';
   }
 }
 

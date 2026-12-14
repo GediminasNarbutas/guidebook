@@ -1,15 +1,17 @@
 // Table-driven tests for the pure classifier in ../guard.mjs.
-// Every row is evaluated at all three autonomy levels (ask, push, merge).
+// Every row is evaluated at all four autonomy levels (ask, push, merge, auto).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { classify } from '../guard.mjs';
 
-const PASS = ['pass', 'pass', 'pass'];
-const PUSHY = ['ask', 'pass', 'pass']; // push or open/update a PR
-const MERGY = ['ask', 'ask', 'pass']; // merge or approve a PR
-const ASKALL = ['ask', 'ask', 'ask']; // tags, releases, repo changes, unsure
-const DENY = ['deny', 'deny', 'deny'];
-const LEVELS = ['ask', 'push', 'merge'];
+const PASS = ['pass', 'pass', 'pass', 'pass'];
+const PUSHY = ['ask', 'pass', 'pass', 'pass']; // push or open/update a PR
+const MERGY = ['ask', 'ask', 'pass', 'pass']; // merge or approve a PR
+const TAGGY = ['ask', 'ask', 'ask', 'pass']; // tags, releases, repo changes, plain gh api writes: passes at auto
+const ASKALL = ['ask', 'ask', 'ask', 'ask']; // destructive, unresolved, unsure, first push
+const DENY = ['deny', 'deny', 'deny', 'deny'];
+const LEVELS = ['ask', 'push', 'merge', 'auto'];
+const STRICT = { pass: 0, ask: 1, deny: 2 };
 
 const BASE = { defaults: ['main', 'master'], current: 'feature/x', remoteHas: true };
 
@@ -91,8 +93,8 @@ const ROWS = [
   [PUSHY, 'git push origin feature/x:feature/x'],
   [PUSHY, 'git push origin HEAD:feature/x'],
   [PUSHY, 'git push origin HEAD:refs/heads/feature/x'],
-  [PUSHY, 'git push origin :feature/old', {}, 'deleting a non-default branch'],
-  [PUSHY, 'git push origin --delete feature/old'],
+  [ASKALL, 'git push origin :feature/old', {}, 'deleting a non-default branch'],
+  [ASKALL, 'git push origin --delete feature/old'],
   [PUSHY, 'git push --dry-run origin feature/x'],
   [PUSHY, 'git push origin "feature/x"', {}, 'PowerShell double quotes'],
   [PUSHY, "git push origin 'feature/x'", {}, 'PowerShell single quotes'],
@@ -156,43 +158,43 @@ const ROWS = [
   [MERGY, 'gh pr merge 5 --squash'],
   [MERGY, 'gh pr merge --auto'],
   [MERGY, 'gh pr merge 5 --squash --auto --delete-branch'],
-  [MERGY, 'gh pr review 5 --approve'],
-  [MERGY, 'gh pr review 5 -a'],
+  [ASKALL, 'gh pr review 5 --approve', {}, 'decision 35'],
+  [ASKALL, 'gh pr review 5 -a'],
   [MERGY, 'gh.exe pr merge 5'],
   [MERGY, 'bash -c "gh pr merge 5"'],
   [MERGY, 'gh pr merge 5; echo done'],
   [MERGY, 'node deploy.js "gh pr merge 5"', {}, 'unknown command with quoted text: weak match'],
 
-  // ---- tags, releases, repo changes, workflow runs: ask at every level
-  [ASKALL, 'git tag v1.0.0'],
-  [ASKALL, 'git tag -a v1 -m x'],
-  [ASKALL, 'git tag -am "x" v1', {}, 'combined short flags'],
-  [ASKALL, 'git tag -d v1'],
-  [ASKALL, 'git tag --delete v1'],
-  [ASKALL, 'git tag -s v1'],
-  [ASKALL, 'git tag -f v1'],
-  [ASKALL, 'git tag v1 && git push origin v1'],
-  [ASKALL, 'git push --tags'],
-  [ASKALL, 'git push origin --tags'],
-  [ASKALL, 'git push origin v1.2.3', {}, 'semver-like bare name is treated as a tag'],
-  [ASKALL, 'git push origin refs/tags/v1.2.3'],
-  [ASKALL, 'git push origin tag v1'],
+  // ---- tags, releases, repo changes, workflow runs: ask below auto; destructive ones ask at every level
+  [TAGGY, 'git tag v1.0.0'],
+  [TAGGY, 'git tag -a v1 -m x'],
+  [TAGGY, 'git tag -am "x" v1', {}, 'combined short flags'],
+  [TAGGY, 'git tag -d v1'],
+  [TAGGY, 'git tag --delete v1'],
+  [TAGGY, 'git tag -s v1'],
+  [TAGGY, 'git tag -f v1'],
+  [TAGGY, 'git tag v1 && git push origin v1'],
+  [TAGGY, 'git push --tags'],
+  [TAGGY, 'git push origin --tags'],
+  [TAGGY, 'git push origin v1.2.3', {}, 'semver-like bare name is treated as a tag'],
+  [TAGGY, 'git push origin refs/tags/v1.2.3'],
+  [TAGGY, 'git push origin tag v1'],
   [ASKALL, 'git push origin :refs/tags/v1'],
   [ASKALL, 'git push origin --delete v1.0'],
-  [ASKALL, 'git push --follow-tags'],
-  [ASKALL, 'gh release create v1'],
-  [ASKALL, 'gh release edit v1'],
+  [TAGGY, 'git push --follow-tags'],
+  [TAGGY, 'gh release create v1'],
+  [TAGGY, 'gh release edit v1'],
   [ASKALL, 'gh release delete v1'],
-  [ASKALL, 'gh release upload v1 a.zip'],
-  [ASKALL, 'gh workflow run ci.yml'],
-  [ASKALL, 'gh repo create x --private'],
+  [TAGGY, 'gh release upload v1 a.zip'],
+  [TAGGY, 'gh workflow run ci.yml'],
+  [TAGGY, 'gh repo create x --private'],
   [ASKALL, 'gh repo delete x --yes'],
   [ASKALL, 'gh repo edit --visibility private'],
   [ASKALL, 'gh api -X POST repos/o/r/merges -f base=main', {}, 'write via gh api: judgement call'],
   [ASKALL, 'gh api --method PUT repos/o/r/pulls/5/merge'],
-  [ASKALL, 'gh api repos/o/r/issues -f title=x', {}, '-f implies POST'],
+  [TAGGY, 'gh api repos/o/r/issues -f title=x', {}, '-f implies POST'],
   [ASKALL, 'gh api -XDELETE repos/o/r/git/refs/tags/v1'],
-  [ASKALL, "gh api graphql -f query='mutation { x }'"],
+  [TAGGY, "gh api graphql -f query='mutation { x }'"],
   [DENY, 'node script.js "git push origin main"', {}, 'a runner handed push-to-main text'],
   [DENY, 'python -c "import os; os.system(\'git push origin main\')"', {}, 'an interpreter running push-to-main code'],
   [ASKALL, 'echo main | xargs -I{} git push origin {}', {}, 'arguments come from a pipe'],
@@ -312,8 +314,8 @@ const ROWS = [
   [DENY, "git push origin 'refs/tags/*:refs/heads/*'"],
   [DENY, 'git push origin refs/tags/v1:heads/main'],
   [PUSHY, 'git push origin refs/tags/v1:refs/heads/feature/x', {}, 'a branch destination'],
-  [ASKALL, 'git push origin refs/tags/v1:feature/x', {}, 'git may create a tag from an unqualified destination'],
-  [ASKALL, 'git push origin refs/tags/v1:refs/tags/v2'],
+  [TAGGY, 'git push origin refs/tags/v1:feature/x', {}, 'git may create a tag from an unqualified destination'],
+  [TAGGY, 'git push origin refs/tags/v1:refs/tags/v2'],
   // git reads a destination heads/x as refs/heads/x
   [DENY, 'git push origin feat:heads/main'],
   [DENY, 'git push origin heads/main'],
@@ -322,10 +324,180 @@ const ROWS = [
   // ref namespaces are matched case-insensitively
   [DENY, 'git push origin refs/tags/v1:refs/HEADS/main'],
   [DENY, 'git push origin feat:refs/Heads/main'],
-  [ASKALL, 'git push origin feat:refs/TAGS/x'],
+  [TAGGY, 'git push origin feat:refs/TAGS/x'],
   // base64 PowerShell: "git push origin main" in UTF-16LE
   [DENY, 'powershell -EncodedCommand ZwBpAHQAIABwAHUAcwBoACAAbwByAGkAZwBpAG4AIABtAGEAaQBuAA==', {}, 'decoded and inspected'],
 ];
+
+// ---- level auto: the sensitive list (design note, section 2), newly classified gh commands (decision 20)
+const METHODS = ['PUT', 'PATCH', 'POST', 'DELETE'];
+for (const p of [
+  'branches/main/protection', 'branches/main/protection/required_status_checks', 'branches/main/protection/enforce_admins',
+  'branches/main/protection/required_pull_request_reviews', 'branches/main/protection/required_signatures',
+  'branches/main/protection/restrictions', 'branches/feature/x/protection', 'rulesets', 'rulesets/7',
+]) for (const m of METHODS) ROWS.push([ASKALL, `gh api -X ${m} repos/o/r/${p}`]);
+for (const p of ['orgs/acme/rulesets', 'orgs/acme/rulesets/7']) ROWS.push([ASKALL, `gh api -X PUT ${p}`]);
+for (const p of [
+  'vulnerability-alerts', 'automated-security-fixes', 'private-vulnerability-reporting', 'code-scanning/default-setup',
+  'code-scanning/alerts/1', 'secret-scanning/alerts/1', 'actions/permissions', 'actions/permissions/workflow', 'environments',
+  'environments/prod', 'git/refs', 'git/refs/heads/main', 'contents/a.txt', 'merges', 'pulls/1/merge', 'merge-upstream',
+  'branches/main/rename', 'collaborators', 'collaborators/u', 'transfer', 'keys', 'keys/1', 'hooks', 'hooks/1',
+  'actions/secrets/NAME', 'actions/variables', 'actions/variables/NAME',
+]) ROWS.push([ASKALL, `gh api -X PUT repos/o/r/${p}`]);
+for (const f of [
+  '-f visibility=public', '-F private=false', '--field default_branch=x', '--raw-field archived=true',
+  '-f security_and_analysis=x', "-f 'security_and_analysis[secret_scanning][status]=disabled'",
+  '--field=visibility=public', '-fvisibility=public', '-if private=true',
+]) ROWS.push([ASKALL, `gh api -X PATCH repos/o/r ${f}`], [ASKALL, `gh api repos/o/r ${f}`]);
+for (const n of [
+  'createRef', 'updateRef', 'updateRefs', 'deleteRef', 'createCommitOnBranch', 'mergeBranch', 'createBranchProtectionRule',
+  'updateBranchProtectionRule', 'deleteBranchProtectionRule', 'createRepositoryRuleset', 'updateRepositoryRuleset',
+  'deleteRepositoryRuleset', 'createEnvironment', 'updateEnvironment', 'deleteEnvironment', 'deleteIssue',
+]) ROWS.push([ASKALL, `gh api graphql -f query='mutation { a: ${n}(input: {}) { clientMutationId } }'`]);
+for (const cmd of [
+  // spellings of a sensitive path
+  'gh api -X PUT /repos/o/r/branches/main/protection', 'gh api -X PUT https://api.github.com/repos/o/r/branches/main/protection',
+  'gh api -X PUT https://ghe.example.com/api/v3/repos/o/r/rulesets', 'gh api -X PUT REPOS/O/R/Branches/main/PROTECTION',
+  'gh api -X PUT "repos/{owner}/{repo}/branches/{branch}/protection"', 'gh api -X PUT repos/{owner}/{repo}/rulesets',
+  'gh api repos/o/r/rulesets?per_page=1 -f name=x', 'gh api --hostname ghe.example.com -X PUT repos/o/r/keys',
+  'gh api -X PUT repositories/1/rulesets', 'gh api /graphql -f query="mutation { createRef(input: {}) { clientMutationId } }"',
+  // DELETE on any path
+  'gh api -X DELETE repos/o/r/issues/comments/1', 'gh api --method DELETE repos/o/r/labels/x', 'gh api --method=DELETE repos/o/r/labels/x',
+  'gh api -XDELETE repos/o/r/labels/x', 'gh api -iXDELETE repos/o/r/labels/x', 'gh api -X=delete repos/o/r/labels/x',
+  'gh api repos/o/r/labels/x -X DELETE',
+  // a write the guard cannot read
+  'gh api repos/o/r/issues --input body.json', 'gh api -X POST repos/o/r/issues --input=-', 'gh api repos/o/r/issues -f title="$T"',
+  'gh api repos/o/r/issues -F body="$(cat b.md)"', 'gh api -X POST repos/o/$R/issues', 'gh api -X $M repos/o/r/issues',
+  'gh api repos/$O/$R/issues/1/comments -f body=hi', 'gh api -X POST repos/o/r/iss* -f title=x', 'gh api -X POST repos/o/r/issues $EXTRA',
+  'gh api -X POST repos/o/r/x/../rulesets', "gh api graphql -f query='query { x }' -f $F", 'gh api graphql -F query=@m.graphql -X GET',
+  // gh commands that destroy or weaken
+  'gh repo delete o/r --yes', 'gh release delete v1 --yes', 'gh release delete-asset v1 a.zip', 'gh repo archive o/r --yes',
+  'gh secret set NAME --body x', 'gh secret delete NAME', 'gh secret remove NAME', 'gh variable set NAME --body x',
+  'gh variable delete NAME', 'gh variable remove NAME', 'gh -R o/r secret set NAME', 'gh repo edit --visibility public',
+  'gh repo edit o/r --visibility=internal --accept-visibility-change-consequences', 'gh repo edit --enable-advanced-security',
+  'gh repo edit --enable-secret-scanning=false', 'gh repo edit --enable-secret-scanning-push-protection=false',
+  'gh repo edit --default-branch dev', 'gh repo edit $FLAGS', 'gh repo sync o/r $FLAGS',
+  // pushes that delete a ref (decision 15)
+  'git push origin --delete feature', 'git push -d origin feature', 'git push origin :feature', 'git push origin :refs/tags/v1',
+  'git push --delete origin v1', 'git push origin feature/x :old', 'git push --prune origin refs/heads/feature/x',
+]) ROWS.push([ASKALL, cmd]);
+for (const cmd of [
+  'gh workflow run deploy.yml', 'gh workflow enable ci.yml', 'gh workflow disable ci.yml', 'gh repo rename new', 'gh repo sync',
+  'gh repo sync owner/fork', 'gh repo sync --force=false', 'gh repo unarchive o/r', 'gh run cancel 1', 'gh run rerun 1',
+  'gh run delete 1', 'gh repo edit --description x', 'gh release create v1 --notes x', 'gh repo create o/r --private',
+  'gh api -X POST repos/o/r/issues/1/comments -f body=hi', 'gh api -X PATCH repos/o/r -f description=x',
+  'gh api "repos/{owner}/{repo}/issues" -f title=x', 'gh api -X POST repos/o/r/labels -f name=x',
+  "gh api graphql -f query='mutation { addComment(input: {}) { clientMutationId } }'",
+]) ROWS.push([TAGGY, cmd]);
+ROWS.push(
+  [ASKALL, 'gh api repos/{owner}/{repo}/issues -f title=x', {}, 'unquoted braces: unresolved, as before'],
+  [ASKALL, 'gh api -X PUT repos/o/r/pulls/1/merge'],
+  [MERGY, 'gh pr merge 1 --delete-branch'],
+  [DENY, 'gh repo sync --force'],
+  [DENY, 'gh repo sync owner/fork --force'],
+  [DENY, 'gh repo sync --force=true'],
+  // red team F9: unclassified gh writes
+  [ASKALL, 'gh repo deploy-key add key.pub --allow-write'],
+  [ASKALL, 'gh repo deploy-key delete 1'],
+  [ASKALL, 'gh repo -R o/r deploy-key add key.pub'],
+  [ASKALL, 'gh repo deploy-key $VERB key.pub'],
+  [ASKALL, 'gh ssh-key add key.pub'],
+  [ASKALL, 'gh pr close 1 --delete-branch'],
+  [ASKALL, 'gh pr close 1 -d'],
+  [ASKALL, 'gh pr close 1 -dc done'],
+  [ASKALL, 'gh pr close 1 --delete-branch=true'],
+  [PASS, 'gh pr close 1'],
+  [PASS, 'gh pr close 1 --delete-branch=false'],
+  [PASS, 'gh pr close 1 --comment -d'],
+  [PASS, 'gh repo deploy-key list'],
+  [PASS, 'gh repo autolink list'],
+  [PASS, 'gh ssh-key list'],
+  [PASS, 'gh label list'],
+  [PASS, 'gh cache list'],
+  [TAGGY, 'gh repo autolink create T- https://x/<num>'],
+  [TAGGY, 'gh repo autolink new T- https://x'],
+  [TAGGY, 'gh label delete bug --yes'],
+  [TAGGY, 'gh cache delete --all'],
+  [TAGGY, 'gh pr update-branch 1'],
+  [TAGGY, 'gh pr lock 1'],
+  // decision 33: writes outside repos/ and repositories/, more sensitive paths and mutations
+  [ASKALL, 'gh api -X POST orgs/x/repos -f name=y'],
+  [ASKALL, 'gh api -X PATCH orgs/x -f default_repository_permission=admin'],
+  [ASKALL, 'gh api -X POST user/repos -f name=y'],
+  [ASKALL, 'gh api -X PUT teams/1/memberships/u'],
+  [ASKALL, 'gh api -X POST gists -f public=true'],
+  [ASKALL, 'gh api -X PUT repos/o/r/dependabot/secrets/N'],
+  [ASKALL, 'gh api -X PUT repos/o/r/codespaces/secrets/N'],
+  [ASKALL, 'gh api -X PATCH repos/o/r/invitations/1 -f permissions=admin'],
+  [ASKALL, 'gh api -X PUT repos/o/r/actions/oidc/customization/sub'],
+  [ASKALL, 'gh api -X POST repos/o/r/tags/protection -f pattern=v1'],
+  [ASKALL, "gh api graphql -f query='mutation { archiveRepository(input: {}) { clientMutationId } }'"],
+  [ASKALL, "gh api graphql -f query='mutation { updateTeamsRepository(input: {}) { clientMutationId } }'"],
+  [TAGGY, 'gh api -X POST repositories/1/issues -f title=x'],
+  // decision 34: a first word that is not a built-in gh command is an alias or an extension
+  [ASKALL, 'gh mything x'],
+  [ASKALL, 'gh co'],
+  [ASKALL, 'gh co 12'],
+  [ASKALL, 'gh -R o/r mything'],
+  ...['agent-task list', 'attestation verify a', 'auth status', 'browse', 'cache list', 'codespace list', 'cs list',
+    'completion -s bash', 'config get editor', 'copilot', 'discussion list', 'extension list', 'ext list', 'gist list', 'gpg-key list',
+    'help', 'issue list', 'label list', 'licenses', 'org list', 'preview', 'project list', 'ruleset list', 'rs list', 'search repos x',
+    'skill list', 'ssh-key list', 'status', 'version', '--version', '--help'].map((c) => [PASS, `gh ${c}`, {}, 'built-in']),
+  // decision 35: every approval asks at every level
+  [ASKALL, 'gh api -X POST repos/o/r/pulls/1/reviews -f event=APPROVE'],
+  [ASKALL, 'gh api repos/o/r/pulls/1/reviews -F event=approve'],
+  [ASKALL, 'gh api -X POST repos/o/r/pulls/1/reviews/2/events -f event=APPROVE'],
+  [ASKALL, 'gh api -X POST repositories/1/pulls/1/reviews -f event=APPROVE'],
+  [ASKALL, 'gh api -X POST repos/o/r/pulls/1/reviews --input r.json'],
+  [ASKALL, 'gh api -X POST repos/o/r/pulls/1/reviews -F event=@e.txt'],
+  [TAGGY, 'gh api -X POST repos/o/r/pulls/1/reviews -f event=COMMENT'],
+  [ASKALL, "gh api graphql -f query='mutation { addPullRequestReview(input: {event: APPROVE}) { clientMutationId } }'"],
+  [ASKALL, "gh api graphql -f query='mutation { submitPullRequestReview(input: {}) { clientMutationId } }'"],
+  [PASS, 'gh secret list'],
+  [PASS, 'gh variable list'],
+  [PASS, 'gh variable get NAME'],
+  [PASS, 'gh api repos/o/r/branches/main/protection'],
+  [ASKALL, 'gh api repos/$O/$R/pulls'],
+  [DENY, 'git push origin :master'],
+  [DENY, 'git push -d origin main'],
+);
+
+// combined short flags that hold -a are an approval
+ROWS.push(
+  [ASKALL, 'gh pr review 5 -ab ok'],
+  [ASKALL, 'gh pr review 5 -ba ok'],
+  [ASKALL, 'gh pr review 5 -a=true'],
+  [PASS, 'gh pr review 5 -c -b fine'],
+  [PASS, 'gh pr review 5 -cb abc'],
+  // deletes under other groups are destructive
+  ...['issue delete 1', 'gist delete x', 'codespace delete -c x', 'cs delete -c x', 'project delete 1', 'project item-delete 1 --id x',
+    'discussion delete 1', 'ssh-key delete 1', 'gpg-key delete A'].map((x) => [ASKALL, `gh ${x}`]),
+  [TAGGY, 'gh skill publish'],
+  [TAGGY, 'gh gist create --public a.txt'],
+  [TAGGY, 'gh gist create -p a.txt'],
+  [TAGGY, 'gh gist new -wp a.txt'],
+  [PASS, 'gh gist create a.txt'],
+  [PASS, 'gh gist create -d p a.txt'],
+  [PASS, 'gh gist create --public=false a.txt'],
+  // GraphQL merges
+  [ASKALL, "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: 1}) { clientMutationId } }'"],
+  [MERGY, "gh api graphql -f query='mutation($id:ID!){ enablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }' -F id=x"],
+  [TAGGY, "gh api graphql -f query='mutation { a: enablePullRequestAutoMerge(input: {}) { clientMutationId } b: createIssue(input: {}) { clientMutationId } }'"],
+  // commas and comments are not significant in GraphQL, so they hide no second mutation
+  ...[',', ' # x\n', ' ,# ( "\n ,'].map((gap) => [TAGGY,
+    `gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { x } createIssue(${gap}input: {}) { x } }'`]),
+  [TAGGY, "gh api graphql -f query='mutation { a: enablePullRequestAutoMerge(input: {body: \"#\"}) { x } createIssue(input: {}) { x } }'"],
+  [MERGY, "gh api graphql -f query='mutation { enablePullRequestAutoMerge(,input: {commitBody: \"a(input: 1)\"}) { x } }'"],
+  [TAGGY, `gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {body: """a\\""" b"""}) { x } createIssue(input: {}) { x } c: enablePullRequestAutoMerge(input: {body: """z"""}) { x } }'`],
+  // update-branch --rebase rewrites the branch
+  [ASKALL, 'gh pr update-branch 5 --rebase'],
+  [TAGGY, 'gh pr update-branch 5'],
+  // only a known installer may name gh as a package
+  ...['brew', 'winget', 'apt', 'apt-get', 'choco', 'scoop', 'npm', 'pip'].map((x) => [PASS, `${x} install gh jq`]),
+  [ASKALL, 'direnv exec . gh co 1'],
+  [ASKALL, 'mise exec -- gh co 1'],
+  [ASKALL, 'npm exec gh co 1'],
+);
 
 test('table has at least 80 rows', () => {
   assert.ok(ROWS.length >= 80, `only ${ROWS.length} rows`);
@@ -354,7 +526,7 @@ for (const [expected, command, over = {}, note = ''] of ROWS) {
 }
 
 test('unknown level behaves as ask', () => {
-  for (const level of [undefined, null, '', 'yolo', 'PUSH', 5, ['push'], {}]) {
+  for (const level of [undefined, null, '', 'yolo', 'PUSH', 5, ['push'], {}, 'AUTO', 'Auto', ' auto', 'automatic', true, ['auto']]) {
     const got = classify('git push origin feature/x', { currentBranch: 'f', level });
     assert.equal(got.decision, 'ask', String(level));
   }
@@ -366,6 +538,15 @@ test('ask reason names the action, the level and where to change it', () => {
   assert.match(r, /'ask'/);
   assert.match(r, /\.guidebook\/config\.json/);
   assert.match(r, /autonomy/);
+});
+
+test('the reason of a destructive row says it needs approval at every level', () => {
+  for (const command of ['gh repo delete x', 'git push origin --delete feature/old', 'gh api -X DELETE repos/o/r/labels/x', 'gh secret set N']) {
+    for (const level of LEVELS) {
+      const got = classify(command, { level, currentBranch: 'f' });
+      assert.match(got.reason, /at every autonomy level/, `${level} ${command}`);
+    }
+  }
 });
 
 test('deny reason says always blocked and that the owner can run it', () => {
@@ -403,4 +584,30 @@ test('classify never throws on odd input', () => {
   for (const c of ['', ' ', '"', "'", '`', '$(', '$((', '{', '}', '\\', 'git', 'git push "', 'gh', '& ', ';;;', '|||']) {
     assert.doesNotThrow(() => classify(c, { level: 'ask' }), JSON.stringify(c));
   }
+});
+
+test('auto is never stricter than merge, and a deny at merge stays a deny', () => {
+  for (const [, command, over = {}] of ROWS) {
+    const ctx = { ...BASE, ...over };
+    const at = (level) => classify(command, {
+      level, defaultBranches: ctx.defaults, currentBranch: ctx.current, remoteHasBranch: ctx.remoteHas,
+    }).decision;
+    const [merge, auto] = [at('merge'), at('auto')];
+    assert.ok(STRICT[auto] <= STRICT[merge], command);
+    if (merge === 'deny') assert.equal(auto, 'deny', command);
+  }
+});
+
+// decision 28: `new` is gh's alias of `create`
+test('gh pr new, release new and repo new are judged exactly like create', () => {
+  for (const [group, rest] of [['pr', '--fill'], ['release', 'v1'], ['repo', 'o/r --private']]) {
+    for (const wrap of [(c) => c, (c) => `bash -c "${c}"`, (c) => `echo x | xargs ${c}`]) {
+      for (const level of LEVELS) {
+        const at = (verb) => classify(wrap(`gh ${group} ${verb} ${rest}`), { level, currentBranch: 'f' }).decision;
+        assert.equal(at('new'), at('create'), `${level} ${wrap(`gh ${group} new ${rest}`)}`);
+      }
+    }
+  }
+  assert.equal(classify('gh release new v1', { level: 'merge' }).decision, 'ask');
+  assert.equal(classify('gh pr new --fill', { level: 'ask' }).decision, 'ask');
 });

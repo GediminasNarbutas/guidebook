@@ -286,7 +286,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     <div class="grp" style="border-top-color:var(--opus)"><h3>Release</h3><p>Image yes or no (service and website only, P3); image name; when an image is wanted: start command and port.</p></div>
     <div class="grp" style="border-top-color:var(--sonnet)"><h3>Deployment</h3><p>Target; trigger; rollback; health endpoint (required for the Node and Python image skeletons). Recorded, not generated.</p></div>
     <div class="grp" style="border-top-color:var(--haiku)"><h3>Git</h3><p>Merge style (merge commit or squash); pre-push hook yes or no.</p></div>
-    <div class="grp" style="border-top-color:var(--fable)"><h3>Autonomy</h3><p><code>ask</code>, <code>push</code> or <code>merge</code>.</p></div>
+    <div class="grp" style="border-top-color:var(--fable)"><h3>Autonomy</h3><p><code>ask</code>, <code>push</code> or <code>merge</code>; <code>auto</code> is only the offer at the end of Verify.</p></div>
     <div class="grp" style="border-top-color:var(--warn)"><h3>Existing rules (adopt only)</h3><p>Per rule file: keep as a domain rule, or retire because guidebook covers it (P1).</p></div>
   </div>
   <h3>Preset defaults</h3>
@@ -402,6 +402,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
       <li>Commit the setup files on <code>chore/guidebook-setup</code>.</li>
       <li>Push and open a ready (not draft) pull request, as the autonomy level allows. Watch CI on every target OS to its result.</li>
       <li>Report: what was created, what was left alone, what waits in the plan.</li>
+      <li>CI green: offer once to run at autonomy level <code>auto</code>, "keep asking" first (<code>skills/setup/auto.md</code>; section 6 of the automation design).</li>
     </ul>
   </div>
   <p class="muted">Setup is done only when CI is green or you chose not to push.</p>

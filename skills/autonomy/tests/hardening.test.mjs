@@ -1,15 +1,17 @@
 // Review-fix rows for the pure classifier: -n, gh api graphql, PowerShell arrays, subtree, separators,
-// -c overrides, assigned values, commands built by expansion, and the config-file reference check. Each row runs at all three levels.
+// -c overrides, assigned values, commands built by expansion, and the config-file reference check. Each row runs at all four levels.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { classify, referencesConfig } from '../guard.mjs';
 
-const PASS = ['pass', 'pass', 'pass'];
-const PUSHY = ['ask', 'pass', 'pass'];
-const ASKALL = ['ask', 'ask', 'ask'];
-const DENY = ['deny', 'deny', 'deny'];
-const MERGY = ['ask', 'ask', 'pass'];
-const LEVELS = ['ask', 'push', 'merge'];
+const PASS = ['pass', 'pass', 'pass', 'pass'];
+const PUSHY = ['ask', 'pass', 'pass', 'pass'];
+const MERGY = ['ask', 'ask', 'pass', 'pass'];
+const ASKALL = ['ask', 'ask', 'ask', 'ask'];
+const TAGGY = ['ask', 'ask', 'ask', 'pass'];
+const DENY = ['deny', 'deny', 'deny', 'deny'];
+const LEVELS = ['ask', 'push', 'merge', 'auto'];
+const STRICT = { pass: 0, ask: 1, deny: 2 };
 const BASE = { defaults: ['main', 'master'], current: 'feature/x', remoteHas: true };
 
 const ROWS = [
@@ -318,20 +320,92 @@ for (const [expected, g, a] of PAYLOADS) {
   for (const f of SPLIT_FORMS) ROWS.push([expected, f(g, a)]);
 }
 
+// ---- M4 red team, straight fixes (docs/specs/automation-runtime-check.md)
+// F3: inline runner code with outward text and no outward finding of its own, whatever else the command does
+ROWS.push(
+  [ASKALL, "python -c \"import os; v='push'; subprocess.run(['git', v])\"; git push origin feature/x", {}, 'F3'],
+  [ASKALL, "node -e \"run(['gh','pr', 'merge'].join(' '), 'push')\" && git push origin feature/x", {}, 'F3'],
+  [ASKALL, "bash -c 'v=push; git $v' ; gh pr merge 1", {}, 'F3'],
+  [PUSHY, "python -c \"import os; os.system('git push origin feature/x')\"; git status", {}, 'F3: the code has its own finding'],
+  [PUSHY, 'node -e "console.log(1)"; git push origin feature/x', {}, 'F3: no outward text in the code'],
+);
+// F7: . segments are dropped before matching; an unknown top segment is unreadable
+for (const p of ['repos/o/r/./rulesets', './repos/o/r/rulesets', 'repos/./o/r/branches/main/./protection',
+  'repos/o/r/././contents/a.txt', 'zzz/o/r', './zzz', 'x']) ROWS.push([ASKALL, `gh api -X PUT ${p}`, {}, 'F7']);
+ROWS.push(
+  [ASKALL, 'gh api -X PATCH repos/o/r/. -f visibility=public', {}, 'F7: a field on the repository itself'],
+  [['ask', 'ask', 'ask', 'pass'], 'gh api -X POST repos/o/r/./issues -f title=x', {}, 'F7: a plain write'],
+  [PASS, 'gh api zzz/o', {}, 'F7: a read'],
+);
+
+// decision 30: a push with no refspec follows the effective push config (stubbed here)
+const cfg = (config) => ({ config });
+const BOTH = ['git push', 'git push origin'];
+for (const [expected, config, note] of [
+  [DENY, { 'remote.origin.mirror': 'true' }, 'mirror'],
+  [DENY, { 'remote.origin.push': 'refs/heads/x:refs/heads/main' }, 'remote.push names main'],
+  [DENY, { 'remote.origin.push': ['refs/heads/a', 'HEAD:master'] }, 'one of several names master'],
+  [DENY, { 'remote.origin.push': '+refs/heads/feature/x' }, 'a + refspec'],
+  [DENY, { 'remote.origin.push': 'refs/heads/*:refs/heads/*' }, 'a wildcard'],
+  [DENY, { 'remote.origin.push': ':' }, 'matching refspec'],
+  [DENY, { 'push.default': 'upstream', 'branch.feature/x.merge': 'refs/heads/main' }, 'upstream is main'],
+  [DENY, { 'push.default': 'tracking', 'branch.feature/x.merge': 'refs/heads/main' }, 'tracking'],
+  [DENY, { 'push.default': 'matching' }, 'matching'],
+  [PUSHY, { 'push.default': 'upstream', 'branch.feature/x.merge': 'refs/heads/feature/x' }, 'the feature branch'],
+  [PUSHY, { 'push.default': 'simple', 'branch.feature/x.merge': 'refs/heads/main' }, 'simple refuses another name'],
+  [PUSHY, { 'remote.origin.push': 'refs/heads/feature/x', 'remote.origin.mirror': 'false' }, 'the feature branch'],
+  [PUSHY, { 'remote.other.mirror': 'true' }, 'another remote'],
+]) for (const c of BOTH) ROWS.push([expected, c, cfg(config), note]);
+ROWS.push(
+  [DENY, 'git push', cfg({ 'branch.feature/x.pushremote': 'm', 'remote.m.mirror': 'true' }), 'pushRemote'],
+  [DENY, 'git push', cfg({ 'remote.pushdefault': 'm', 'remote.m.push': 'HEAD:main' }), 'pushDefault'],
+  [DENY, 'git push', cfg({ 'branch.feature/x.remote': 'm', 'remote.m.mirror': 'yes' }), 'the branch remote'],
+  [DENY, 'git push --tags', cfg({ 'remote.origin.mirror': 'true' }), 'mirror with --tags'],
+  [PUSHY, 'git push origin feature/x', cfg({ 'remote.origin.push': 'HEAD:main' }), 'an explicit refspec wins'],
+  [ASKALL, 'git push', cfg(null), 'unreadable config'],
+  [ASKALL, 'git push origin', cfg(null), 'unreadable config'],
+);
+
+// a refspec without ':' goes where git maps it: remote.<r>.push, else the upstream under push.default
+const up = (extra = {}) => cfg({ 'push.default': 'upstream', 'branch.feature/x.merge': 'refs/heads/main', ...extra });
+const mapped = (to, from = 'refs/heads/feature/x') => cfg({ 'remote.origin.push': `${from}:${to}` });
+const OWN = 'git push origin feature/x';
+ROWS.push(
+  [DENY, OWN, mapped('refs/heads/main'), 'mapped to main'],
+  [DENY, 'git push origin heads/feature/x', mapped('main'), 'heads/ spelling'],
+  [DENY, 'git push origin refs/heads/feature/x', mapped('master'), 'full spelling'],
+  [DENY, OWN, mapped('refs/heads/main', 'refs/heads/*'), 'wildcard source'],
+  [DENY, OWN, mapped('refs/heads/main', '+refs/heads/feature/x'), 'a + mapping forces'],
+  [PUSHY, OWN, mapped('refs/heads/review/*', 'refs/heads/*'), 'mapped elsewhere'],
+  [PUSHY, OWN, mapped('refs/heads/main', 'refs/heads/other'), 'another branch is mapped'],
+  [DENY, OWN, up({ 'branch.feature/x.remote': 'origin' }), 'upstream is main'],
+  [DENY, OWN, up(), 'upstream is main, no branch remote'],
+  [DENY, OWN, up({ 'branch.feature/x.remote': 'elsewhere' }), 'git maps with another branch remote too'],
+  [DENY, OWN, cfg({ 'push.default': 'tracking', 'branch.feature/x.merge': 'refs/heads/main' }), 'tracking'],
+  [DENY, 'git push origin other', cfg({ 'push.default': 'upstream', 'branch.other.merge': 'refs/heads/main' }), 'a branch that is not current'],
+  [PUSHY, 'git push origin HEAD', up(), 'git does not map HEAD'],
+  [PUSHY, OWN, cfg({ 'push.default': 'simple', 'branch.feature/x.merge': 'refs/heads/main' }), 'simple maps nothing'],
+  [PUSHY, 'git push origin feature/x:feature/x', up(), 'a colon names the destination'],
+  [ASKALL, OWN, cfg(null), 'unreadable config'],
+  [TAGGY, 'git push --tags', cfg({ 'push.default': 'matching' }), '--tags pushes tags only'],
+  [TAGGY, 'git push --tags origin', up(), '--tags pushes tags only'],
+  [DENY, 'git push --follow-tags', up({ 'branch.feature/x.remote': 'origin' }), '--follow-tags pushes the branch'],
+);
+
 for (const [expected, command, over = {}, note = ''] of ROWS) {
   for (let i = 0; i < LEVELS.length; i++) {
     const level = LEVELS[i];
     test(`[${level}] ${JSON.stringify(command)} -> ${expected[i]}${note ? ' (' + note + ')' : ''}`, () => {
       const ctx = { ...BASE, ...over };
       const got = classify(command, {
-        level, defaultBranches: ctx.defaults, currentBranch: ctx.current, remoteHasBranch: ctx.remoteHas,
+        level, defaultBranches: ctx.defaults, currentBranch: ctx.current, remoteHasBranch: ctx.remoteHas, pushConfig: ctx.config,
       });
       assert.equal(got.decision, expected[i], `reason: ${got.reason}`);
     });
   }
 }
 
-// a push whose target the same command changes first: never passes at the push and merge levels
+// a push whose target the same command changes first: never passes at the push, merge and auto levels
 const RETARGETED = [
   'git remote set-url --push origin x && git push',
   'git config include.path ../x.cfg; git push origin',
@@ -348,7 +422,7 @@ const RETARGETED = [
   'git checkout -t origin/main; git push',
 ];
 for (const command of RETARGETED) {
-  for (const level of ['push', 'merge']) {
+  for (const level of ['push', 'merge', 'auto']) {
     test(`[${level}] ${JSON.stringify(command)} -> ask or deny (retargeted push)`, () => {
       const got = classify(command, { level, defaultBranches: BASE.defaults, currentBranch: BASE.current, remoteHasBranch: true });
       assert.notEqual(got.decision, 'pass');
@@ -358,6 +432,11 @@ for (const command of RETARGETED) {
 
 // 2c. shell commands that reference the autonomy setting
 const CONFIG_ASK = [
+  'grep ">" x > .guidebook/config.json',
+  'sh -c "x; cat a > .guidebook/config.json"',
+  'cat "$(cat a > .guidebook/config.json)"',
+  'cat a\\" > .guidebook/config.json \\"',
+  'bat --pager "sh -c \'echo > x\'" .guidebook/config.json',
   "echo '{}' > .guidebook/config.json",
   'echo x > .guidebook\\config.json',
   'ECHO x > .GuideBook/Config.json',
@@ -386,6 +465,10 @@ const CONFIG_ASK = [
   'cat .guidebook/config.json\u00a0>\u00a0.guidebook/config.json',
 ];
 const CONFIG_PASS = [
+  'grep ">" .guidebook/config.json',
+  "jq '.a > 1' .guidebook/config.json",
+  "Select-String '->' .guidebook/config.json",
+  'cat .guidebook/config.json | grep "=>"',
   'cat .guidebook/config.json',
   'type .guidebook\\config.json',
   'Get-Content .guidebook/config.json',
@@ -414,4 +497,16 @@ test('referencesConfig: asks for writes and unsure cases', () => {
 });
 test('referencesConfig: pure reads and unrelated commands pass', () => {
   for (const c of CONFIG_PASS) assert.equal(referencesConfig(c), false, c);
+});
+
+test('auto is never stricter than merge, and a deny at merge stays a deny', () => {
+  for (const [, command, over = {}] of ROWS) {
+    const ctx = { ...BASE, ...over };
+    const at = (level) => classify(command, {
+      level, defaultBranches: ctx.defaults, currentBranch: ctx.current, remoteHasBranch: ctx.remoteHas, pushConfig: ctx.config,
+    }).decision;
+    const [merge, auto] = [at('merge'), at('auto')];
+    assert.ok(STRICT[auto] <= STRICT[merge], command);
+    if (merge === 'deny') assert.equal(auto, 'deny', command);
+  }
 });

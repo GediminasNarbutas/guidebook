@@ -49,7 +49,16 @@ All hooks: JSON on stdin, JSON on stdout, exit 0. Common stdin fields: `session_
 | exit 2 | Blocked; stderr is the message. |
 
 - With several hooks: deny > ask > allow.
-- Not documented: whether `ask` still prompts under `acceptEdits` or `bypassPermissions`. Checked in M4.
+
+Facts for full automation, read 2026-12-13. "Observed" means a `claude -p` session with a throwaway logging plugin, `--permission-mode acceptEdits` and an allow rule for the command.
+
+| # | Fact | Answer | Source |
+|---|---|---|---|
+| a | A hook `ask` or `deny` still applies when a settings allow rule matches | Yes. Deny and ask still hold; observed for `ask` | https://code.claude.com/docs/en/permissions#precedence-among-rules-hooks-and-mods |
+| b | A hook `ask` still prompts under other permission modes | Auto mode: yes (docs). `acceptEdits`: yes (observed: refused in a non-interactive session). `bypassPermissions`: unknown; the docs say nothing and it was not tried | https://code.claude.com/docs/en/permission-modes.md |
+| c | `agent_id` is present for a subagent's call and absent for the main session | Observed: absent on both main calls, present on the subagent's. The docs do not state the absence rule or whether a subagent could change it; the harness builds the input, so it cannot (inference) | https://code.claude.com/docs/en/hooks#common-input-fields |
+| d | The input carries the permission mode | Yes, `permission_mode`: `default`, `plan`, `acceptEdits`, `auto`, `dontAsk`, `bypassPermissions` | same page |
+| e | Allow rule for a command prefix | `Bash(git push *)`; a trailing `:*` is equivalent. Every subcommand of a compound command must be allowed; `git -C . push` does not match | https://code.claude.com/docs/en/permissions#wildcard-patterns |
 
 ## PermissionRequest
 

@@ -4,7 +4,8 @@
     { "id": "mode", "values": ["new", "adopt"] },
     { "id": "defaultBranch", "default": "main" },
     { "id": "ciWorkflow" },
-    { "id": "releaseWorkflow" }
+    { "id": "releaseWorkflow" },
+    { "id": "autoOffered" }
   ],
   "presetDefaults": {
     "node": { "runtime": "26", "cmdInstall": "npm ci", "cmdLint": "detect", "cmdTypecheck": "detect", "cmdTest": "detect", "cmdBuild": "detect", "audit": "npm audit --audit-level=high", "fresh": { "cmdLint": "", "cmdTypecheck": "", "cmdTest": "npm test", "cmdBuild": "" } },
@@ -12,6 +13,41 @@
     "go": { "runtime": null, "cmdInstall": "go mod download", "cmdLint": "go vet ./...", "cmdTypecheck": "", "cmdTest": "go test ./...", "cmdBuild": "go build ./...", "audit": "govulncheck", "fresh": { "cmdLint": "go vet ./...", "cmdTypecheck": "", "cmdTest": "go test ./...", "cmdBuild": "go build ./..." } },
     "docker": { "runtime": null, "cmdInstall": null, "cmdLint": null, "cmdTypecheck": null, "cmdTest": null, "cmdBuild": null, "audit": "", "fresh": { "cmdLint": null, "cmdTypecheck": null, "cmdTest": null, "cmdBuild": null } },
     "other": { "runtime": null, "cmdInstall": null, "cmdLint": null, "cmdTypecheck": null, "cmdTest": null, "cmdBuild": null, "audit": "", "fresh": { "cmdLint": null, "cmdTypecheck": null, "cmdTest": null, "cmdBuild": null } }
+  },
+  "autoOffer": {
+    "prompt": "Setup is done. Keep asking as the level you chose does, or run fully automatic?",
+    "options": ["keep asking", "run fully automatic"],
+    "allowRules": [
+      "Bash(git push *)",
+      "Bash(git tag *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr edit *)",
+      "Bash(gh pr ready *)",
+      "Bash(gh pr comment *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh pr review *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr checks *)",
+      "Bash(gh run list *)",
+      "Bash(gh run view *)",
+      "Bash(gh run watch *)",
+      "Bash(gh release create *)",
+      "Bash(gh release edit *)",
+      "Bash(gh release upload *)",
+      "Bash(gh workflow run *)",
+      "Bash(gh api *)",
+      "Bash(gh repo create *)",
+      "Bash(gh repo edit *)",
+      "Bash(git fetch *)",
+      "Bash(git pull *)",
+      "Bash(git switch *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git add *)",
+      "Bash(git commit *)"
+    ],
+    "confirmation": "Run fully automatic: without asking, I open pull requests, merge after green CI, tag, release, deploy, run workflows and publish pages.\nAlways blocked: force-push, pushing to the default branch, skipping checks.\nStill asked: destructive actions, pull request approval, unknown gh commands, weakening branch protection or security settings, changes to Claude settings and permissions, new dependencies, a missing secret.\nIt holds on this machine only.\nUnder bypassPermissions only what the guard hook itself asks is blocked, not the items that are instructions only; in such a session you write the config line and the trust record by hand from what setup prints, and remove them by hand to turn it off.\nTo turn it back: set autonomy to ask, push or merge in .guidebook/config.json; for push or merge lower the trust record to match, for ask delete the trust record. The guard asks, you approve."
   },
   "questions": [
     { "id": "type", "group": "Project", "type": "choice", "prompt": "What kind of project is this?", "options": ["app", "website", "service", "game", "cli", "library"] },

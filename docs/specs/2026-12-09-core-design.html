@@ -373,18 +373,20 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
   <p class="muted">One setting per project, enforced by a hook on every command. A project that has set nothing gets the first column.</p>
   <div class="tablewrap">
   <table>
-    <thead><tr><th>Action</th><th>ask (default)</th><th>push</th><th>merge</th></tr></thead>
+    <thead><tr><th>Action</th><th>ask (default)</th><th>push</th><th>merge</th><th>auto</th></tr></thead>
     <tbody>
-      <tr><td>Commit locally</td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td></tr>
-      <tr><td>Push a work branch, open a pull request</td><td><span class="d ask">asks you</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td></tr>
-      <tr><td>Merge its own pull request</td><td><span class="d ask">asks you</span></td><td><span class="d ask">asks you</span></td><td><span class="d allow">allowed</span></td></tr>
-      <tr><td>Tag, release, deploy</td><td><span class="d ask">asks you</span></td><td><span class="d ask">asks you</span></td><td><span class="d ask">asks you</span></td></tr>
-      <tr><td>Force-push, push to the main branch, skip a check</td><td><span class="d deny">blocked</span></td><td><span class="d deny">blocked</span></td><td><span class="d deny">blocked</span></td></tr>
+      <tr><td>Commit locally</td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td></tr>
+      <tr><td>Push a work branch, open a pull request</td><td><span class="d ask">asks you</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td></tr>
+      <tr><td>Merge its own pull request</td><td><span class="d ask">asks you</span></td><td><span class="d ask">asks you</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td></tr>
+      <tr><td>Approve a pull request; a <code>gh</code> alias or extension</td><td><span class="d ask">asks you</span></td><td><span class="d ask">asks you</span></td><td><span class="d ask">asks you</span></td><td><span class="d ask">asks you</span></td></tr>
+      <tr><td>Tag, release, deploy</td><td><span class="d ask">asks you</span></td><td><span class="d ask">asks you</span></td><td><span class="d ask">asks you</span></td><td><span class="d allow">allowed</span></td></tr>
+      <tr><td>Destructive: delete a remote ref, release or repository; weaken protection or security settings</td><td><span class="d ask">asks you</span></td><td><span class="d ask">asks you</span></td><td><span class="d ask">asks you</span></td><td><span class="d ask">asks you</span></td></tr>
+      <tr><td>Force-push, push to the main branch, skip a check</td><td><span class="d deny">blocked</span></td><td><span class="d deny">blocked</span></td><td><span class="d deny">blocked</span></td><td><span class="d deny">blocked</span></td></tr>
     </tbody>
   </table>
   </div>
   <ul class="muted" style="margin:0;padding-left:18px">
-    <li>A PreToolUse hook (<code>guard.mjs</code>) watches Bash, PowerShell and the file-editing tools. Any change to <code>.guidebook/config.json</code>, by an edit tool or a shell command, asks you at every level, so an agent cannot raise its own level.</li>
+    <li>A PreToolUse hook (<code>guard.mjs</code>) watches Bash, PowerShell and the file-editing tools. Any change to <code>.guidebook/config.json</code>, the trust record, a Claude settings file, <code>.claude.json</code> or an installed plugin, by an edit tool or a shell command, asks you at every level, so an agent cannot raise its own level. A plain <code>node &lt;plugin script&gt; args</code> passes. Under <code>bypassPermissions</code> what is still asked at <code>auto</code> is blocked. Level <code>auto</code> and its lists: <code>docs/specs/2026-12-12-automation-design.md</code>.</li>
     <li>"Asks you" is the normal permission prompt. Allowed and unrelated commands get no hook output, so the normal permission flow applies.</li>
     <li>A command the guard cannot resolve (built by shell expansion or history expansion, a computed PowerShell call, a shell, interpreter, <code>source</code> or <code>iex</code> given neither inline code nor a plain script path, a script path written in the same command, <code>cmd /v</code>, a name redefined to run git or gh) asks you at every level, and is blocked when it carries a force flag, a default-branch push or a check skip.</li>
     <li>A command that names git or gh and has a runner, a heredoc or here-string, a <code>&lt;</code> input, <code>&lt;(</code> or <code>&gt;(</code>, a background <code>&amp;</code>, a subshell, or a pipe into anything but a text-only consumer with plain options (<code>tail -n 5</code>, <code>grep -c</code>, <code>cat</code> and the like; a plain <code>&gt;</code> redirect does not count) is blocked when its text, quoted parts included, holds a force flag, a default-branch push or a check skip, and asks you when it holds an outward step the guard did not resolve.</li>
@@ -408,14 +410,14 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     <div class="rule"><span class="n">06</span><h3>Prove it in the real app</h3><p>Drive it, take screenshots, compare with what was expected.</p></div>
     <div class="rule"><span class="n">07</span><h3>Docs follow behaviour</h3><p>Changed in the same commit. They describe only the current state.</p></div>
     <div class="rule"><span class="n">08</span><h3>Clean git</h3><p>Feature branches, no force-push, no pushing to see if tests pass, no AI attribution.</p></div>
-    <div class="rule"><span class="n">09</span><h3>Autonomy is a setting</h3><p>The table above, enforced by a hook and not by good intentions.</p></div>
+    <div class="rule"><span class="n">09</span><h3>Autonomy is a setting</h3><p>The table above, enforced by a hook and not by good intentions. At <code>auto</code>, set only by you on this machine, outward actions run unasked; destructive actions and any weakening of settings, permissions, branch protection, required checks or security settings are still asked.</p></div>
     <div class="rule"><span class="n">10</span><h3>Safety hooks stay on</h3><p>GateGuard is answered, never disabled.</p></div>
     <div class="rule"><span class="n">11</span><h3>Show, don't write walls</h3><p>Tables and diagrams for you. Markdown plans carry no filler.</p></div>
     <div class="rule"><span class="n">12</span><h3>Least code that works</h3><p>Ponytail, and one folder per feature that is extended, not copied.</p></div>
     <div class="rule"><span class="n">13</span><h3>Protect the context</h3><p>Wide reading goes to helpers. Compaction happens between phases.</p></div>
     <div class="rule"><span class="n">14</span><h3>Use ECC where it fits</h3><p>One table maps each kind of action to its ECC skill or agent.</p></div>
     <div class="rule"><span class="n">15</span><h3>Finish the goal</h3><p>A task stops only when its goal is met and proven, locally and in CI/CD. A failure goes to analysis, fix, review, rerun. Stop only for your input, no alternative left, or a change to the approved design, a recorded decision or the plan's goals.</p></div>
-    <div class="rule"><span class="n">16</span><h3>Permission prompts</h3><p>For a command inside the project folder with no remote contact, you are asked once to choose "always allow" or to save the rule yourself. After repeated approvals of one command prefix the agent offers once: "I'll pick 'don't ask again' next time", "Show me the line to paste", "Not now" or "Never suggest for this"; a subagent passes it up. The agent never approves a prompt, edits permission settings or mode, or disables a hook. Outside the folder, network and outward commands follow autonomy. The main session tells you which subagent waits and for what command. Every command sent for approval carries a one-line description of what it does.</p></div>
+    <div class="rule"><span class="n">16</span><h3>Permission prompts</h3><p>For a command inside the project folder with no remote contact, you are asked once to choose "always allow" or to save the rule yourself. After repeated approvals of one command prefix the agent offers once: "I'll pick 'don't ask again' next time", "Show me the line to paste", "Not now" or "Never suggest for this"; a subagent passes it up. The agent never approves a prompt, edits permission settings or mode, or disables a hook. Outside the folder, network and outward commands follow autonomy, except the lines setup shows at <code>auto</code>, which you paste. The main session tells you which subagent waits and for what command. Every command sent for approval carries a one-line description of what it does.</p></div>
     <div class="rule"><span class="n">17</span><h3>Pings and time limits</h3><p>When the session waits on you it sends a push notification. Before a long run it gives you an estimate and a limit of two to three times that; a job past its limit is killed, restarted once, then reported.</p></div>
   </div>
 </section>
@@ -461,7 +463,8 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
   <table>
     <thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead>
     <tbody>
-      <tr><td><code>autonomy</code></td><td><code>ask</code></td><td>See the autonomy table</td></tr>
+      <tr><td><code>autonomy</code></td><td><code>ask</code></td><td><code>ask</code>, <code>push</code>, <code>merge</code> or <code>auto</code>. A level above <code>ask</code> holds only as far as this clone's trust record <code>&lt;git common dir&gt;/guidebook/trust.json</code> grants it, else <code>ask</code>; the lower of the session project's and the working repository's level holds. See the autonomy table</td></tr>
+      <tr><td><code>autoSubagents</code></td><td><code>false</code></td><td><code>true</code> in the config and in the trust record lets subagents act at <code>auto</code>; else they act at <code>merge</code></td></tr>
       <tr><td><code>planPath</code></td><td><code>docs/PLAN.md</code></td><td>One file. Milestones are <code>### M&lt;n&gt;</code> headings; tasks are <code>- [ ]</code> / <code>- [x]</code> lines. Current milestone is the heading above the first <code>- [ ]</code></td></tr>
       <tr><td><code>decisionsPath</code></td><td><code>planPath</code>, section <code>## Decisions</code></td><td>Dated, numbered decisions</td></tr>
       <tr><td><code>questionsPath</code></td><td><code>docs/OPEN-QUESTIONS.md</code></td><td>Open questions only, one heading <code>### Q&lt;n&gt;: title</code> each; numbers are never reused; an answered question moves to the decisions</td></tr>

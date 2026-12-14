@@ -40,6 +40,7 @@ Read `S/questions.json`. Keep the answers in a JSON file outside the project (sc
 1. Run the Preview command with `--write`. It creates missing files and nothing else.
 2. With the edit tools, in this order:
    - `.guidebook/config.json`. The autonomy guard asks the owner. That is expected: never work around it.
+   - Level `push` or `merge` (a re-run too), or `auto` on a re-run: grant it, [auto.md](auto.md).
    - The plan, when it exists already.
    - `CLAUDE.md`: the block from the `CLAUDE.md` row of the render output: its first and last lines are the HTML comment markers `guidebook`, colon, `start` and `end`. Only when the row reads `propose`: add the block, or replace the block whole when it is there. Touch nothing outside it.
    - `.guidebook/setup.json`, on a re-run.
@@ -52,5 +53,6 @@ Read `S/questions.json`. Keep the answers in a JSON file outside the project (sc
 4. Push and open a ready pull request, as the level in `guidebook:autonomy` allows. When it asks, the owner decides. Watch CI on every target OS to its result.
 5. A red run, the first "Image scan" included, goes through the failure loop of `guidebook:workflow`: fix, check, push, watch. Never remove the scan.
 6. Report: created, left alone, waiting in the plan.
+7. CI is green: follow [auto.md](auto.md) next to this file.
 
 Done only when CI is green or the owner chose not to push. Ask with `guidebook:ask-first`.

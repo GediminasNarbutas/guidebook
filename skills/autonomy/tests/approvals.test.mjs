@@ -473,3 +473,14 @@ test('the git call uses the safe arguments from setup/detect.mjs', () => {
   assert.match(src, /import \{[^}]*SAFE_GIT_ARGS[^}]*\} from '\.\.\/setup\/detect\.mjs'/);
   assert.match(src, /\.\.\.SAFE_GIT_ARGS, 'rev-parse'/);
 });
+
+test('at a trusted auto, network and outward commands are still never counted or offered', () => {
+  const dir = project({ autonomy: 'auto', approvalSuggest: 1 });
+  mkdirSync(join(dir, '.git', 'guidebook'), { recursive: true });
+  writeFileSync(join(dir, '.git', 'guidebook', 'trust.json'), '{"autonomy":"auto"}');
+  for (const c of ['git push origin feat/x', 'gh pr merge 3', 'git tag v1', 'gh release create v1', 'gh workflow run ci.yml', 'curl https://example.com/x']) {
+    const raw = bash(dir, c, { permission_suggestions: sugg('x *') });
+    notCounted(dir, raw, c);
+    for (const mode of ['request', 'done']) assert.ok(!/permissionDecision|updatedPermissions/.test(handle(mode, raw, { now })), c);
+  }
+});

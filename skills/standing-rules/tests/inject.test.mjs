@@ -226,6 +226,19 @@ test('rule wording: subagents report questions, scoped rules, default-branch exc
   assert.match(byN(16), /See guidebook:autonomy\.$/);
 });
 
+test('rule 9 describes level auto and what it still asks', () => {
+  const r9 = rules.find((r) => r.n === 9).line;
+  assert.ok(r9.includes('Force-push, pushing to the default branch and skipping checks are always blocked'));
+  for (const re of [/At `auto`/, /set only by the owner, on this machine/, /merge after green CI/, /destructive actions/i, /settings or permissions/, /branch protection, required checks or security settings/, /still asked/]) {
+    assert.match(r9, re);
+  }
+  assert.match(r9, /See guidebook:autonomy\.$/);
+});
+
+test('rule 16 names the lines setup shows at auto as the one exception', () => {
+  assert.match(rules.find((r) => r.n === 16).line, /never part of "always" and follow rule 9, except the lines setup shows at `auto`, which the owner pastes/);
+});
+
 test('rule 17: main scope, light, pings and time limits wording', () => {
   const r = rules.find((x) => x.n === 17);
   assert.equal(r.scope, 'main');

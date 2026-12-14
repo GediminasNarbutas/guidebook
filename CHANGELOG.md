@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.5.0 - 2026-12-14
+
+- Autonomy level `auto`, above `merge`: push, pull request, merge after green CI, tag, release, deploy, workflow run and page publish without asking. It needs `"autonomy": "auto"` in the config and a trust record `<git folder>/guidebook/trust.json` on this machine, else it acts as `ask`.
+- `guidebook:setup` offers it once, after CI is green, and shows the allow lines you can paste: push, tag and `gh` lines, plus `git fetch`, `pull`, `switch`, `status`, `diff`, `log`, `add` and `commit`, so `auto` runs from branch to release without git prompts.
+- Config key `autoSubagents`: subagents act at `merge` unless it is `true` in both the config and the trust record.
+- Rules 9 and 16 describe `auto`. The autonomy skill's approval suggestions moved to `skills/autonomy/approvals.md`.
+- `examples/`: a config per autonomy level, a local-only Claude settings file and a `CLAUDE.md` block, each explained line by line.
+
+Stricter at the existing levels:
+
+- Guard: deleting a ref on a remote by push, a feature branch included, is asked at `push` and `merge` too.
+- Guard: `gh release delete`, `gh repo delete` and `archive`, `gh secret` and `gh variable` writes, and sensitive `gh api` and `gh repo edit` calls are asked at every level.
+- Guard: `gh workflow enable` and `disable`, `gh repo rename`, `sync` and `unarchive`, and `gh run cancel`, `rerun` and `delete` are now asked. `gh repo sync --force` is blocked.
+- Guard: edits of Claude settings files, `.claude.json`, installed plugins and the trust record are asked at every level. Running a plugin script with plain `node` passes.
+- Guard: under `bypassPermissions`, what is still asked at `auto` is blocked.
+- `push` and `merge` now need the trust record `<git folder>/guidebook/trust.json` on each clone, else they act as `ask`. After updating, re-run `guidebook:setup` or write `{ "autonomy": "push" }` (or `"merge"`) there; the guard asks. The session notice and the guard's reason say so.
+- Guard: the lower of the session project's level and the level of the repository the command runs in holds.
+- Guard: approving a pull request is asked at every level, `merge` included.
+- Guard: a GraphQL `mergePullRequest`, `gh pr update-branch --rebase` and `delete` under `gh issue`, `gist`, `codespace`, `project`, `discussion`, `ssh-key` or `gpg-key` are asked at every level; `gh skill publish` and `gh gist create --public` below `auto`. `enablePullRequestAutoMerge` is judged as a merge.
+- Guard: a refspec without `:` is judged by where git config sends it.
+- Guard: protected files are recognised after `cd` or `Set-Location` and by their Windows short names, and from the folder below the project that an earlier call left the shell in.
+- Guard: git lookups share one time limit; a git or `gh` command whose lookups run out of it is asked.
+- Guard: `git diff`, `show`, `log`, `status`, `blame` and `add` (not `-p`, `-i` or `-e`) of `.guidebook/config.json` pass, as do those reads of `.claude/settings.local.json` and a read after `cd`, and `git push --tags` is no longer blocked by `push.default`.
+- Guard: a push with no refspec follows the git config: a mirror or default-branch target is blocked, unreadable config is asked.
+- Guard: a redirect that only reaches the null device or another stream (`2>/dev/null`, `>/dev/null`, `&>/dev/null`, `2>&1`, `2>$null`, `*>$null`) no longer turns a read of a protected file into an ask.
+- Guard: any `gh api` write outside `repos/`, more secret, access and tag protection paths, deploy and SSH keys, `gh pr close --delete-branch`, and a `gh` alias or extension are asked at every level; `gh label delete`, `gh cache delete`, `gh repo autolink create`, `gh pr update-branch` and `gh pr lock` below `auto`.
+- Guard: protected files are recognised through quoting, escapes, glob words and `git checkout`, `restore`, `apply` or `patch` on `.guidebook`.
+
+Fixed:
+
+- Guard: `gh release new`, `gh pr new` and `gh repo new` are judged like their `create` commands.
+- Guard: inline code with an outward step is asked even beside another outward command; `.` segments in a `gh api` path are dropped; a quoted `>` in a read of a protected file passes.
+
 ## 0.4.1 - 2026-12-13
 
 - Guard: a refspec whose source is a tag is judged by its destination, so a tag sent to the default branch or through a wildcard is blocked. A tag source with a destination that does not start with `refs/` is still asked, since git may create a tag from it.

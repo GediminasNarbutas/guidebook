@@ -221,3 +221,33 @@ test('readConfig accepts string paths and a valid autonomy', () => {
   write(root, '.guidebook/config.json', JSON.stringify({ autonomy: 'merge', decisionsPath: 'd.md', questionsPath: 'q.md' }));
   assert.deepEqual(readConfig(root), cfg({ autonomy: 'merge', decisionsPath: 'd.md', questionsPath: 'q.md' }));
 });
+
+test('readConfig accepts auto and reads AUTO as ask', () => {
+  const root = tmp();
+  write(root, '.guidebook/config.json', JSON.stringify({ autonomy: 'auto' }));
+  assert.equal(readConfig(root).autonomy, 'auto');
+  write(root, '.guidebook/config.json', JSON.stringify({ autonomy: 'AUTO' }));
+  assert.equal(readConfig(root).autonomy, 'ask');
+});
+
+test('position: a level with no grant on this clone is said to act lower', { skip: gitSkip }, () => {
+  const root = tmp();
+  initRepo(root);
+  write(root, 'a.txt', 'a');
+  commitAll(root);
+  const block = (autonomy) => positionBlock(root, cfg({ autonomy }));
+  const grant = (autonomy) => write(root, '.git/guidebook/trust.json', JSON.stringify({ autonomy }));
+  assert.doesNotMatch(block('ask'), /trust record/);
+  for (const level of ['push', 'merge', 'auto']) {
+    const text = block(level);
+    assert.match(text, /acts as 'ask' here/, level);
+    assert.match(text, /trust record/, level);
+    assert.match(text, /re-run guidebook setup.*guidebook[\\/]trust\.json.*guard asks/, level);
+  }
+  grant('merge');
+  assert.match(block('auto'), /acts as 'merge' here/);
+  assert.doesNotMatch(block('merge'), /trust record/);
+  assert.doesNotMatch(block('push'), /trust record/);
+  grant('auto');
+  assert.doesNotMatch(block('auto'), /trust record/);
+});
