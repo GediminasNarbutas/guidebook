@@ -8,7 +8,7 @@ import { enabled, remind } from '../remind.mjs';
 import { entry, HOSTILE, lessonsFile, SECRET, tmpProject, write } from './fixtures.mjs';
 
 const REMIND = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'remind.mjs');
-const MILESTONE = (n) => `Guidebook lessons: a milestone was committed. If it had a HIGH or CRITICAL finding, a fix that failed twice or an owner correction, record a lesson with its evidence. The lessons file holds ${n} lessons: propose or retire the open ones at this gate, batched. See guidebook:learning.`;
+const MILESTONE = (n) => `Guidebook lessons: a milestone was committed. If it had a HIGH or CRITICAL finding, a fix that failed twice or an owner correction, record a lesson with its evidence.${n ? ` The lessons file holds ${n} ${n === 1 ? 'lesson' : 'lessons'}, open and closed: propose or retire the open ones at this gate, batched.` : ''} See guidebook:learning.`;
 const BLOCKED = 'Guidebook lessons: a task was stopped as blocked. Record what failed and what was tried as a lesson with its evidence. See guidebook:learning.';
 const expected = (text) => `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: text } })}\n`;
 
@@ -60,7 +60,7 @@ test('a git commit makes exactly one git call, log -1 --format=%s, as an argumen
 
 test('a milestone subject gives the milestone text with the count', () => {
   const root = project({ lessons: lessonsFile('clean') });
-  for (const subject of ['m3: panel', 'm5b: pings', 'm10: ten']) {
+  for (const subject of ['m3: panel', 'm5b: pings', 'm10: ten', 'chore(m1): x', 'chore(m5b): pings', 'chore(m10): ten']) {
     assert.equal(remind(input(root), { git: fakeGit(subject) }), expected(MILESTONE(2)), subject);
   }
 });
@@ -74,7 +74,8 @@ test('a blocked subject gives the blocked text', () => {
 
 test('any other subject gives empty output', () => {
   const root = project({ lessons: lessonsFile('clean') });
-  for (const subject of ['feat: m3: x', 'wip(m2): x', 'fix: unblocked', '', 'm3', 'm3:', 'M3: x', 'wip: blockedness', 'chore: wip: blocked']) {
+  for (const subject of ['feat: m3: x', 'wip(m2): x', 'fix: unblocked', '', 'm3', 'm3:', 'M3: x', 'wip: blockedness', 'chore: wip: blocked',
+    'chore: x', 'chore(release): version 0.6.0', 'docs(learning): m0: x', 'chore(m3):', 'chore(M3): x', 'chore(m): x', 'feat(m3): x']) {
     assert.equal(remind(input(root), { git: fakeGit(subject) }), '', subject);
   }
   assert.equal(remind(input(root), { git: () => null }), '');
@@ -87,6 +88,8 @@ test('the count is every L heading, open or closed, 0 for a missing file, and no
   const many = `# Lessons\n\n${[1, 2, 3, 4, 5].map((n) => entry(n, { status: 'proposed (Q1)' })).join('\n\n')}\n\n#### L9: not a lesson heading\n`;
   assert.equal(count(project({ lessons: many })), MILESTONE(5));
   assert.equal(count(project({ lessons: many.replace(/\n/g, '\r\n') })), MILESTONE(5));
+  assert.equal(count(project({ lessons: `${entry(1)}\n` })), MILESTONE(1));
+  assert.ok(!MILESTONE(0).includes('holds') && MILESTONE(1).includes('1 lesson,') && MILESTONE(5).includes('open and closed'));
   for (const kind of ['hostile', 'credential']) {
     const out = remind(input(project({ lessons: lessonsFile(kind) })), { git: fakeGit('m1: x') });
     assert.equal(out, expected(MILESTONE(2)), kind);

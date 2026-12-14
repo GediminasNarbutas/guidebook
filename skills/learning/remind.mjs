@@ -1,5 +1,5 @@
 // PostToolUse hook: after a milestone or blocked commit, remind the session to record lessons.
-// Prints one of two fixed texts and a number, never lesson text. Writes nothing, never blocks, always exits 0.
+// Prints one of the fixed texts and a number, never lesson text. Writes nothing, never blocks, always exits 0.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,10 +8,10 @@ import { readStdin } from '../autonomy/approvals.mjs';
 import { findProjectRoot, mode, readConfig } from '../context-keeper/position.mjs';
 
 const SHELLS = new Set(['Bash', 'PowerShell']);
-const MILESTONE = /^m\d+[a-z]?: /;
+const MILESTONE = /^(?:m\d+[a-z]?|chore\(m\d+[a-z]?\)): /;
 const BLOCKED = /^wip(?:\(m\d+[a-z]?\))?: blocked(?:\s|$)/;
 const TEXTS = {
-  milestone: (n) => `Guidebook lessons: a milestone was committed. If it had a HIGH or CRITICAL finding, a fix that failed twice or an owner correction, record a lesson with its evidence. The lessons file holds ${n} lessons: propose or retire the open ones at this gate, batched. See guidebook:learning.`,
+  milestone: (n) => `Guidebook lessons: a milestone was committed. If it had a HIGH or CRITICAL finding, a fix that failed twice or an owner correction, record a lesson with its evidence.${n ? ` The lessons file holds ${n} ${n === 1 ? 'lesson' : 'lessons'}, open and closed: propose or retire the open ones at this gate, batched.` : ''} See guidebook:learning.`,
   blocked: () => 'Guidebook lessons: a task was stopped as blocked. Record what failed and what was tried as a lesson with its evidence. See guidebook:learning.',
 };
 

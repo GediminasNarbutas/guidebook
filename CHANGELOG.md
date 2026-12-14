@@ -6,11 +6,12 @@
 - `skills/learning/lessons.mjs`: a read-only checker of the lessons file (any extra line inside a lesson is a format error), the next lesson number, and a flag for text that names a safeguard. Without `decisionsPath`, closed lessons are read from the plan and every `*.plan.md` beside it; one that cannot be read gives a warning, and a lesson number has at most 5 digits.
 - `tests/safeguards.test.mjs` pins the safeguard rules, the autonomy skill's always-blocked list and the guard hook entry.
 - Reminder hook `skills/learning/remind.mjs` (PostToolUse, Bash and PowerShell) after a milestone or blocked commit. Config key `lessonRemind`, default `true`; `false` turns it off.
-- Rule 13 names lessons. The gate reviewer reports a rule text change without a decision citing its lesson as HIGH.
+- Rule 13 names lessons. The gate reviewer reports a rule text change without your decision as HIGH; the decision cites its lesson when the change came from one.
 - Briefing template: a subagent reports lesson candidates, and its report leads with the conclusion in at most 25 lines.
 - ECC map: `ecc:learn-eval` for a reusable technique that is not a rule.
 - `guidebook:context-keeper` sets context limits: 400k to 600k tokens for planning and orchestration, 200k to 300k for coding and execution agents.
 - Reviews: every milestone gate has a mid to senior engineer (`guidebook:gate-reviewer`) and a senior security expert (`ecc:security-reviewer`), both on Opus; once the pull request is open, a senior engineer on Fable with `ecc:code-review` (Opus if Fable is unavailable) reviews the whole of it. Rules 3 and 5 and `guidebook:model-routing` describe it.
+- Coming from 0.5.0: a project in full mode gets the lesson reminder by default (`lessonRemind: false` turns it off), after a commit `chore(mN): ...` or `mN: ...`; every milestone gate now has two reviews and every pull request one senior review, whatever its size; and nothing runs the lessons checker in a project's CI by itself.
 
 ## 0.5.0 - 2026-12-14
 

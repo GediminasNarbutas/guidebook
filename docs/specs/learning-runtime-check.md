@@ -86,3 +86,17 @@ L2 to L4 come from earlier HIGH findings and stay open.
 | Security, 2026-12-14, `853374b..f82e6da`: no CRITICAL or HIGH | The gate reviewer's Never list did not ban posting, commenting or approving on GitHub, or following orders found in a diff, pull request or CI log | MEDIUM | fixed |
 | | The gate reviewer's Bash line lacked read-only `gh pr view` and `gh pr checks`; the pull request scope was two dots | MEDIUM | fixed, `origin/<default branch>...HEAD` after a fetch |
 | | The senior review's validate step could run `npx` or code of another person's pull request, and pull request text was not named data | MEDIUM | fixed in `skills/model-routing/SKILL.md`; rule text, agents and hooks always get the full review |
+| Recheck, 2026-12-14, `f82e6da..b8eadba`, both gate reviewers: PASS, no path leak | The HIGH of the engineer review is closed, confirmed by the engineer who found it | HIGH | fixed |
+| | `next` does not show the `unread` flag | LOW | accepted: `next` prints a number only; `check` warns |
+| | `L99999` makes `next` give 100000, a number the check rejects | LOW | accepted: the number is made by hand and the check says so |
+| Senior review of pull request 10, Fable, 2026-12-14: one HIGH | Rule text changed (the reviewer limits of `56b4ae3` and `19de458`) without a recorded owner decision | HIGH | fixed: decisions 29 to 32 record the owner's answers; gate-reviewer item 10 asks for the owner's decision |
+| | The workflow skill prescribed `mN: ...` for the milestone commit, the reminder matched it only so, and a `chore(mN):` commit got none | MEDIUM | fixed: `chore(mN): ...` is prescribed and matched (decision 30) |
+| | `decisions()` read a plan folder that could not be listed as having no siblings | MEDIUM | fixed: `unread` is set for any reason but ENOENT |
+| | Removing the line that adds the `unreadable` warning left every test green | MEDIUM | fixed: `report()` is tested |
+| | No test ran the check on this repository's own `docs/LESSONS.md` | LOW | fixed |
+| | The count sentence read oddly at 0 and did not say that it counts open and closed lessons | LOW | fixed |
+| | The gate reviewer's Never list did not ban `npx` or another person's code | LOW | fixed |
+| | The reminder repeats on any passing command that contains `git commit` while HEAD is a milestone commit | LOW | accepted: written in `docs/specs/hook-contracts.md` |
+| | `enabled` in `remind.mjs` reads the config a second time | LOW | accepted: it mirrors `ping.mjs` |
+| | L1 says "before it opens" | LOW | accepted: decision 27 corrects it; a lesson is not rewritten |
+| CI, windows-latest, `b8eadba` | `tests/safeguards.test.mjs` "the Destructive and Approve rows are asked at all four levels": a CRLF checkout left `\r` on the row, so `endsWith` failed; `pins()` already handled CRLF | HIGH | fixed in `5f339ec`: the test reads LF, and a new test runs `pins()` on CRLF text |

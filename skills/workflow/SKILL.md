@@ -26,7 +26,7 @@ A milestone closes only when:
 5. Docs are updated and the changelog has an entry.
 6. Plan pages are current before the merge; the artifact is published after it per the level, or shown behind (`guidebook:visibility`).
 
-Then commit `mN: <summary>`. Tags and pushes follow the level in `guidebook:autonomy`. Resume never depends on a tag.
+Then commit `chore(mN): <summary>`. Tags and pushes follow the level in `guidebook:autonomy`. Resume never depends on a tag.
 
 ## Until the goal is met
 A task is done when its goal is met and proven, not when the code is written. Run this loop unasked:

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { check, closed, decisions, next, parse } from '../lessons.mjs';
+import { check, closed, decisions, next, parse, report } from '../lessons.mjs';
 import { HOSTILE, SECRET, entry, lessonsFile, tmpProject, write } from './fixtures.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -169,6 +169,29 @@ test('decisions: an unreadable sibling plan is reported as a flag, never with it
   assert.equal(r.unread, true);
   assert.ok(!r.text.includes('L2'));
   assert.ok(!JSON.stringify(r).includes('a.plan'));
+});
+
+test('decisions: a plan folder that cannot be listed is unread; a missing one is not', () => {
+  const stub = () => '';
+  const asFile = project(undefined, { planPath: 'docs/p.md/q.plan.md' }, { 'docs/p.md': '# P\n' }); // the folder is a file: ENOTDIR
+  assert.equal(decisions(asFile, stub).unread, true);
+  const missing = project(undefined, { planPath: 'docs/none/q.plan.md' });
+  assert.equal(decisions(missing, stub).unread, false);
+});
+
+test('report: the unreadable warning reaches the check result, with no path', () => {
+  const root = project(lessonsFile('clean'), { planPath: 'docs/plans/b.plan.md' }, { 'docs/plans/b.plan.md': '# P\n', 'docs/plans/a.plan.md': '# P\n' });
+  assert.deepEqual(report(root).warnings, []);
+  const broken = (f) => (f.endsWith('a.plan.md') ? (() => { throw Object.assign(new Error(f), { code: 'EACCES' }); })() : fs.readFileSync(f, 'utf8'));
+  const r = report(root, broken);
+  assert.deepEqual(r.warnings, [{ kind: 'unreadable' }]);
+  assert.deepEqual(r.errors, []);
+  assert.ok(!JSON.stringify(r).includes('a.plan'));
+});
+
+test('the check on this repository\'s own docs/LESSONS.md has no errors', () => {
+  const r = JSON.parse(cli('check', path.resolve(path.dirname(SCRIPT), '..', '..')).stdout);
+  assert.deepEqual(r.errors, []);
 });
 
 test('CRLF and a BOM change nothing', () => {

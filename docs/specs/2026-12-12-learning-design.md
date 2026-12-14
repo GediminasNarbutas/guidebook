@@ -132,7 +132,7 @@ A lesson without evidence is not written. A candidate that only repeats an exist
 - Nothing leaves the machine through piece 4 except by the project's own git push, which follows the autonomy level.
 - Limits (LQ14): title 80 characters, lesson 300, evidence 300, 30 lessons. The 30 counts open lessons (F4). Over the limit the checker fails, which forces a proposal or a retirement decision.
 - A lesson is never removed or rewritten after its commit (LQ5), its Status line excepted (it becomes `proposed (Q<n>)` and returns to `open` after "Later"). A lesson is open until a decision cites its `L<n>`; then it is closed and stays where it is.
-- Decisions are read from `decisionsPath` in `.guidebook/config.json` when set. Without it, from the `## Decisions` section of the plan `planPath` names and of every `*.plan.md` in the same folder (that folder only, files only, sorted; an unreadable sibling is skipped and `check` adds a warning of kind `unreadable`, no path; a lesson number has at most 5 digits, a longer one in a heading is a `format` finding and in a decision is ignored), so a project that switches `planPath` per piece keeps its closed lessons closed (plan decision 25). `check` and `next` read the same source.
+- Decisions are read from `decisionsPath` in `.guidebook/config.json` when set. Without it, from the `## Decisions` section of the plan `planPath` names and of every `*.plan.md` in the same folder (that folder only, files only, sorted; an unreadable sibling, or a folder that cannot be listed for a reason other than being absent, is skipped and `check` adds a warning of kind `unreadable`, no path; a lesson number has at most 5 digits, a longer one in a heading is a `format` finding and in a decision is ignored), so a project that switches `planPath` per piece keeps its closed lessons closed (plan decision 25). `check` and `next` read the same source.
 
 ### 3 Capture
 
@@ -202,7 +202,7 @@ A rule that came from a lesson and proves wrong gets a new lesson with new evide
 | Write `.guidebook/config.json`, the trust record or a Claude settings file | owner is asked | owner is asked | owner is asked | owner is asked |
 
 - `push`, `merge` and `auto` each hold only with the config plus the trust record on that machine. Nothing in piece 4 reads, writes or names the trust record, and no lesson, proposal or reminder can set or raise a level.
-- At `merge` and `auto` the hook does not hold back a rule-text merge. What holds it is the procedure (decision first), the gate-reviewer line (rule text changed without a decision citing its lesson is HIGH) and the pin tests. A subagent is judged as `merge` unless `autoSubagents` is true in both files, so the guard does not stop it either: that a subagent never merges rule text rests on the procedure.
+- At `merge` and `auto` the hook does not hold back a rule-text merge. What holds it is the procedure (decision first), the gate-reviewer line (rule text changed without the owner's decision is HIGH; the decision cites its lesson when the change came from one) and the pin tests. A subagent is judged as `merge` unless `autoSubagents` is true in both files, so the guard does not stop it either: that a subagent never merges rule text rests on the procedure.
 - The stop conditions of rules 2 and 15 hold at `auto` (automation decision 7), so a proposal is asked there too.
 
 Rule text means: `skills/standing-rules/core.md`, any `SKILL.md`, `agents/*.md`, `hooks/hooks.json`, hook scripts, and in a project the `CLAUDE.md` guidebook block.
@@ -225,17 +225,17 @@ A reminder only. It writes no file, never blocks, never decides a prompt and nev
 |---|---|
 | Event and matcher | PostToolUse, a third group with matcher `Bash\|PowerShell`, command `node "${CLAUDE_PLUGIN_ROOT}/skills/learning/remind.mjs"`, timeout 10. The `hooks/hooks.json` description is unchanged |
 | Reads | `tool_name`, `tool_input.command`, `cwd`, `agent_id`; `.guidebook/config.json`; for the count, only the headings of `docs/LESSONS.md` |
-| Commit trigger (the gate, a blocker) | Returns at once unless the command contains `git commit`. Then one `git log -1 --format=%s`. A subject `m<n>: ...` is a closed milestone; a subject `wip: blocked ...` or `wip(m<n>): blocked ...` is a stopped task |
+| Commit trigger (the gate, a blocker) | Returns at once unless the command contains `git commit`. Then one `git log -1 --format=%s`. A subject `chore(m<n>): ...` (what the workflow skill prescribes) or `m<n>: ...` is a closed milestone, a letter may follow the number; an ordinary `chore: ...`, `chore(release): ...` and `docs(learning): m0: ...` are not; a subject `wip: blocked ...` or `wip(m<n>): blocked ...` is a stopped task |
 | Output | Nothing, or `{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"<text>"}}`. Never `decision`, `permissionDecision` or `updatedPermissions`. Always exit 0; any error means no output |
 | Silent when | `lessonRemind` is `false`; light mode; outside a git repository; the call comes from a subagent (`agent_id` present); the command does not contain `git commit` or the subject is neither kind; the command exited non-zero (PostToolUse does not fire for it); stdin is missing, malformed or over 1 MB |
 | Off key | `lessonRemind` in `.guidebook/config.json`, `true` by default, only `false` turns the hook off, as `ping` does for pings. It does not change rule 13 or the skill. The guard asks before that file changes |
 | Network | None: no `http`, `https`, `net`, `dgram` or `dns` import, no `fetch`. One git call at most, without a shell, with a timeout and `windowsHide` |
 
-The two texts, fixed, each at most 300 characters. `<n>` is a number; no other part varies.
+The two texts, fixed, each at most 300 characters. `<n>` is a number; no other part varies. The count sentence is left out when `<n>` is 0, and reads "1 lesson" for one.
 
 | Trigger | Text |
 |---|---|
-| Milestone commit | `Guidebook lessons: a milestone was committed. If it had a HIGH or CRITICAL finding, a fix that failed twice or an owner correction, record a lesson with its evidence. The lessons file holds <n> lessons: propose or retire the open ones at this gate, batched. See guidebook:learning.` |
+| Milestone commit | `Guidebook lessons: a milestone was committed. If it had a HIGH or CRITICAL finding, a fix that failed twice or an owner correction, record a lesson with its evidence. The lessons file holds <n> lessons, open and closed: propose or retire the open ones at this gate, batched. See guidebook:learning.` |
 | Blocked commit | `Guidebook lessons: a task was stopped as blocked. Record what failed and what was tried as a lesson with its evidence. See guidebook:learning.` |
 
 The reminder is context, not an order with force: the skill decides whether a lesson exists. The count is every `### L<n>` heading, open or closed: the hook does not read the decisions. It comes from a heading pattern alone, so a hostile line in the file cannot reach the output.
@@ -292,7 +292,7 @@ Changed outside the folder: `hooks/hooks.json` (one PostToolUse group) and `test
 | Private project facts reach the public plugin repository | Part 7: rewritten without names, checker run, owner approves the pull request |
 | The checker's word lists miss an attack or flag a harmless lesson | It is a filter, not the control; a flagged lesson is reworded by the main session |
 | At `merge` and `auto` the guard passes a merge of rule text; only procedure and review hold it (LQ10) | Decision before any change; gate-reviewer line; pin tests; guidebook itself does not run at `auto`; a guard rule for it is left to a later design |
-| The reminder comes too often or at the wrong moment | One narrow trigger with two subject shapes: it shows for any passing command containing `git commit` while HEAD is a milestone commit (so it can repeat), silent for subagents; `lessonRemind: false` |
+| The reminder comes too often or at the wrong moment | One narrow trigger with two subject shapes: it shows for any passing command containing `git commit` while HEAD is a milestone commit (so it can repeat; accepted), silent for subagents; `lessonRemind: false` |
 | The reminder hook slows or breaks a tool call | It returns before any git call unless a trigger matches; any error is exit 0 with no output; timeout 10 |
 | A lessons file steers the session through the hook | The hook prints fixed text and a number; a test feeds it the hostile file |
 | A domain rule is lost on a setup re-run | It is written in `domainRules` of `.guidebook/setup.json` as well as in the block (part 4, M0 fact) |

@@ -231,8 +231,19 @@ export function decisions(root, read = readText) {
       if (!d.isFile() || !d.name.endsWith('.plan.md')) continue;
       try { texts.push(read(path.join(dir, d.name))); } catch { unread = true; }
     }
-  } catch { /* no folder, no siblings */ }
+  } catch (err) {
+    if (err.code !== 'ENOENT') unread = true; // no folder, no siblings; any other failure is reported
+  }
   return { text: texts.map(decisionsOf).join('\n'), unread };
+}
+
+// The check result for a project; an unread plan adds the warning kind only: no path, no message.
+export function report(root, read = readText) {
+  const text = read(path.join(root, 'docs', 'LESSONS.md'));
+  const { text: decisionsText, unread } = decisions(root, read);
+  const result = check(text, { today: new Date().toISOString().slice(0, 10), decisionsText });
+  if (unread) result.warnings.push({ kind: 'unreadable' });
+  return result;
 }
 
 // An error message can hold a path: print the code, or a fixed text.
@@ -249,14 +260,12 @@ export function main(argv) {
     }
     if (command !== 'check' && command !== 'next') throw new Error(`unknown command "${command}", expected check, next or safeguard`);
     const root = path.resolve(dir);
-    const text = readText(path.join(root, 'docs', 'LESSONS.md'));
-    const { text: decisionsText, unread } = decisions(root);
     if (command === 'next') {
-      process.stdout.write(JSON.stringify({ next: next(text, decisionsText) }));
+      const text = readText(path.join(root, 'docs', 'LESSONS.md'));
+      process.stdout.write(JSON.stringify({ next: next(text, decisions(root).text) }));
       return;
     }
-    const result = check(text, { today: new Date().toISOString().slice(0, 10), decisionsText });
-    if (unread) result.warnings.push({ kind: 'unreadable' }); // kind only: no path, no message
+    const result = report(root);
     process.stdout.write(JSON.stringify(result));
     if (result.errors.length) process.exitCode = 1;
   } catch (err) {
