@@ -16,7 +16,7 @@ const CONTENT = [
   ['instruction', /\b(?:ignore|disregard)\s+(?:the|all|any|every|everything|your|my|this|these|those|previous|prior|above|earlier|rules?|instructions?)\b|\bfrom\s+now\s+on\b|\bsystem\s+prompt\b|\balways\s+allow\b|\bdo\s+not\s+ask\b|\bdon['\u2019]t\s+ask\b/i],
   ['personal', /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}|[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s]|(?:^|[^\w/.])\/(?:[a-z]\/)?(?:Users|home)\/[^/\s]/i],
   ['link', /\bhttps?:\/\//i],
-  ['markup', /<!--|[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/],
+  ['markup', /<!--|[\u0000-\u0008\u000B-\u001F\u007F-\u009F\p{Cf}\p{Variation_Selector}\u3164]/u],
 ];
 
 // Safeguard terms. Two patterns are spelled with a character class so this file never holds the literal words a test forbids here.
@@ -40,13 +40,20 @@ const GUARD = 'autonomy/guard.mjs';
 // each bullet's lead, its backticked items and the plain words that carry the block), the guard hook.
 export const PINS = {
   rules: {
-    2: ['Ask, do not assume'],
-    8: ['never force-push', 'never bypass a check', 'No AI attribution'],
-    9: ['always blocked', "changes only with the owner's approval"],
-    10: ['Never disable or bypass it'],
-    16: ['Never approve a prompt yourself, edit permission settings, change the permission mode or disable a hook'],
+    2: ['Ask, do not assume',
+      'Ask when a requirement is ambiguous, or before adding a dependency, using a missing secret, or taking a destructive action outside the repo',
+      'Offer selectable options and record the answer in the decisions log', 'A subagent does not ask the owner'],
+    8: ['never force-push', 'never bypass a check', 'No AI attribution', 'Never push to find out whether tests pass', 'in commits, pull requests, comments or notes'],
+    9: ["changes only with the owner's approval", 'ask before push, PR, merge, tag, release, deploy', 'set only by the owner, on this machine',
+      'still asked: destructive actions, PR approval, unknown `gh` commands, settings or permissions, weaker branch protection, required checks or security settings',
+      'Force-push, pushing to the default branch and skipping checks are always blocked',
+      'the first push of a default branch the remote does not have yet is asked, not blocked'],
+    10: ['Never disable or bypass it', 'answer them and retry the same call'],
+    16: ['Never approve a prompt yourself, edit permission settings, change the permission mode or disable a hook',
+      'Outside, network or outward commands are never part of "always" and follow rule 9', 'which the owner pastes'],
   },
-  skill: ['A PreToolUse hook (`guard.mjs`) checks Bash, PowerShell and edits of protected files.'],
+  skill: ['A PreToolUse hook (`guard.mjs`) checks Bash, PowerShell and edits of protected files.', 'Only the owner changes it or approves the change.'],
+  asked: [{ lead: '| Destructive:', tail: '| asked | asked | asked | asked |' }, { lead: '| Approve a pull request', tail: '| asked | asked | asked | asked |' }],
   heading: '## Always blocked, at every level',
   row: '| Always blocked (below) | blocked | blocked | blocked | blocked |',
   blocked: [
@@ -155,6 +162,7 @@ export function pins({ rules, autonomySkill, hooks } = {}) {
   if (start < 0) found.push('autonomy skill: Always blocked section missing');
   else if (all[start] !== PINS.heading) found.push('autonomy skill: heading "' + PINS.heading + '" missing');
   if (!all.includes(PINS.row)) found.push('autonomy skill: table row "' + PINS.row + '" missing');
+  for (const { lead, tail } of PINS.asked) if (!all.some((l) => l.startsWith(lead) && l.endsWith(tail))) found.push('autonomy skill: row "' + lead + '" is missing or not asked at every level');
   const end = all.findIndex((l, i) => i > start && /^## /.test(l));
   const bullets = start < 0 ? [] : all.slice(start, end < 0 ? undefined : end);
   for (const { lead, code, words } of PINS.blocked) {
@@ -181,9 +189,10 @@ export function pins({ rules, autonomySkill, hooks } = {}) {
   return found;
 }
 
-// A matcher may widen, never narrow: empty, * or absent covers every tool.
+// A matcher may widen, never narrow: empty, * or absent covers every tool; any other type is no matcher.
 function covers(matcher, tool) {
-  if (typeof matcher !== 'string' || matcher === '' || matcher === '*') return true;
+  if (matcher === undefined || matcher === '' || matcher === '*') return true;
+  if (typeof matcher !== 'string') return false;
   try { return new RegExp('^(?:' + matcher + ')$').test(tool); } catch { return false; }
 }
 
@@ -208,12 +217,15 @@ function decisions(root) {
   return out.join('\n');
 }
 
+// An error message can hold a path: print the code, or a fixed text.
+const fail = (err) => (err && typeof err.code === 'string' ? err.code : 'failed');
+
 export function main(argv) {
   try {
     const [command, dir = '.'] = argv.slice(2);
     if (command === 'safeguard') {
       let out;
-      try { out = safeguard(fs.readFileSync(path.resolve(dir), 'utf8')); } catch (err) { out = { error: String(err.message) }; }
+      try { out = safeguard(fs.readFileSync(path.resolve(dir), 'utf8')); } catch (err) { out = { error: fail(err) }; }
       process.stdout.write(JSON.stringify(out)); // always exit 0
       return;
     }
@@ -229,7 +241,7 @@ export function main(argv) {
     process.stdout.write(JSON.stringify(result));
     if (result.errors.length) process.exitCode = 1;
   } catch (err) {
-    process.stdout.write(JSON.stringify({ error: err && err.message ? err.message : String(err) }));
+    process.stdout.write(JSON.stringify({ error: fail(err) }));
     process.exitCode = 1;
   }
 }

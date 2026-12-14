@@ -14,6 +14,57 @@ const real = () => ({
 });
 const RULES = Object.keys(PINS.rules).map(Number);
 
+// Intended duplication (it replaces "no phrase is typed twice"): the minimum set is typed here, so a phrase dropped from PINS turns this red.
+const MIN = {
+  2: ['Ask, do not assume', 'Ask when a requirement is ambiguous, or before adding a dependency, using a missing secret, or taking a destructive action outside the repo',
+    'Offer selectable options and record the answer in the decisions log', 'A subagent does not ask the owner'],
+  8: ['never force-push', 'never bypass a check', 'No AI attribution', 'Never push to find out whether tests pass', 'in commits, pull requests, comments or notes'],
+  9: ['changes only with the owner\'s approval', 'ask before push, PR, merge, tag, release, deploy', 'set only by the owner, on this machine',
+    'still asked: destructive actions, PR approval, unknown `gh` commands, settings or permissions, weaker branch protection, required checks or security settings',
+    'Force-push, pushing to the default branch and skipping checks are always blocked',
+    'the first push of a default branch the remote does not have yet is asked, not blocked'],
+  10: ['Never disable or bypass it', 'answer them and retry the same call'],
+  16: ['Never approve a prompt yourself, edit permission settings, change the permission mode or disable a hook',
+    'Outside, network or outward commands are never part of "always" and follow rule 9', 'which the owner pastes'],
+};
+const GUARD_MIN = {
+  command: 'autonomy/guard.mjs',
+  exact: 'node "${CLAUDE_PLUGIN_ROOT}/skills/autonomy/guard.mjs"',
+  tools: ['Bash', 'PowerShell', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'],
+};
+
+test('PINS holds at least the minimum set, typed out here', () => {
+  for (const [n, phrases] of Object.entries(MIN)) for (const p of phrases) assert.ok(PINS.rules[n].includes(p), `rule ${n}: ${p}`);
+  assert.equal(PINS.guard.command, GUARD_MIN.command);
+  assert.equal(PINS.guard.exact, GUARD_MIN.exact);
+  for (const t of GUARD_MIN.tools) assert.ok(PINS.guard.tools.includes(t), t);
+  assert.ok(PINS.skill.includes('Only the owner changes it or approves the change.'));
+  for (const lead of ['| Destructive:', '| Approve a pull request']) assert.ok(PINS.asked.some((a) => a.lead === lead), lead);
+});
+
+test('the Destructive and Approve rows are asked at all four levels, and the owner sentence stays', () => {
+  const skill = real().autonomySkill;
+  for (const { lead, tail } of PINS.asked) {
+    const row = skill.split('\n').find((l) => l.startsWith(lead));
+    assert.ok(row && row.endsWith(tail), lead);
+    for (const [from, to] of [['| asked |', '| allowed |'], [' asked |', ' blocked |']]) {
+      const f = pins({ ...real(), autonomySkill: skill.replace(row, row.replace(new RegExp(`${from.replace(/[|]/g, '\\|')}\\s*$`), to)) });
+      assert.equal(f.length, 1, `${lead} ${to}`);
+      assert.ok(f[0].includes(lead), f[0]);
+    }
+    const gone = pins({ ...real(), autonomySkill: skill.replace(row, '') });
+    assert.ok(gone.length === 1 && gone[0].includes(lead), lead);
+  }
+});
+
+test('a guard matcher of any type but string or absent is a finding', () => {
+  for (const bad of [null, 42, true, [], ['Bash'], {}]) {
+    const hooks = structuredClone(real().hooks);
+    hooks.hooks.PreToolUse.find((g) => g.hooks.some((h) => h.command.includes(PINS.guard.command))).matcher = bad;
+    assert.equal(pins({ ...real(), hooks }).length, PINS.guard.tools.length, JSON.stringify(bad));
+  }
+});
+
 test('the real files hold every pin', () => {
   assert.deepEqual(pins(real()), []);
   assert.deepEqual(RULES.length, 5);

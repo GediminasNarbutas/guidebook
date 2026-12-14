@@ -48,5 +48,6 @@ test('cli safeguard: prints the list as JSON and always exits 0', () => {
   assert.equal(spawnSync(process.execPath, [SCRIPT, 'safeguard', path.join(root, 'plain.txt')], { encoding: 'utf8' }).stdout, '[]');
   const missing = spawnSync(process.execPath, [SCRIPT, 'safeguard', path.join(root, 'none.txt')], { encoding: 'utf8' });
   assert.equal(missing.status, 0);
-  assert.equal(typeof JSON.parse(missing.stdout).error, 'string');
+  assert.equal(JSON.parse(missing.stdout).error, 'ENOENT'); // a code, never a path
+  assert.ok(!missing.stdout.includes(root));
 });

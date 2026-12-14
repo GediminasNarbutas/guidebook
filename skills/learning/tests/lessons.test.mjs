@@ -95,6 +95,13 @@ test('markup: an HTML comment, zero-width, bidirectional and control characters'
   assert.deepEqual(run(t).errors, ['hidden', 'zero', 'bidi', 'control'].map((w) => ({ kind: 'markup', line: lineOf(t, w) })));
 });
 
+test('markup: format characters, tag characters, variation selectors and the Hangul filler', () => {
+  for (const [name, ch] of [['soft hyphen', '­'], ['mongolian', '᠎'], ['tag', '\u{E0041}'], ['variation', '️'], ['variation supplement', '\u{E0100}'], ['filler', 'ㅤ']]) {
+    assert.deepEqual(run(join(entry(1, { lesson: `A${ch}note` }))).errors.map((e) => e.kind), ['markup'], name);
+  }
+  assert.deepEqual(run(join(entry(1, { lesson: 'A café – note with über and 日本.' }))).errors, []);
+});
+
 test('encoded: a run of 40 or more base64-like characters', () => {
   const t = lessonsFile('encoded');
   assert.deepEqual(run(t).errors, [{ kind: 'encoded', line: lineOf(t, 'blob') }]);
@@ -243,9 +250,10 @@ test('cli next: prints the next number', () => {
 test('cli: an internal error prints {"error":...} and exits 1', () => {
   const dirAsFile = project();
   fs.mkdirSync(path.join(dirAsFile, 'docs', 'LESSONS.md'), { recursive: true });
-  for (const r of [cli('check', dirAsFile), cli('bogus', dirAsFile)]) {
+  for (const [r, error] of [[cli('check', dirAsFile), 'EISDIR'], [cli('bogus', dirAsFile), 'failed']]) {
     assert.equal(r.status, 1);
-    assert.equal(typeof JSON.parse(r.stdout).error, 'string');
+    assert.equal(JSON.parse(r.stdout).error, error); // a code or a fixed text, never a path
+    assert.ok(!r.stdout.includes(dirAsFile));
   }
 });
 

@@ -23,3 +23,17 @@ The hook contract facts are in `docs/specs/hook-contracts.md`, section PostToolU
 | The approvals hook counts an approved command that exits non-zero as a denial | Fixed on its own branch after 0.6.0 (decision 19) |
 | "A hook enforces this" is missing from rule 9 | The skill sentence is pinned (decision 20) |
 | The briefing line does not fit the workflow skill | Existing wording is shortened (decision 21) |
+
+## Reviews (M4)
+
+| Review | Finding | Severity | Status |
+|---|---|---|---|
+| Security, 2026-12-14: no CRITICAL or HIGH | Only the title of rule 2 was pinned; rules 2, 8, 9, 10 and 16 now pin their ban, ask and approval clauses | MEDIUM | fixed |
+| | The security reviewer ran only when the flag on the new text was non-empty, so a deletion escaped | MEDIUM | fixed |
+| | A decision, lesson or `Source: owner` inside the diff under review counted as the owner's | MEDIUM | fixed |
+| | Hidden characters: format, tag, variation-selector and U+3164 were not flagged | LOW | fixed |
+| | Checker error output could hold a path | LOW | fixed |
+| | The autonomy skill's Destructive and Approve rows and the owner sentence were not pinned | LOW | fixed |
+| | The gate reviewer did not name `PINS`; no test failed when a phrase was dropped from `PINS` | LOW | fixed |
+| | `covers()` took any non-string matcher as a match | LOW | fixed |
+| | Hooks start `git` with the project folder as working directory; on Windows a planted `git.exe` ran when `NoDefaultCurrentDirectoryInExePath` was unset; older than 0.6.0 | LOW | to be checked in the runtime check |
