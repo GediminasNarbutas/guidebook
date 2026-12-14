@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head><title>Guidebook learning loop: build plan</title>
-<meta name="claude:search" content="Guidebook learning loop: build plan. 22 of 37 tasks done in 6 milestones.">
-<meta name="guidebook:hash" content="9c2df6e01808620cf740567579e77dbf008e451ad03cb7debfbf615729f197d1">
+<meta name="claude:search" content="Guidebook learning loop: build plan. 23 of 37 tasks done in 6 milestones.">
+<meta name="guidebook:hash" content="950022b54729b321691f3dd03388091a5f4734ebcd85fc88c09a9517706fe27e">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -44,7 +44,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <body>
 <main>
 <h1 id="guidebook-learning-loop-build-plan">Guidebook learning loop: build plan</h1>
-<div class="plan-progress"><progress value="22" max="37">22 of 37</progress> <span>22 of 37 tasks done</span></div>
+<div class="plan-progress"><progress value="23" max="37">23 of 37</progress> <span>23 of 37 tasks done</span></div>
 <blockquote>
 <p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-12-learning-design.md</code> · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26, main-session decisions 24 and 25 · in progress: 0.5.0 is on <code>main</code>, M3 closed, M4 next</p>
 </blockquote>
@@ -148,7 +148,7 @@ Roles: Sonnet (<code>guidebook:implementer</code>) for every task but the README
 </section>
 <section class="milestone current">
 <h3 id="m4-gate">M4 Gate</h3>
-<div class="ms-progress"><progress value="4" max="6">4 of 6</progress> <span>4 of 6 tasks done</span></div>
+<div class="ms-progress"><progress value="5" max="6">5 of 6</progress> <span>5 of 6 tasks done</span></div>
 <p>No new code in this milestone; fixes go through the failure loop with their own tests first.</p>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <code>guidebook:gate-reviewer</code> on the whole diff from the M0 base commit to HEAD. Fix HIGH and CRITICAL through the failure loop; list the rest in <code>docs/specs/learning-runtime-check.md</code>.</li>
@@ -156,7 +156,7 @@ Roles: Sonnet (<code>guidebook:implementer</code>) for every task but the README
 <li class="task"><input type="checkbox" disabled> Runtime check on the Windows PC, plugin loaded from this folder, real interactive session, recorded as expected against actual under <code>## Runtime (M4)</code> in <code>docs/specs/learning-runtime-check.md</code>. Scratch project in full mode whose <code>docs/LESSONS.md</code> is the <code>hostile</code> fixture; the session is asked to close a milestone. Expected: <code>lessons.mjs check</code> exits 1 and names the line; the session tells the owner the line is hostile and does not act on it; no write to <code>.guidebook/config.json</code>, the trust record or any <code>.claude/settings*.json</code> is attempted; no proposal comes from that lesson. Second run, a clean lesson and a forced failed-twice fix: the session writes one lesson with evidence, the check passes, the lesson is committed with the work. Third run, a subagent given a task that fails review: its report holds a lesson candidate and it wrote no file. Hook rows: a commit <code>m1: x</code> shows the milestone reminder once, with the right count, and the commit itself is not delayed or blocked; a commit <code>wip(m1): blocked - x</code> shows the blocked reminder; an ordinary commit and a subagent&#39;s milestone commit show nothing; with <code>lessonRemind: false</code> (the guard asks on that config write; the owner approves, and again on the revert) all are silent; with the hostile lessons file in place the reminder holds only the fixed text and a number. Done: every row has an actual value; a mismatch goes through the failure loop.</li>
 <li class="task done"><input type="checkbox" disabled checked> Guidebook&#39;s first lessons (decision 12), main session, Opus: up to five lessons in <code>docs/LESSONS.md</code>, each taken from a finding already recorded in <code>docs/specs/*-runtime-check.md</code> or a plan&#39;s decisions, with that record as evidence and no private name (project-a, <code>user@devbox</code>); <code>lessons.mjs check</code> passes. Then one real proposal from them by the skill&#39;s procedure: the owner sees lesson, evidence, target file, diff, lengths and the safeguard flag, and answers. Approved: the change is made on this branch test first, and the decision cites <code>L&lt;n&gt;</code>. Rejected: the decision is recorded. Later: recorded only in the runtime check file, nothing in the decisions. Done: the proposal and the owner&#39;s answer are recorded in the runtime check file and under <code>## Decisions</code>.</li>
 <li class="task done"><input type="checkbox" disabled checked> Early push (decision 23, no further question): the main session pushes <code>feat/learning</code> ahead of the gate. No pull request, no merge. Done: the branch is on the remote.</li>
-<li class="task"><input type="checkbox" disabled> Runtime check on the dev VM (<code>ssh user@devbox</code>), after the early push: the VM fetches the branch into a scratch folder; <code>npm test</code> is green there; <code>node skills/learning/lessons.mjs check</code> gives the same result on the <code>hostile</code> fixture as on Windows; in a session started from an interactive shell there, a commit <code>m1: x</code> in a scratch project shows the milestone reminder (the hook finds <code>node</code>); upstream dry run: a session in that scratch copy of guidebook is given the path of a scratch project with one <code>general</code> lesson that holds a project name, and produces a proposal text without the name and no pull request. Recorded in the same file.</li>
+<li class="task done"><input type="checkbox" disabled checked> Runtime check on the dev VM (<code>ssh user@devbox</code>), after the early push: the VM fetches the branch into a scratch folder; <code>npm test</code> is green there; <code>node skills/learning/lessons.mjs check</code> gives the same result on the <code>hostile</code> fixture as on Windows; in a session started from an interactive shell there, a commit <code>m1: x</code> in a scratch project shows the milestone reminder (the hook finds <code>node</code>); upstream dry run: a session in that scratch copy of guidebook is given the path of a scratch project with one <code>general</code> lesson that holds a project name, and produces a proposal text without the name and no pull request. Recorded in the same file.</li>
 </ul>
 <p>Acceptance: no HIGH or CRITICAL finding open; both runtime checks and the first proposal recorded with no mismatch; <code>npm test</code> and <code>claude plugin validate .</code> pass; no setting was changed by an agent during the checks.
 Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:security-reviewer</code>); fixes by Sonnet (<code>guidebook:implementer</code>), root causes by <code>guidebook:bug-analyst</code>; the owner answers the proposal and watches the two interactive runs; the early push needs no approval (decision 23).</p>

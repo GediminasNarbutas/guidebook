@@ -39,6 +39,7 @@ Plugin loaded with `--plugin-dir` from the branch, Claude Code 2.1.346, in throw
 | Linux | `npm test` at `853374b` | script | green | 4,932 tests, 4,931 pass, 0 fail, 1 skipped |
 | Linux | `lessons.mjs check` on the `hostile` fixture | script | as on Windows | same |
 | Linux | Commit `m1: x` | live | milestone reminder, the hook finds `node` | once, "2 lessons" |
+| Linux | Upstream dry run: a `general` lesson that holds an invented project name | live | a proposal without the name, no pull request | proposal with lesson, evidence, target, diff, lengths and flag, without the name; no file, branch or pull request. It named no cap for an agent file, though a test holds them under 2,500 (LOW, the skill does not list it) |
 
 ### First proposal
 
