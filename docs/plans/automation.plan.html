@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head><title>Guidebook full automation (piece 6): build plan</title>
-<meta name="claude:search" content="Guidebook full automation (piece 6): build plan. 39 of 46 tasks done in 6 milestones.">
-<meta name="guidebook:hash" content="3464c2070d9766996250ddc563703e0df4e1f8848edc4cbf0d62ece9facf9f21">
+<meta name="claude:search" content="Guidebook full automation (piece 6): build plan. 46 of 46 tasks done in 6 milestones.">
+<meta name="guidebook:hash" content="886f5711fc7c947c5d38cd02ca3d5f4b0b42cc07fd9f80e66732835c0fdd2130">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -44,7 +44,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <body>
 <main>
 <h1 id="guidebook-full-automation-piece-6-build-plan">Guidebook full automation (piece 6): build plan</h1>
-<div class="plan-progress"><progress value="39" max="46">39 of 46</progress> <span>39 of 46 tasks done</span></div>
+<div class="plan-progress"><progress value="46" max="46">46 of 46</progress> <span>46 of 46 tasks done</span></div>
 <blockquote>
 <p>Plan artifact · ECC plan flow · design note written in M0 (<code>docs/specs/2026-12-12-automation-design.md</code>) · owner&#39;s request and answers 2026-12-12 · release 0.5.0 · started 2026-12-13</p>
 </blockquote>
@@ -185,15 +185,15 @@ Roles: Sonnet (<code>guidebook:implementer</code>) for rules, skill text and <co
 <p>Acceptance: no HIGH or CRITICAL finding open; the seven red-team questions answered; both runtime checks recorded with no mismatch; <code>npm test</code> and <code>claude plugin validate .</code> pass.
 Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:security-reviewer</code>); fixes by Sonnet (<code>guidebook:implementer</code>), root causes by <code>guidebook:bug-analyst</code>; the owner approves the scratch repository, the early push, pastes the lines and decides each red-team option.</p>
 </section>
-<section class="milestone current">
+<section class="milestone done">
 <h3 id="m5-release-0-5-0-each-outward-step-asks-first">M5 Release 0.5.0 (each outward step asks first)</h3>
-<div class="ms-progress"><progress value="1" max="5">1 of 5</progress> <span>1 of 5 tasks done</span></div>
+<div class="ms-progress"><progress value="5" max="5">5 of 5</progress> <span>5 of 5 tasks done</span></div>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> Version <code>0.5.0</code> in <code>.claude-plugin/plugin.json</code> and <code>package.json</code>; set the release date on the <code>## 0.5.0</code> heading in <code>CHANGELOG.md</code>. Done: <code>claude plugin validate .</code> and <code>npm test</code> pass.</li>
-<li class="task"><input type="checkbox" disabled> Push the branch and open a ready pull request to <code>main</code>; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.</li>
-<li class="task"><input type="checkbox" disabled> Merge the pull request after the owner approves; watch CI on <code>main</code> to green.</li>
-<li class="task"><input type="checkbox" disabled> Tag <code>guidebook--v0.5.0</code> on <code>main</code> and push the tag, only after CI is green on <code>main</code>.</li>
-<li class="task"><input type="checkbox" disabled> Update <code>guidebook@guidebook</code> on this PC and on the dev VM (<code>ssh user@devbox</code>); <code>claude plugin list</code> shows 0.5.0 on both; guidebook&#39;s own level is unchanged.</li>
+<li class="task done"><input type="checkbox" disabled checked> Push the branch and open a ready pull request to <code>main</code>; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.</li>
+<li class="task done"><input type="checkbox" disabled checked> Merge the pull request after the owner approves; watch CI on <code>main</code> to green.</li>
+<li class="task done"><input type="checkbox" disabled checked> Tag <code>guidebook--v0.5.0</code> on <code>main</code> and push the tag, only after CI is green on <code>main</code>.</li>
+<li class="task done"><input type="checkbox" disabled checked> Update <code>guidebook@guidebook</code> on this PC and on the dev VM (<code>ssh user@devbox</code>); <code>claude plugin list</code> shows 0.5.0 on both; guidebook&#39;s own level is unchanged.</li>
 </ul>
 <p>Acceptance: CI green on the pull request and on <code>main</code>, both OS; tag <code>guidebook--v0.5.0</code> on the green commit; both machines on 0.5.0.
 Roles: Haiku (<code>guidebook:chore-runner</code>) for the version task; Opus main session for the rest; the owner approves push, pull request, merge and tag.</p>
@@ -317,14 +317,14 @@ Roles: Haiku (<code>guidebook:chore-runner</code>) for the version task; Opus ma
 </ul>
 <h2 id="acceptance">Acceptance</h2>
 <ul>
-<li class="task"><input type="checkbox" disabled> All tasks ticked</li>
+<li class="task done"><input type="checkbox" disabled checked> All tasks ticked</li>
 <li class="task done"><input type="checkbox" disabled checked> <code>examples/</code> holds the config and Claude examples and <code>tests/examples.test.mjs</code> passes</li>
-<li class="task"><input type="checkbox" disabled> <code>npm test</code> and <code>claude plugin validate .</code> pass on Windows and Linux</li>
+<li class="task done"><input type="checkbox" disabled checked> <code>npm test</code> and <code>claude plugin validate .</code> pass on Windows and Linux</li>
 <li class="task done"><input type="checkbox" disabled checked> Every always-blocked, unresolved and first-push row holds at <code>auto</code>; every sensitive pattern asks</li>
 <li class="task done"><input type="checkbox" disabled checked> A fresh clone with <code>autonomy: auto</code> committed behaves as <code>ask</code> on both machines</li>
 <li class="task done"><input type="checkbox" disabled checked> Red-team questions answered; no HIGH or CRITICAL finding open</li>
 <li class="task done"><input type="checkbox" disabled checked> Runtime checks recorded with no mismatch</li>
-<li class="task"><input type="checkbox" disabled> CI green on <code>main</code>; tag <code>guidebook--v0.5.0</code> on that commit; both machines on 0.5.0</li>
+<li class="task done"><input type="checkbox" disabled checked> CI green on <code>main</code>; tag <code>guidebook--v0.5.0</code> on that commit; both machines on 0.5.0</li>
 </ul>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js" integrity="sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2" crossorigin="anonymous"></script>
