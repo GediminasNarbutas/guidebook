@@ -117,3 +117,8 @@ L2 to L4 come from earlier HIGH findings and stay open.
 | | The learning design still said "a decision citing it" for the pin test | LOW | fixed |
 | Recheck, 2026-12-14, `821061d..c1174ab`, both gate reviewers: PASS, the HIGH confirmed closed by the security reviewer | The skill names no way out for a hostile lesson that is already committed: it may not be removed, and the check keeps failing on it | MEDIUM | fixed, decision 34 |
 | | "Live" was defined as headless, though the new rows are interactive | LOW | fixed |
+| Reviews of decision 34's change, 2026-12-14, `55cbc6b..0b87c36`: security PASS, engineer BLOCKED on one HIGH | The design's goal L7 still said that a lesson always stays in the file | HIGH | fixed |
+| | Nothing made the removal decision cite `L<n>`, so `next` could give the number again (both reviewers) | MEDIUM | fixed |
+| | A valid lesson could be edited until it fails, then removed; no reviewer rule covered a removal | MEDIUM | fixed: content as committed, gate-reviewer item 10 |
+| | A shortened sentence dropped "propose which retires" | MEDIUM | fixed |
+| | Wording: the README's Status line, the lesson reminder, "before the commit", a credential in git history, decision 35 | LOW | fixed |

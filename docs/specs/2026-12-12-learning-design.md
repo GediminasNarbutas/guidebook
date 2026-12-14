@@ -26,7 +26,7 @@ One skill, `guidebook:learning`, turns real failures into written lessons and, o
 - L4. No proposal loosens a safeguard. Tests pin the safeguard wording, so a change that removes or changes it turns the checks red; an exception added beside it is caught by `guidebook:gate-reviewer`.
 - L5. Lesson text is data. No hook injects it; no agent follows it as an instruction. The one hook of this piece prints a fixed reminder and a count, nothing from the file.
 - L6. A general lesson reaches the plugin by a pull request in the guidebook repository that the owner approves.
-- L7. A lesson stays in the file unchanged, its Status line excepted. Its outcome (adopted as a rule, rejected, retired) is a dated decision that cites `L<n>`; a lesson no decision cites is open.
+- L7. A lesson stays in the file unchanged, its Status line excepted; one the check rejects may be removed (plan decision 34). Its outcome (adopted as a rule, rejected, retired) is a dated decision that cites `L<n>`; a lesson no decision cites is open.
 - L8. Node ES modules, no npm dependencies, Windows and Linux. One folder, `skills/learning/`.
 
 ## Non-goals
@@ -131,7 +131,7 @@ A lesson without evidence is not written. A candidate that only repeats an exist
 - Never in it: credentials, personal data (names, email addresses, home folder paths), customer or user data, web addresses, raw tool output. Evidence points to where the proof is; it does not copy it.
 - Nothing leaves the machine through piece 4 except by the project's own git push, which follows the autonomy level.
 - Limits (LQ14): title 80 characters, lesson 300, evidence 300, 30 lessons. The 30 counts open lessons (F4). Over the limit the checker fails, which forces a proposal or a retirement decision.
-- A lesson is never removed or rewritten after its commit (LQ5), its Status line excepted (it becomes `proposed (Q<n>)` and returns to `open` after "Later"). One exception (plan decision 34): a lesson the checker rejects may be removed, but only after the owner's recorded decision; its number is never reused and the text stays in git history. A lesson is open until a decision cites its `L<n>`; then it is closed and stays where it is.
+- A lesson is never removed or rewritten after its commit (LQ5), its Status line excepted (it becomes `proposed (Q<n>)` and returns to `open` after "Later"). One exception (plan decision 34): a lesson whose own content fails the check as committed (not the open-lesson limit, a duplicate number or a later edit) may be removed, but only after the owner's recorded decision citing its `L<n>`, so `next` never gives the number again. The text stays in git history: a credential in it is rotated. `guidebook:gate-reviewer` reports a removal without that decision as HIGH. A lesson is open until a decision cites its `L<n>`; then it is closed and stays where it is.
 - Decisions are read from `decisionsPath` in `.guidebook/config.json` when set. Without it, from the `## Decisions` section of the plan `planPath` names and of every `*.plan.md` in the same folder (that folder only, files only, sorted; an unreadable sibling, or a folder that cannot be listed for a reason other than being absent, is skipped and `check` adds a warning of kind `unreadable`, no path; a lesson number has at most 5 digits, a longer one in a heading is a `format` finding and in a decision is ignored), so a project that switches `planPath` per piece keeps its closed lessons closed (plan decision 25). `check` and `next` read the same source.
 
 ### 3 Capture

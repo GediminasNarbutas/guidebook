@@ -173,7 +173,7 @@ Source of the piece: the owner's approved core design, `docs/specs/2026-12-09-co
 32. 2026-12-14, owner, senior review: "Once per pull request". Later commits get the two gate reviews on the added diff, and the senior checks only the fixes of its own HIGH or CRITICAL findings.
 33. 2026-12-14, owner, after the review of `b8eadba..821061d`: "approve these four changes". They are the CRLF fix in `tests/safeguards.test.mjs` (`5f339ec`), the `unreadable` sentence in `skills/learning/SKILL.md`, the reminder's "open and closed" count sentence (both `23a6f33`), and the gate reviewer's item 10: the owner's decision must cover the change under review.
 34. 2026-12-14, owner, a committed lesson the checker rejects (the skill said a lesson is never removed, so a hostile one had no way out): "Remove on my decision (Recommended)". A lesson the checker rejects may be removed, but only after your recorded decision. Its number is never reused and the text stays in git history.
-35. 2026-12-14, owner, gaps in the guard found while fixing its false alarms: "Own change after 0.6.1".
+35. 2026-12-14, owner, guard follow-up found while fixing its false alarms: "Own change after 0.6.1".
 36. 2026-12-14, owner, pages: "Publish both". This plan and the harness map.
 
 Planner decisions (2026-12-12, not the owner's):

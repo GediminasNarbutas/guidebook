@@ -11,7 +11,7 @@ Scripts in `<plugin>/skills/learning/` run with `node` from the project root. `l
 
 ## The lesson format
 
-One heading and six lines in `docs/LESSONS.md`; any other line in a lesson fails the check: `### L<n>: <title>`, then `- Date: YYYY-MM-DD`, `- Source:`, `- Evidence:`, `- Lesson:`, `- Scope:`, `- Status:`, one line each.
+One heading and six lines in `docs/LESSONS.md`; any other line in a lesson fails the check: `### L<n>: <title>`, then `- Date: YYYY-MM-DD`, `- Source:`, `- Evidence:`, `- Lesson:`, `- Scope:`, `- Status:`.
 
 - Number: one above the highest `L<n>` in the file or a decision (`node lessons.mjs next .`). Never reused.
 - Source: `failure` (a fix failed twice), `review` (a HIGH or CRITICAL finding), `owner` (a correction).
@@ -22,22 +22,22 @@ One heading and six lines in `docs/LESSONS.md`; any other line in a lesson fails
 
 ## Storage
 
-- Created by the first lesson, in full mode only.
+- Created by the first lesson; full mode only.
 - Never in it: credentials, personal or customer data, web addresses, raw tool output.
-- Limits: title 80, lesson 300 and evidence 300 characters; 30 open lessons.
-- A lesson is never removed or rewritten after its commit, its Status line excepted; one the checker rejects may be removed on the owner's recorded decision. It is open until a decision cites its `L<n>`, then closed.
+- Limits: title 80, lesson and evidence 300 characters; 30 open lessons.
+- A lesson is never removed or rewritten after its commit, its Status line excepted. One whose own content fails the check as committed may be removed only on the owner's recorded decision citing its `L<n>`. Open until a decision cites it, then closed.
 - Decisions: `decisionsPath` in `.guidebook/config.json`, else the `## Decisions` section of the plan and of every `*.plan.md` beside it.
 
 ## Capture
 
-- The main session writes the lesson, runs `node lessons.mjs check .` and commits it with the work. Exit 1 lists `kind` and `line`: fix or drop the lesson. Warning `unreadable`: a plan could not be read; fix that first.
+- The main session writes the lesson, runs `node lessons.mjs check .` and commits it with the work. Exit 1 lists `kind` and `line`: fix or drop it before the commit. Warning `unreadable`: a plan could not be read; fix that first.
 - A subagent writes no lesson; it reports a "Lesson candidate" with its evidence.
-- An owner's correction in chat is a lesson with the owner's words as evidence.
-- `lessonRemind: false` in `.guidebook/config.json` turns the reminder off.
+- An owner's correction is a lesson with their words as evidence.
+- `lessonRemind: false` in `.guidebook/config.json` turns the lesson reminder off.
 
 ## Proposal
 
-At the gate, read the lessons and decisions; propose only open ones. For each one worth a rule, show the owner:
+At the gate, read the lessons and decisions; propose only open ones. For each worth a rule, show the owner:
 
 1. The lesson and its evidence.
 2. The target file: a skill first, `core.md` only when every session needs it.
@@ -53,7 +53,7 @@ Ask through `guidebook:ask-first`, batched: Approve, Approve with my wording, Re
 2. Branch, test first where possible, every affected document in the same commit.
 3. Pull request, checks, `guidebook:gate-reviewer` (its brief names the owner's decision); `ecc:security-reviewer` at every gate, and the senior pull request review (`guidebook:model-routing`).
 4. Merge only on that decision, at every level and never by a subagent. The procedure holds this back; the hook passes it at `merge` and `auto`.
-5. The lesson stays unchanged; the decision cites `L<n>` and names the rule either way.
+5. The decision cites `L<n>` and names the rule; the lesson stays unchanged.
 
 Rule text is `core.md`, any `SKILL.md`, `agents/*.md`, `hooks/hooks.json`, hook scripts and the `CLAUDE.md` guidebook block.
 
@@ -69,10 +69,10 @@ No lesson, proposal or reminder changes the autonomy setting, trust record or a 
 
 ## Retirement
 
-Each case ends in a decision citing `L<n>`. The lesson stays in the file.
+Each case ends in a decision citing `L<n>`; the lesson stays.
 
 - It became a rule (here or in the plugin), or the owner rejected it.
-- A newer lesson or decision contradicts it: the owner decides which retires.
+- A newer lesson or decision contradicts it: propose which retires; the owner decides.
 - A rule that proves wrong gets a new lesson; its removal goes through the proposal.
 - Its practice is gone, or it is open 90 days (`stale` warning): propose or retire it at the next gate.
 
