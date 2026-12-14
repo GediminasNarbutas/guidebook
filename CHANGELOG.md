@@ -14,10 +14,17 @@ Stricter at the existing levels:
 - Guard: `gh workflow enable` and `disable`, `gh repo rename`, `sync` and `unarchive`, and `gh run cancel`, `rerun` and `delete` are now asked. `gh repo sync --force` is blocked.
 - Guard: edits of Claude settings files, `.claude.json`, installed plugins and the trust record are asked at every level. Running a plugin script with plain `node` passes.
 - Guard: under `bypassPermissions`, what is still asked at `auto` is blocked.
+- `push` and `merge` now need the trust record `<git folder>/guidebook/trust.json` on each clone, else they act as `ask`. After updating, re-run `guidebook:setup` or write `{ "autonomy": "push" }` (or `"merge"`) there; the guard asks. The session notice and the guard's reason say so.
+- Guard: the lower of the session project's level and the level of the repository the command runs in holds.
+- Guard: approving a pull request is asked at every level, `merge` included.
+- Guard: a push with no refspec follows the git config: a mirror or default-branch target is blocked, unreadable config is asked.
+- Guard: any `gh api` write outside `repos/`, more secret, access and tag protection paths, deploy and SSH keys, `gh pr close --delete-branch`, and a `gh` alias or extension are asked at every level; `gh label delete`, `gh cache delete`, `gh repo autolink create`, `gh pr update-branch` and `gh pr lock` below `auto`.
+- Guard: protected files are recognised through quoting, escapes, glob words and `git checkout`, `restore`, `apply` or `patch` on `.guidebook`.
 
 Fixed:
 
 - Guard: `gh release new`, `gh pr new` and `gh repo new` are judged like their `create` commands.
+- Guard: inline code with an outward step is asked even beside another outward command; `.` segments in a `gh api` path are dropped; a quoted `>` in a read of a protected file passes.
 
 ## 0.4.1 - 2026-12-13
 

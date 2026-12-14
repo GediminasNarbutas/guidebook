@@ -1,0 +1,10 @@
+# Known limits of the guard
+
+- Asked at every level: built by expansion or history, a computed PowerShell call, a code runner without inline code or a script path, a file written and run in one command, a write into `.git/`, a git setting or variable naming a program, a push retargeted earlier in it, a name bound to git or gh, `@args` splats, run-time targets.
+- Such a command, or one naming git or gh with a runner, a non-text pipe, `<`, `&` or subshell, is blocked when its text holds a force-push, default-branch push or check skip, quotes included. A split marker (`${b}in`) is asked.
+- Not seen: a script written earlier (it can push, or change the config or trust record), an earlier alias, an encoded payload, a custom hooks directory. Server branch protection is the backstop.
+- A sensitive `gh api` write is matched by path and name only; with the pasted `gh api` line no second prompt is behind it.
+- The subagent rule rests on `agent_id`, observed, not documented.
+- Mentions in a plain command (`echo`, a commit message) are ignored.
+- Only shells and the four edit tools are watched.
+- A push with an explicit refspec that has no `:` is judged by its name, not by a `remote.<r>.push` mapping.

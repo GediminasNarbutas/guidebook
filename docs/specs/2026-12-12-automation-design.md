@@ -87,7 +87,6 @@ REST paths, any write method (PUT, PATCH, POST, DELETE):
 | `repos/<o>/<r>/keys` and under | Deploy keys: push access |
 | `repos/<o>/<r>/hooks` and under | Webhooks: sends repository events elsewhere |
 | `repos/<o>/<r>/actions/secrets`, `repos/<o>/<r>/actions/variables` and under | Secrets and variables the workflows run with |
-
 | `repos/<o>/<r>/dependabot/secrets`, `repos/<o>/<r>/codespaces/secrets` and under | Secrets (decision 33) |
 | `repos/<o>/<r>/invitations` and under | Who can write to the repository (decision 33) |
 | `repos/<o>/<r>/actions/oidc` and under | What the workflow token may claim (decision 33) |

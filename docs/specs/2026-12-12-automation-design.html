@@ -150,7 +150,11 @@ svg .zone{fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:6 5}
       <tr><td>Push a feature branch</td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td>hook</td><td>Below <code>push</code> the owner decides each outward step</td></tr>
       <tr><td>Open or update a pull request</td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td>hook</td><td>Same</td></tr>
       <tr><td>Merge a pull request</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td>hook; &quot;only after green CI&quot; is instruction plus server</td><td>Below <code>merge</code> the owner decides each merge (decision 8 for CI)</td></tr>
-      <tr><td><code>gh pr review --approve</code></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td>hook</td><td>Treated as a merge step, as today</td></tr>
+      <tr><td>Approve a pull request: <code>gh pr review --approve</code>, a <code>gh api</code> write on <code>pulls/&lt;n&gt;/reviews</code> with <code>event=APPROVE</code>, a GraphQL review mutation</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>An approval is the review a merge may depend on; the agent never gives it unasked (decision 35). Stricter than 0.4.0 at <code>merge</code></td></tr>
+      <tr><td>Push with no refspec whose configured target is a mirror or a default branch</td><td><span class="d deny">blocked</span></td><td><span class="d deny">blocked</span></td><td><span class="d deny">blocked</span></td><td><span class="d deny">blocked</span></td><td>hook</td><td>The guard reads the effective push config locally (decision 30); unreadable is asked</td></tr>
+      <tr><td><code>gh</code> with a first word that is not a built-in command (an alias or an extension)</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>The guard cannot tell what it runs (decision 34)</td></tr>
+      <tr><td><code>gh repo deploy-key add</code>, <code>delete</code>; <code>gh ssh-key add</code>; <code>gh pr close --delete-branch</code></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>Push access or deletion on the remote (finding F9)</td></tr>
+      <tr><td><code>gh repo autolink create</code>, <code>gh label delete</code>, <code>gh cache delete</code>, <code>gh pr update-branch</code>, <code>gh pr lock</code></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td>hook</td><td>Outward writes not classified before (finding F9)</td></tr>
       <tr><td>Create or push a tag; local <code>git tag -d</code></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td>hook</td><td>Below <code>auto</code> a tag starts a release, so the owner decides (decision 6)</td></tr>
       <tr><td><code>gh release create</code>, <code>edit</code>, <code>upload</code></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d allow">allowed</span></td><td>hook</td><td>Same</td></tr>
       <tr><td>Delete a ref on a remote by push, tag or branch (<code>--delete</code>, <code>-d</code>, <code>:&lt;dst&gt;</code>)</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>Destructive on the remote; the guard cannot tell a tag from a branch (decisions 6, 15). Stricter than 0.4.0 at <code>push</code> and <code>merge</code> for a feature branch. Deleting the default branch stays blocked</td></tr>
@@ -169,7 +173,7 @@ svg .zone{fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:6 5}
       <tr><td>First push of a default branch</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>The guard cannot confirm the remote lacks the branch</td></tr>
       <tr><td>A command the guard cannot resolve</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>The guard cannot tell what runs. Blocked instead when its text carries an always-blocked marker</td></tr>
       <tr><td>Edit of <code>.guidebook/config.json</code></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>The autonomy setting changes only with the owner's approval (decisions 1, 2)</td></tr>
-      <tr><td>Edit of the trust record</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>It is the owner's grant of <code>auto</code> on this machine (decision 4)</td></tr>
+      <tr><td>Edit of the trust record</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook</td><td>It is the owner's grant of a level on this machine (decisions 4, 31)</td></tr>
       <tr><td>Edit of a Claude settings file, of <code>.claude.json</code>, or under a <code>.claude/plugins/</code> folder</td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td><span class="d ask">asked</span></td><td>hook for the files in section 5; instruction for the rest</td><td>Settings, permissions, hooks and the installed guard are the owner's (decisions 1, 19, rule 16)</td></tr>
       <tr><td>Run a plugin script: plain <code>node &lt;script under .claude/plugins/&gt; args</code></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td><span class="d allow">allowed</span></td><td>hook (silent)</td><td>Running is not an edit; the skills run their own scripts this way (decision 27)</td></tr>
       <tr><td>Always-blocked set: force-push, <code>gh repo sync --force</code>, push to the default branch, skipped checks</td><td><span class="d deny">blocked</span></td><td><span class="d deny">blocked</span></td><td><span class="d deny">blocked</span></td><td><span class="d deny">blocked</span></td><td>hook; server as backstop</td><td>Never done by the agent at any level; the owner can run it. <code>gh repo sync --force</code> overwrites a remote branch like a force-push (decision 22)</td></tr>
@@ -181,7 +185,8 @@ svg .zone{fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:6 5}
 <section>
   <h2>2 Sensitive list</h2>
   <p>A <code>gh api</code> call is a write when its method is not GET, or when it has a field or <code>--input</code> and no method. At <code>auto</code> a write passes unless a row below matches. Every match is kind <code>destructive</code>: asked at every level.</p>
-  <p>Matching: case-insensitive; the host (<code>https://api.github.com</code>, <code>https://&lt;host&gt;/api/v3</code>), a leading slash and the query string are dropped first; <code>{owner}</code>, <code>{repo}</code>, <code>{branch}</code> count as path segments. The guard cannot tell a strengthening from a weakening, so any write on a listed path asks.</p>
+  <p>Matching: case-insensitive; the host (<code>https://api.github.com</code>, <code>https://&lt;host&gt;/api/v3</code>), a leading slash and the query string are dropped first; <code>{owner}</code>, <code>{repo}</code>, <code>{branch}</code> count as path segments; <code>.</code> and <code>..</code> segments are dropped or resolved before matching, and a path whose top segment the guard does not know is unreadable (finding F7). The guard cannot tell a strengthening from a weakening, so any write on a listed path asks.</p>
+  <p>Every REST write whose path is outside <code>repos/</code> and <code>repositories/</code> is sensitive (decision 33): <code>orgs/</code>, <code>user/</code>, <code>users/</code>, <code>teams/</code>, <code>enterprises/</code> and the rest. <code>graphql</code> is the exception: it is judged by the mutation names below.</p>
   <p>REST paths, any write method (PUT, PATCH, POST, DELETE):</p>
   <div class="tablewrap"><table>
     <thead><tr><th>Pattern</th><th>Reason</th></tr></thead>
@@ -206,9 +211,14 @@ svg .zone{fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:6 5}
       <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/keys</code> and under</td><td>Deploy keys: push access</td></tr>
       <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/hooks</code> and under</td><td>Webhooks: sends repository events elsewhere</td></tr>
       <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/actions/secrets</code>, <code>repos/&lt;o&gt;/&lt;r&gt;/actions/variables</code> and under</td><td>Secrets and variables the workflows run with</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/dependabot/secrets</code>, <code>repos/&lt;o&gt;/&lt;r&gt;/codespaces/secrets</code> and under</td><td>Secrets (decision 33)</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/invitations</code> and under</td><td>Who can write to the repository (decision 33)</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/actions/oidc</code> and under</td><td>What the workflow token may claim (decision 33)</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/tags/protection</code> and under</td><td>Tag protection (decision 33)</td></tr>
+      <tr><td><code>repos/&lt;o&gt;/&lt;r&gt;/pulls/&lt;n&gt;/reviews</code> and under, with field <code>event=APPROVE</code> or an unreadable body</td><td>An approval (decision 35)</td></tr>
     </tbody>
   </table></div>
-  <p>Rows from <code>merge-upstream</code> down are decision 14.</p>
+  <p>Rows from <code>merge-upstream</code> to <code>actions/variables</code> are decision 14. The same paths under <code>repositories/&lt;id&gt;/</code> match too.</p>
   <p>Fields, on any write to <code>repos/&lt;o&gt;/&lt;r&gt;</code> (<code>-f</code>, <code>-F</code>, <code>--field</code>, <code>--raw-field</code>, key read before <code>=</code>):</p>
   <div class="tablewrap"><table>
     <thead><tr><th>Field key</th><th>Reason</th></tr></thead>
@@ -239,6 +249,8 @@ svg .zone{fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:6 5}
       <tr><td><code>createRepositoryRuleset</code>, <code>updateRepositoryRuleset</code>, <code>deleteRepositoryRuleset</code></td><td>Rulesets</td></tr>
       <tr><td><code>createEnvironment</code>, <code>updateEnvironment</code>, <code>deleteEnvironment</code></td><td>Environments (decision 14)</td></tr>
       <tr><td>Any mutation whose name starts with <code>delete</code></td><td>Deletion on the remote, as DELETE is for REST (decision 14)</td></tr>
+      <tr><td><code>archiveRepository</code>, <code>updateTeamsRepository</code></td><td>Read-only repository; team access (decision 33)</td></tr>
+      <tr><td><code>addPullRequestReview</code>, <code>submitPullRequestReview</code></td><td>May approve; the event is not judged (decision 35)</td></tr>
     </tbody>
   </table></div>
   <p><code>gh repo edit</code> flags, with any value:</p>
@@ -274,10 +286,11 @@ svg .zone{fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:6 5}
   <div class="tablewrap"><table>
     <thead><tr><th>Input</th><th>Effective level</th></tr></thead>
     <tbody>
-      <tr><td><code>autonomy</code> is exactly <code>ask</code>, <code>push</code> or <code>merge</code></td><td>That level</td></tr>
-      <tr><td><code>autonomy</code> is exactly <code>auto</code> and the trust record is valid (section 4)</td><td><code>auto</code></td></tr>
-      <tr><td><code>autonomy</code> is exactly <code>auto</code>; trust record missing, unreadable, malformed, or without <code>&quot;autonomy&quot;: &quot;auto&quot;</code></td><td><code>ask</code></td></tr>
-      <tr><td><code>autonomy</code> is exactly <code>auto</code>; the git call for the common directory fails or times out</td><td><code>ask</code></td></tr>
+      <tr><td><code>autonomy</code> is exactly <code>ask</code></td><td><code>ask</code></td></tr>
+      <tr><td><code>autonomy</code> is exactly <code>push</code>, <code>merge</code> or <code>auto</code> and the trust record grants a level (section 4)</td><td>The lower of the config's level and the granted level (decision 31)</td></tr>
+      <tr><td><code>autonomy</code> is above <code>ask</code>; trust record missing, unreadable, malformed, or its <code>autonomy</code> not exactly <code>push</code>, <code>merge</code> or <code>auto</code></td><td><code>ask</code></td></tr>
+      <tr><td><code>autonomy</code> is above <code>ask</code>; the git call for the common directory fails or times out</td><td><code>ask</code></td></tr>
+      <tr><td>The session's project (<code>CLAUDE_PROJECT_DIR</code>) and the repository of the call's <code>cwd</code> differ</td><td>The lower of the two effective levels, each from its own config and trust record (decision 32). Without <code>CLAUDE_PROJECT_DIR</code> the <code>cwd</code> repository alone decides, as in 0.4.0</td></tr>
       <tr><td>Any other value: <code>AUTO</code>, <code>Auto</code>, <code> auto</code>, <code>automatic</code>, <code>true</code>, <code>[&quot;auto&quot;]</code>, a number, <code>null</code></td><td><code>ask</code></td></tr>
       <tr><td>Missing file, bad JSON, top level not an object</td><td><code>ask</code></td></tr>
       <tr><td>Guard error</td><td>asked when the call involves git, gh or <code>.guidebook</code></td></tr>
@@ -291,17 +304,17 @@ svg .zone{fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:6 5}
   <div class="tablewrap"><table>
     <thead><tr><th>Item</th><th>Value</th></tr></thead>
     <tbody>
-      <tr><td>Path</td><td><code>&lt;git common dir&gt;/guidebook/trust.json</code>, next to <code>approvals.json</code>. The common directory comes from <code>git rev-parse --git-common-dir</code>, run only when the config says <code>auto</code></td></tr>
-      <tr><td>Shape</td><td><code>{ &quot;autonomy&quot;: &quot;auto&quot; }</code>, plus <code>&quot;autoSubagents&quot;: true</code> when the owner grants it. Valid JSON, top level an object, exact values; anything else reads as no record</td></tr>
-      <tr><td>Who writes it</td><td>The main session with an edit tool, at setup's last step, after the owner chose &quot;run fully automatic&quot;. The guard asks; the owner approves. The owner may write it by hand. In a <code>bypassPermissions</code> session the guard blocks that write and the config write, so setup prints the config line and the record's path and content and the owner writes both files (decision 26). <code>render.mjs</code> refuses to write it</td></tr>
+      <tr><td>Path</td><td><code>&lt;git common dir&gt;/guidebook/trust.json</code>, next to <code>approvals.json</code>. The common directory comes from <code>git rev-parse --git-common-dir</code>, run only when the config says a level above <code>ask</code></td></tr>
+      <tr><td>Shape</td><td><code>{ &quot;autonomy&quot;: &quot;&lt;granted level&gt;&quot; }</code> with exactly <code>push</code>, <code>merge</code> or <code>auto</code>, plus <code>&quot;autoSubagents&quot;: true</code> when the owner grants it. Valid JSON, top level an object, exact values; anything else reads as no record. A config never reads higher than the granted level on this clone (decision 31)</td></tr>
+      <tr><td>Who writes it</td><td>The main session with an edit tool: at setup's Write step for a questionnaire answer of <code>push</code> or <code>merge</code>, and at setup's last step after the owner chose &quot;run fully automatic&quot;. The guard asks; the owner approves. The owner may write it by hand. In a <code>bypassPermissions</code> session the guard blocks that write and the config write, so setup prints the config line and the record's path and content and the owner writes both files (decision 26). <code>render.mjs</code> refuses to write it</td></tr>
       <tr><td>Who never writes it</td><td>A script, a subagent without the owner's approval of the prompt, any hook</td></tr>
-      <tr><td>A fresh clone, a fork, another machine</td><td>No record: a committed <code>auto</code> reads as <code>ask</code></td></tr>
+      <tr><td>A fresh clone, a fork, another machine</td><td>No record: a committed <code>push</code>, <code>merge</code> or <code>auto</code> reads as <code>ask</code></td></tr>
       <tr><td>A second clone on the same machine</td><td>No record: it is per clone, not per machine</td></tr>
       <tr><td>Worktrees of one clone</td><td>Share the common directory, so they share the record</td></tr>
       <tr><td>A submodule</td><td>Has its own git directory, so no record</td></tr>
       <tr><td>A file committed at <code>guidebook/trust.json</code> or anywhere in the work tree</td><td>Ignored: only the common directory is read</td></tr>
       <tr><td>A copy of the whole folder with its <code>.git</code></td><td>Carries the record (known limit)</td></tr>
-      <tr><td>Trust for <code>push</code> and <code>merge</code></td><td>None. A committed config sets them, as today (cut from 0.5.0)</td></tr>
+      <tr><td>A project set to <code>push</code> or <code>merge</code> before 0.5.0</td><td>Has no record, so after the update it acts as <code>ask</code> until the owner grants the level once on that clone. The guard's ask reason names the missing record; a setup re-run writes it (the guard asks); the CHANGELOG and the session notice say how (decision 37)</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -315,7 +328,7 @@ svg .zone{fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:6 5}
       <tr><td>Rows marked hook in section 1</td><td>Hook</td><td>Server branch protection</td></tr>
       <tr><td>Edit-tool call on <code>.guidebook/config.json</code>, the trust record, a file named <code>settings*.json</code> whose parent folder is <code>.claude</code> (project or user level), a file named <code>.claude.json</code>, or any file under a <code>.claude/plugins/</code> folder (decision 19)</td><td>Hook, asked at every level</td><td>Claude Code's own prompt</td></tr>
       <tr><td>A plain <code>node &lt;script under .claude/plugins/&gt; args</code>: one command, no redirect, no pipe into a writer, no argument naming another protected file (decision 27)</td><td>Hook, silent at every level</td><td>Claude Code's own prompt</td></tr>
-      <tr><td>Shell command that names one of those files and is not a pure read</td><td>Hook, asked at every level</td><td>Same</td></tr>
+      <tr><td>Shell command that names one of those files and is not a pure read. Checked on the tokenizer's words in both shells, with glob words expanded; a <code>.guidebook</code> argument to <code>git checkout</code>, <code>git restore</code>, <code>git apply</code> or <code>patch</code> counts as naming the config (decision 31); a redirect is found quote-aware (finding F10)</td><td>Hook, asked at every level</td><td>Same</td></tr>
       <tr><td>Pure read of those files</td><td>Hook, silent</td><td></td></tr>
       <tr><td>Permission mode, hooks and settings changed any other way</td><td>Instruction (rule 16)</td><td>None in the hook</td></tr>
       <tr><td>New dependency</td><td>Instruction (rule 2)</td><td>None</td></tr>
@@ -332,7 +345,7 @@ svg .zone{fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:6 5}
 <section>
   <h2>6 Claude Code's own prompt</h2>
   <p>The guard passing a command does not stop Claude Code's own prompt. Setup shows these lines; the owner pastes them into <code>permissions.allow</code> in <code>.claude/settings.local.json</code>. No agent writes them (decision 5, rule 16).</p>
-  <pre class="card"><code>Bash(git push *)
+  <pre><code>Bash(git push *)
 Bash(git tag *)
 Bash(gh pr create *)
 Bash(gh pr edit *)
@@ -380,11 +393,11 @@ Bash(gh repo edit *)</code></pre>
       <tr><td><code>auto</code></td><td>exactly <code>true</code></td><td>exactly <code>true</code></td><td><code>auto</code></td></tr>
     </tbody>
   </table></div>
-  <div class="card"><ul>
+  <ul>
     <li>No prompt text, environment variable or other file grants it.</li>
     <li>A subagent's write to the config, the trust record or any other protected file of section 5 is asked, like anyone's.</li>
     <li>A one-task grant has no hook form: the main session runs the outward step itself, or the owner approves the one prompt.</li>
-  </ul></div>
+  </ul>
 </section>
 
 <section>
@@ -394,11 +407,12 @@ Bash(gh repo edit *)</code></pre>
     <tbody>
       <tr><td>Set <code>autonomy</code> to <code>ask</code>, <code>push</code> or <code>merge</code> in <code>.guidebook/config.json</code></td><td>The owner, or the agent on the owner's request</td><td>Asks; the owner approves</td></tr>
       <tr><td>Remove <code>autoSubagents</code> or set it to anything but <code>true</code></td><td>Same</td><td>Asks</td></tr>
-      <tr><td>Delete the trust record (decision 16)</td><td>Same</td><td>Asks</td></tr>
+      <tr><td>Set the trust record's <code>autonomy</code> to the new level, or delete the record when the new level is <code>ask</code> (decisions 16, 31)</td><td>Same</td><td>Asks</td></tr>
       <tr><td>Remove the pasted allow lines</td><td>The owner only</td><td>Not needed for safety: the guard asks again in front of them</td></tr>
     </tbody>
   </table></div>
-  <p>Turning back is both the config change and the removal of the trust record; the confirmation text says so. With the record left in place, a later commit that sets <code>auto</code> in the config would bring it back on this clone unasked.</p>
+  <p>Turning back is both the config change and the trust record change; the confirmation text says so. With the record left at <code>auto</code>, a later commit that sets <code>auto</code> in the config would bring it back on this clone unasked. Since decision 31 a deleted record means <code>ask</code>, so turning back to <code>push</code> or <code>merge</code> lowers the record instead of deleting it.</p>
+  <p>Setup's auto offer changes two committed files, <code>.guidebook/config.json</code> and <code>.guidebook/setup.json</code>. It commits both to the setup pull request and watches CI again, or opens a new branch and pull request when the setup one is already merged (decision 36). The trust record is never committed.</p>
   <p>In a <code>bypassPermissions</code> session the guard blocks these writes too: the owner changes the config and deletes the trust record by hand (decision 26). The confirmation text and the autonomy skill say so.</p>
   <p>The change holds from the next tool call: the guard reads the config on every call and keeps no state.</p>
 </section>

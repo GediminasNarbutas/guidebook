@@ -81,11 +81,11 @@ A fourth autonomy level, `auto`, above `merge`. `guidebook:setup` offers it once
 
 - Done unasked: push, pull requests, merge after green CI, tag, release, deploy, workflow runs, publishing plan pages.
 - Never changes: force-push, pushing to the default branch and skipping checks are blocked at every level.
-- Still asked: destructive actions (deleting a remote ref, a release or a repository, archiving, secrets and variables), any write that could weaken branch protection or security settings, Claude settings, permissions and plugins, the autonomy setting, new dependencies and a missing secret. Under `bypassPermissions` only what the guard hook itself asks is blocked; dependencies, secrets and other instruction-only items are not enforced there.
-- This machine only: the config says `"autonomy": "auto"` and `<git folder>/guidebook/trust.json` holds `{ "autonomy": "auto" }`. A clone, a fork or another machine has no record and acts as `ask`.
+- Still asked: approving a pull request, a `gh` alias or extension, destructive actions (deleting a remote ref, a release or a repository, archiving, keys, secrets and variables), any write that could weaken branch protection or security settings, Claude settings, permissions and plugins, the autonomy setting, new dependencies and a missing secret. Under `bypassPermissions` only what the guard hook itself asks is blocked; dependencies, secrets and other instruction-only items are not enforced there.
+- This clone only: the config says the level and `<git folder>/guidebook/trust.json` grants it, `{ "autonomy": "auto" }`. The same holds for `push` and `merge`: the lower of the two files wins, and a clone, a fork or another machine has no record and acts as `ask`. Setup writes the record; a session with another repository acts at the lower of the two levels.
 - At `auto`, subagents act at `merge`. To give them `auto`, put `"autoSubagents": true` in the config and in the trust record.
 - Turn it on: say yes to setup's offer. The guard asks on both writes and you approve. In a `bypassPermissions` session it blocks them, so setup prints the line and the record and you write both.
-- Turn it back: set `autonomy` to `ask`, `push` or `merge` and delete the trust record.
+- Turn it back: set `autonomy` to `push` or `merge` and lower the trust record to match, or set `ask` and delete the record.
 
 Claude Code's own prompt stays until you paste these lines into `permissions.allow` in `.claude/settings.local.json`. The agent never writes that file. With the `gh api` and `gh repo edit` lines, a risky write the guard does not list gets no second prompt, so protect the default branch on the server.
 
