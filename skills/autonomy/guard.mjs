@@ -196,7 +196,7 @@ function tokenize(src, mode) {
 }
 
 // ---------------------------------------------------------------- findings
-// kind: deny | push | merge | tag (asked below auto) | destructive, unsure, firstpush (asked at every level)
+// kind: deny | push | merge | tag (asked below auto) | approve, destructive, unsure, firstpush (asked at every level)
 const F = (kind, action, label, extra = {}) => ({ kind, action, label, ...extra });
 
 const TEXT = new Set([
@@ -448,9 +448,8 @@ function parsePush(flags, pos, c, out) {
     out.push(F('destructive', 'ref-delete', 'Deleting a ref on a remote'));
   }
 
-  const defaultPush = (branch, deleting) => {
+  const defaultPush = (branch, deleting, r = remote || 'origin') => {
     if (deleting) { out.push(F('deny', 'default-branch-delete', 'Deleting the default branch')); return; }
-    const r = remote || 'origin';
     if (resolved && c.remoteHas(r, branch, target) === false) {
       out.push(F('firstpush', 'first-push',
         `The remote-tracking branch '${r}/${branch}' does not exist here, so this may be the first push of the default branch; the guard cannot confirm the remote lacks it`));
@@ -464,7 +463,43 @@ function parsePush(flags, pos, c, out) {
     out.push(F('unsure', 'retarget', 'An earlier part of this command changes where this push goes'));
   }
 
+  // without a refspec git follows its config: where to push, what, and whether to mirror
+  const followConfig = () => {
+    if (c.foreign && !target) return; // unsure already
+    const cfg = c.pushConfig(target);
+    if (!cfg) { unsure(); return; }
+    const all_ = (k) => [cfg[k] ?? []].flat();
+    const last = (k) => all_(k).at(-1);
+    const own = (k) => (usable ? last(`branch.${usable}.${k}`) : undefined);
+    const name = remote || own('pushremote') || last('remote.pushdefault') || own('remote') || 'origin';
+    const mirrored = last(`remote.${name}.mirror`);
+    if (mirrored !== undefined && !/^(false|no|off|0)$/i.test(mirrored)) out.push(F('deny', 'force-push', 'Pushing to a remote set to mirror'));
+    const dest = (to, deleting) => {
+      let d = to;
+      if (d === 'HEAD' || d === '@') { if (!usable) { unsure(); return; } d = usable; }
+      if (d.includes('*')) { out.push(F('deny', 'default-branch-push', 'Pushing a configured wildcard refspec (it includes the default branch)')); return; }
+      if (/^refs\/tags\//i.test(d)) { out.push(F('tag', 'tag', 'Pushing a configured tag')); return; }
+      const b = d.replace(/^(?:refs\/)?heads\//i, '');
+      if (defaults.has(b.toLowerCase())) defaultPush(b, deleting, name);
+      else if (deleting) out.push(F('destructive', 'ref-delete', 'Deleting a ref on a remote'));
+    };
+    const specs = all_(`remote.${name}.push`);
+    for (let spec of specs) {
+      if (spec.startsWith('^')) continue;
+      if (spec.startsWith('+')) { out.push(F('deny', 'force-push', 'Force-pushing (a configured + refspec)')); spec = spec.slice(1); }
+      if (spec === ':') { out.push(F('deny', 'default-branch-push', 'A configured matching push (it includes the default branch)')); continue; }
+      const ci = spec.indexOf(':');
+      const to = ci < 0 ? spec : spec.slice(ci + 1);
+      if (to) dest(to, ci === 0); else unsure();
+    }
+    if (specs.length) return;
+    const mode = String(last('push.default') ?? '').toLowerCase();
+    if (mode === 'matching') out.push(F('deny', 'default-branch-push', 'push.default matching (it includes the default branch)'));
+    else if ((mode === 'upstream' || mode === 'tracking') && own('merge')) dest(own('merge'), false);
+  };
+
   if (refs.length === 0) {
+    followConfig();
     if ((tags && !follow) || all || mirror) return;
     if (!usable) unsure();
     else if (defaults.has(usable.toLowerCase())) defaultPush(usable, false);
@@ -514,19 +549,19 @@ function parseTag(flags, pos, out) {
 const API_VAL = [S('XfFHqtp'), L('method field raw-field input header jq template preview cache hostname repo')];
 const API_REPO = /^(?:repos\/[^/]+\/[^/]+|repositories\/[^/]+)$/;
 const API_SENSITIVE = new RegExp('^(?:(?:repos/[^/]+/[^/]+|repositories/[^/]+)/(?:branches/.+/(?:protection|rename)'
-  + '|rulesets|vulnerability-alerts|automated-security-fixes|private-vulnerability-reporting|code-scanning|secret-scanning'
-  + '|actions/(?:permissions|secrets|variables)|environments|git/refs|contents|merges|pulls/[^/]+/merge|merge-upstream'
-  + '|collaborators|transfer|keys|hooks)|orgs/[^/]+/rulesets)(?:/|$)');
+  + '|rulesets|dependabot/secrets|codespaces/secrets|invitations|tags/protection|vulnerability-alerts|automated-security-fixes|private-vulnerability-reporting|code-scanning|secret-scanning'
+  + '|actions/(?:permissions|secrets|variables|oidc)|environments|git/refs|contents|merges|pulls/[^/]+/merge|merge-upstream'
+  + '|collaborators|transfer|keys|hooks))(?:/|$)');
+// a write anywhere outside a repository (orgs, user, teams, an unknown path) is sensitive
+const API_REPOS = /^(?:repos|repositories)(?:\/|$)/;
+const API_REVIEWS = /^(?:repos\/[^/]+\/[^/]+|repositories\/[^/]+)\/pulls\/[^/]+\/reviews(?:\/|$)/;
 const API_FIELD = /^(?:visibility|private|default_branch|archived)$|^security_and_analysis(?:\[|$)/i;
-const MUTATION = /\b(?:createRef|updateRefs?|deleteRef|createCommitOnBranch|mergeBranch|(?:create|update|delete)(?:BranchProtectionRule|RepositoryRuleset|Environment))\b/i;
+const MUTATION = /\b(?:createRef|updateRefs?|deleteRef|createCommitOnBranch|mergeBranch|archiveRepository|updateTeamsRepository|addPullRequestReview|submitPullRequestReview|(?:create|update|delete)(?:BranchProtectionRule|RepositoryRuleset|Environment))\b/i;
 const DELETE_MUTATION = /\bdelete[A-Z]\w*/;
 const EDIT_SENSITIVE = /^--(visibility|accept-visibility-change-consequences|enable-advanced-security|enable-secret-scanning|enable-secret-scanning-push-protection|default-branch)(=|$)/i;
 // scheme and host, /api/v3, query, extra slashes and case do not change which endpoint is called
 const apiPath = (v) => v.replace(/^[a-z]+:\/\/[^/]*(\/api\/v3)?/i, '').replace(/[?#].*$/, '')
   .replace(/\/+/g, '/').split('/').filter((x) => x !== '.').join('/').replace(/^\/|\/$/g, '').toLowerCase();
-// the top segments of GitHub's REST API: a write anywhere else is a path the guard cannot read
-const API_TOPS = new Set(('repos repositories orgs organizations user users teams enterprises gists notifications markdown projects '
-  + 'issues search installation app applications licenses gitignore emojis meta rate_limit').split(' '));
 // a path built at run time, or spelled so that it names another endpoint than it reads
 const unreadablePath = (w) => {
   const p = w.v.replace(/[?#].*$/, '').replace(/\{(owner|repo|branch)\}/g, 'x');
@@ -565,11 +600,21 @@ function parseApi(args, out) {
     return method === 'DELETE' || named ? risky() : plainWrite();
   }
   if (!write) return;
-  const sensitive = input || method === 'DELETE' || !target || unreadablePath(target) || !API_TOPS.has(path.split('/')[0])
+  const sensitive = input || method === 'DELETE' || !target || unreadablePath(target) || !API_REPOS.test(path)
     || methods.some((m) => m.dyn || !m.lit) || fields.some((f) => f.dyn) || extra.some((w) => !w.lit)
     || API_SENSITIVE.test(path) || (API_REPO.test(path) && fields.some((f) => API_FIELD.test(f.key)));
+  // a review that approves, or whose event is read from a file
+  if (API_REVIEWS.test(path) && fields.some((f) => f.key === 'event' && /^(approve$|@)/i.test(f.val))) {
+    out.push(F('approve', 'pr-approve', 'Approving a pull request'));
+  }
   return sensitive ? risky() : plainWrite();
 }
+
+// built-in commands: `gh help` and `gh help reference` of gh 2.104.0, plus their built-in aliases (cs, ext, rs, at).
+// `co` is left out: it is a default alias the owner can redefine
+const GH_BUILTIN = new Set(('agent-task alias api at attestation auth browse cache codespace cs completion config copilot discussion '
+  + 'ext extension extensions gist gpg-key help issue label licenses org pr preview project release repo rs ruleset run search secret '
+  + 'skill ssh-key status variable version workflow').split(' '));
 
 function parseGh(args, out) {
   const t = args.map((w) => w.v);
@@ -584,6 +629,7 @@ function parseGh(args, out) {
     p.push(a.toLowerCase());
   }
   const [g, verb, third] = p;
+  if (g && !GH_BUILTIN.has(g)) out.push(F('unsure', 'gh-alias', 'This gh command is not built in (an alias or extension), so the guard cannot tell what it runs'));
   // `new` is gh's alias of create for pr, release and repo
   const v = verb === 'new' && ['pr', 'release', 'repo'].includes(g) ? 'create' : verb;
   const has = (...names) => t.some((a) => names.includes(a.toLowerCase()));
@@ -594,7 +640,7 @@ function parseGh(args, out) {
       out.push(F('merge', 'pr-merge', 'Merging a pull request'));
       if (t.some((a) => /^--admin(=|$)/i.test(a))) out.push(F('deny', 'skip-checks', 'Merging with --admin (skips required checks)'));
     } else if (v === 'review' && (has('--approve', '-a') || t.some((a) => /^--approve=/i.test(a)))) {
-      out.push(F('merge', 'pr-approve', 'Approving a pull request'));
+      out.push(F('approve', 'pr-approve', 'Approving a pull request'));
     } else if (v === 'close' && scan(args, S('cR'), L('comment repo')).flags.some((f) => (f.long
       ? f.name === 'delete-branch' && f.value !== 'false' : f.name === 'd'))) {
       out.push(F('destructive', 'ref-delete', 'Closing a pull request and deleting its branch'));
@@ -641,7 +687,7 @@ function dangerous(raw, defaults) {
 }
 // outward words, for a command the guard did not resolve into a literal git or gh command
 const OUTWARD_TEXT = /\bpush\b|\bpr\s+merge\b|\bpr\s+review\b[^\n]*--approve|\brelease\s+(?:create|new)\b/i;
-const OUTWARD_KINDS = new Set(['push', 'merge', 'tag', 'destructive', 'firstpush', 'deny']);
+const OUTWARD_KINDS = new Set(['push', 'merge', 'approve', 'tag', 'destructive', 'firstpush', 'deny']);
 // consumers that only print or filter text: a pipe into one of them cannot run the text
 // [options that take a value, other allowed options]; any other option may run code (sort --compress-program, rg --pre)
 const GREP = ['ABCe', /^-[cvinlrEFwxHhoqs]+$/];
@@ -1036,6 +1082,8 @@ function evalSegment(words, c, depth, weak, out) {
         const argv = sp ? flattenStartProcess(rest) : rest;
         if (sp && argv.some((x) => x.dyn || isSplat(x))) out.push(F('unsure', 'splat', UNRESOLVED_ARGS));
         if (nm === 'git') parseGit(argv, c, out); else parseGh(argv, out);
+        // a word in another program's arguments (brew install gh jq) is not a gh alias call
+        if (!wrapper) for (let k = out.length - 1; k >= f0; k--) if (out[k].action === 'gh-alias') out.splice(k, 1);
         withWeak(out, f0, w2);
         if (['xargs', 'find', 'parallel'].includes(c0)) {
           out.push(F('unsure', 'piped-args', 'This push gets its arguments from another command', { weak: true }));
@@ -1082,6 +1130,7 @@ function decide(f, level) {
       decision = 'ask';
     } else if (f.kind === 'tag') reason = `${f.label} needs your approval below autonomy level 'auto' (${where}).`;
     else if (f.kind === 'destructive') reason = `${f.label} needs your approval at every autonomy level, as it can destroy something or weaken protection (${where}).`;
+    else if (f.kind === 'approve') reason = `${f.label} needs your approval at every autonomy level, as a merge may depend on it (${where}).`;
     else if (f.kind === 'firstpush') reason = `${f.label}, so it needs your approval at every autonomy level (${where}).`;
     else if (f.kind === 'unsure') reason = `${f.label}, so it needs your approval (${where}).`;
     else reason = `${f.label} needs your approval at ${where}.`;
@@ -1121,6 +1170,13 @@ export function classify(command, opts = {}) {
       const v = typeof curRaw === 'function' ? curRaw() : curRaw;
       return typeof v === 'string' && v ? v : null;
     }),
+    // git config as { key: values }; null when it cannot be read
+    pushConfig: (dir) => {
+      const k = `p:${dir || ''}`;
+      const raw = opts.pushConfig;
+      if (!(k in memo)) memo[k] = typeof raw === 'function' ? raw(dir) : raw === undefined ? {} : raw;
+      return memo[k];
+    },
     remoteHas: (r, b, dir) => {
       const k = `r:${dir || ''}\0${r}\0${b}`;
       if (!(k in memo)) memo[k] = typeof rhRaw === 'function' ? rhRaw(r, b, dir) : rhRaw === undefined ? true : rhRaw;
@@ -1151,7 +1207,7 @@ export function classify(command, opts = {}) {
   if (retarget || (unresolved && dangerous(text, c.defaults())) || (complex && gitText && dangerous(scan, c.defaults()))) {
     out.push(F('deny', 'unresolved-dangerous', 'A command the guard cannot resolve, carrying a force-push, default-branch push or skipped checks,'));
   } else if (complex && gitText && OUTWARD_TEXT.test(scan)
-    && !out.some((f) => ['push', 'merge', 'tag', 'firstpush', 'deny'].includes(f.kind))) {
+    && !out.some((f) => ['push', 'merge', 'approve', 'tag', 'firstpush', 'deny'].includes(f.kind))) {
     out.push(F('unsure', 'unresolved-outward', 'This command has an outward git or gh step the guard cannot resolve'));
   }
   let best = { decision: 'pass', action: null, reason: null };
@@ -1204,12 +1260,12 @@ export function readLevel(root, subagent = false) {
   }
 }
 
-// at most three git calls for the project and three for a target repository, 2 s each, no network
+// at most four git calls for the project and four for a target repository, 2 s each, no network
 function gitContext(root) {
   const calls = { p: 0, t: 0 };
   const run = (args, dir) => {
     const k = dir ? 't' : 'p';
-    if (calls[k] >= 3) return { ok: false, status: null, text: '' };
+    if (calls[k] >= 4) return { ok: false, status: null, text: '' };
     calls[k]++;
     try {
       const text = execFileSync('git', args, {
@@ -1226,6 +1282,16 @@ function gitContext(root) {
       const r = run(['for-each-ref', '--format=%(symref:short)', 'refs/remotes/origin/HEAD'], dir);
       if (!r.ok) return null;
       return r.text ? [r.text.replace(/^origin\//, '')] : [];
+    },
+    pushConfig: (dir) => {
+      const r = run(['config', '--list', '-z'], dir);
+      if (!r.ok) return null;
+      const cfg = Object.create(null);
+      for (const entry of r.text.split('\0').filter(Boolean)) {
+        const nl = entry.indexOf('\n');
+        (cfg[nl < 0 ? entry : entry.slice(0, nl)] ||= []).push(nl < 0 ? 'true' : entry.slice(nl + 1));
+      }
+      return cfg;
     },
     currentBranch: () => {
       const r = run(['rev-parse', '--abbrev-ref', 'HEAD']);

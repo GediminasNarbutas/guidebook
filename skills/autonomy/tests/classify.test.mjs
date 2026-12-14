@@ -439,7 +439,7 @@ ROWS.push(
   [ASKALL, 'gh co'],
   [ASKALL, 'gh co 12'],
   [ASKALL, 'gh -R o/r mything'],
-  ...['agent-task list', 'alias list', 'attestation verify a', 'auth status', 'browse', 'cache list', 'codespace list', 'cs list',
+  ...['agent-task list', 'attestation verify a', 'auth status', 'browse', 'cache list', 'codespace list', 'cs list',
     'completion -s bash', 'config get editor', 'copilot', 'discussion list', 'extension list', 'ext list', 'gist list', 'gpg-key list',
     'help', 'issue list', 'label list', 'licenses', 'org list', 'preview', 'project list', 'ruleset list', 'rs list', 'search repos x',
     'skill list', 'ssh-key list', 'status', 'version', '--version', '--help'].map((c) => [PASS, `gh ${c}`, {}, 'built-in']),
