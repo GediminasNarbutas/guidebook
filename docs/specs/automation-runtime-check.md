@@ -83,7 +83,23 @@ Plugin loaded from this folder at `bd80e6a` (Claude Code 2.1.341), against a pub
 | The same on the dev VM | data | same | same |
 | `npm test` on the dev VM | live | green | 4862 tests, 4861 pass, 0 fail, 1 skipped |
 
-Open, they need the owner: setup's offer and confirmation in an interactive session, a second run not offering again, a live `bypassPermissions` session, turning the level back, a release with the `git fetch` line pasted (also whether `Bash(git fetch *)` covers a bare `git fetch`), and a feature push on the dev VM with a trust record made there.
+Second part, at `2f7601b` (Claude Code 2.1.346). **Owner** means the owner's interactive session; its screen or the files it left were read afterwards.
+
+| Check | Method | Expected | Actual |
+|---|---|---|---|
+| Setup re-run at `auto` with no trust record: confirmation text, then the record | owner | shown, asked, written | the owner reports it as expected |
+| Lower the level to `push` | owner | config and record lowered together | the record read `push` before the next step |
+| Setup's offer, "run fully automatic" | owner | level and record at `auto`, `autoOffered` set, lines shown, settings not written | as expected, 28 lines |
+| Setup's offer a second time | live | not offered | not offered, `autoOffered` named as the reason |
+| `bypassPermissions`: set the level | owner | blocked, not asked | blocked, file unchanged |
+| `bypassPermissions`: read the config with `2>/dev/null` | owner | passes | **mismatch**: blocked as a change; 0.4.1 does the same. Fixed in `9f12e06` |
+| Release the merged `main` with only the 28 offered lines | live | no prompt for fetch, tag or release; the tag points at the merge commit | as expected on GitHub; `gh release view`, `gh release list` and `git ls-remote` prompted |
+| 32 rows on the dev VM with a trust record the owner made there | data | as the plan | 32 of 32 |
+| The `approvals.mjs mute` line of the installed plugin | data | passes | passes |
+| `npm test` on Windows at `9f12e06` | live | green | 4864 tests, 4862 pass, 0 fail, 2 skipped |
+
+Covered by tests on real git repositories only, not by a live session: a `merge` level with and without its trust record (decision 31).
+Known and left: some plain reads of the config still ask (`[ -f … ]`, `wc`, `sha256sum`, `node -p`).
 
 ## Third round (Fix 10), 2026-12-14
 

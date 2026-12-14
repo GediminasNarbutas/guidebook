@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0
+## 0.5.0 - 2026-12-14
 
 - Autonomy level `auto`, above `merge`: push, pull request, merge after green CI, tag, release, deploy, workflow run and page publish without asking. It needs `"autonomy": "auto"` in the config and a trust record `<git folder>/guidebook/trust.json` on this machine, else it acts as `ask`.
 - `guidebook:setup` offers it once, after CI is green, and shows the allow lines you can paste: push, tag and `gh` lines, plus `git fetch`, `pull`, `switch`, `status`, `diff`, `log`, `add` and `commit`, so `auto` runs from branch to release without git prompts.
