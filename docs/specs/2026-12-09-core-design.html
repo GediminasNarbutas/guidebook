@@ -150,7 +150,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
   <p class="muted">Core is the part every later piece builds on: standing rules, agents with model routing, workflow gates, an autonomy guard, context keeping, and the ECC and ponytail integration.</p>
   <div class="rules">
     <div class="rule"><span class="n">G1</span><p>Standing rules reach every session in every project and worktree with no per-project files.</p></div>
-    <div class="rule"><span class="n">G2</span><p>Work is routed by model: Fable plans (Opus if Fable is unavailable), Opus orchestrates and reviews, Sonnet codes, Haiku does simple actions, bugs go Opus analysis then Sonnet fix.</p></div>
+    <div class="rule"><span class="n">G2</span><p>Work is routed by model: Fable plans and does the senior pull request review (Opus if Fable is unavailable), Opus orchestrates and reviews, Sonnet codes, Haiku does simple actions, bugs go Opus analysis then Sonnet fix.</p></div>
     <div class="rule"><span class="n">G3</span><p>An agent never verifies its own output.</p></div>
     <div class="rule"><span class="n">G4</span><p>"If unsure, ask; never assume" is a standing rule, with answers recorded.</p></div>
     <div class="rule"><span class="n">G5</span><p>ECC skills and agents are used wherever one applies; the mapping lives in one place.</p></div>
@@ -453,7 +453,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     <li>State lives on disk: plan checkboxes, decisions, open questions. Nothing important exists only in conversation.</li>
     <li><code>position.mjs</code> computes the position block at SessionStart from disk: branch, dirty or clean, current milestone, first unchecked task, number of open questions. Capped at 1,500 characters. No handoff file, no PreCompact hook.</li>
     <li>Rule: compact at phase boundaries (after a gate, before a new milestone), following ECC's strategic-compact suggestion.</li>
-    <li>Token saving: rules under 10k with detail in on-demand skills, wide reading in subagents, Haiku for chores, reviewers once per milestone.</li>
+    <li>Token saving: rules under 10k with detail in on-demand skills, wide reading in subagents, Haiku for chores, reviewers once per milestone and once per pull request.</li>
   </ul>
 </section>
 

@@ -26,6 +26,7 @@ Guidebook's own agents plan, code, run chores, review gates and analyse bugs. Th
 | Review a UI framework | `ecc:react-reviewer`, `ecc:vue-reviewer`, `ecc:flutter-reviewer` | agent |
 | Review a Python web framework | `ecc:django-reviewer`, `ecc:fastapi-reviewer` | agent |
 | Review SQL, schema or migrations | `ecc:database-reviewer` | agent |
+| Senior pull request review of a diff | `ecc:code-review` | command |
 | Security review of a diff | `ecc:security-reviewer` | agent |
 | Security checklist while writing code | `ecc:security-review` | skill |
 | End-to-end tests and browser journeys | `ecc:e2e-runner` | agent |
@@ -46,4 +47,5 @@ Guidebook's own agents plan, code, run chores, review gates and analyse bugs. Th
 - The `*-build-resolver` agents are used only when the build is broken and `guidebook:implementer` has failed on it twice. Then `guidebook:gate-reviewer` reviews the result as usual.
 - Pick one reviewer per language touched, once per milestone, on the milestone diff.
 - A specialist's findings go to the gate. The gate reviewer decides what blocks.
+- `ecc:code-review` is a technique the Fable senior reviewer loads inside `guidebook:gate-reviewer` (`guidebook:model-routing`, Pull request review). It never stands in for the gate.
 - No ECC planner and no generic code reviewer stands in for `guidebook:planner` or `guidebook:gate-reviewer`.

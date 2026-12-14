@@ -1,6 +1,6 @@
 # Guidebook learning loop: build plan
 
-> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-12-learning-design.md` · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23, main-session decisions 24 and 25 · in progress: 0.5.0 is on `main`, M3 closed, M4 next
+> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-12-learning-design.md` · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26, main-session decisions 24 and 25 · in progress: 0.5.0 is on `main`, M3 closed, M4 next
 
 Goal: one skill, `guidebook:learning`, in one folder, `skills/learning/`, released as 0.6.0 after 0.4.0 (visibility) and 0.5.0 (automation). A project keeps a lessons file; a lesson becomes rule text only after the owner's recorded approval, through a pull request and the normal gate; tests pin the safeguards; one hook reminds the session to record lessons (decision 3). The plan builds the design and nothing more.
 
@@ -52,7 +52,7 @@ An agent never verifies its own output. Haiku touches no safeguard text, no test
 
 ## Open questions for the owner
 
-None. LQ1 to LQ15 are decisions 1 to 15. The design approval is decision 16. The answers of 2026-12-14 are decisions 17 to 23; decisions 24 and 25 are the main session's.
+None. LQ1 to LQ15 are decisions 1 to 15. The design approval is decision 16. The answers of 2026-12-14 are decisions 17 to 23 and 26; decisions 24 and 25 are the main session's.
 
 ## Tasks
 
@@ -124,6 +124,7 @@ Roles: Opus (main session, `guidebook:gate-reviewer`, `ecc:security-reviewer`); 
 ### M5 Release and install (push and pull request go unasked in this repository, decision 23; merge, tag, release and publish ask first)
 
 - [ ] Version `0.6.0` in `.claude-plugin/plugin.json` and `package.json`; set the release date on the `## 0.6.0` heading in `CHANGELOG.md`. Done: `claude plugin validate .` and `npm test` pass.
+- [ ] Three pull request reviews (decision 26) on the diff from `main` to HEAD: a senior engineer on Fable (Opus if unavailable) through `guidebook:gate-reviewer` with `ecc:code-review`, a mid to senior engineer on Opus through `guidebook:gate-reviewer`, a senior security expert on Opus through `ecc:security-reviewer`. HIGH and CRITICAL go through the failure loop. Done: no HIGH or CRITICAL finding open; MEDIUM and LOW fixed or listed in the pull request.
 - [ ] Push the remaining commits and open a ready pull request to `main`; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.
 - [ ] Merge the pull request after the owner approves; watch CI on `main` to green.
 - [ ] Tag `guidebook--v0.6.0` on `main` and push the tag, only after CI is green on `main`.
@@ -162,6 +163,7 @@ Source of the piece: the owner's approved core design, `docs/specs/2026-12-09-co
 23. 2026-12-14, owner, autonomy level of this repository on the Windows PC: "push". Pushing `feat/learning` and opening the pull request need no further question there; merge, tag, release and each published page still do. Other clones stay at `ask`.
 24. 2026-12-14, main session (not the owner's): the pinned phrases are typed a second time in `tests/safeguards.test.mjs`, so that dropping one from `PINS` is red; this replaces "no phrase is typed twice" in M2.
 25. 2026-12-14, main session (not the owner's): without `decisionsPath`, decisions are read from the `## Decisions` section of the plan `planPath` names and of every `*.plan.md` in the same folder, so a project that switches `planPath` per piece keeps its closed lessons closed.
+26. 2026-12-14, owner, citing L1, three reviews before a pull request opens: "Update code review rule: when pr is prepared, run 1 agent as a senior engineer with fable (or opus if unavailable), 1 advanced mid/senior level engineer with opus, and a senior security expert on opus", and on the shown wording: "Change senior fable to use ecc:code-review". Standing rule 3 gains the senior pull request review for Fable, rule 5 gains the three reviews, and `guidebook:model-routing` gains the section "Pull request review" with its table, the Fable row and the fallback. Lengths before and after: `skills/model-routing/SKILL.md` 2,489 to 3,938 of 6,000; `skills/standing-rules/core.md` 5,395 to 5,551 of 7,000.
 
 Planner decisions (2026-12-12, not the owner's):
 
