@@ -398,3 +398,49 @@ test('git lookups share one time limit under the hook timeout; what is unread is
   assert.equal(late('git push --force origin f').decision, 'deny');
   assert.equal(late('npm test').decision, 'pass');
 });
+
+// the Bash tool keeps the folder an earlier call left it in
+const FROM = [
+  [['.claude'], ['echo {} > settings.local.json', 'cp x s*.json', 'cd . && cp x settings.json'], 'cat settings.local.json'],
+  [['.git', 'guidebook'], ['echo {} > trust.json', 'cp x t*.json', 'rm trust.json'], 'cat trust.json'],
+  [['.guidebook'], ['echo {} > config.json', 'sed -i s/a/b/ config.json', 'git checkout -- config.json'], 'cat config.json'],
+];
+
+test('a protected file named from the folder an earlier call left is asked, reads pass', { skip }, () => {
+  for (const level of LEVELS) {
+    const d = repo(level);
+    for (const [folder, writes, read] of FROM) {
+      const cwd = join(d, ...folder);
+      for (const tool of ['Bash', 'PowerShell']) {
+        for (const c of writes) assert.equal(sh(cwd, c, {}, tool).decision, 'ask', `${level} ${tool} ${folder} ${c}`);
+        assert.equal(sh(cwd, read, {}, tool).decision, 'pass', `${level} ${tool} ${folder} ${read}`);
+      }
+    }
+    for (const c of ['git diff settings.local.json', 'git status']) assert.equal(sh(join(d, '.claude'), c).decision, 'pass', c);
+    assert.equal(sh(join(d, '.guidebook'), 'git diff config.json').decision, 'pass');
+    assert.equal(sh(join(d, 'src'), 'echo x > config.json').decision, 'pass');
+  }
+});
+
+test('the same command is judged again from another folder', { skip }, () => {
+  const d = repo();
+  assert.equal(sh(d, 'echo x > trust.json').decision, 'pass');
+  assert.equal(sh(join(d, '.git', 'guidebook'), 'echo x > trust.json').decision, 'ask');
+  assert.equal(sh(d, 'echo x > trust.json').decision, 'pass');
+});
+
+test('git add of the config and cd or git diff reads pass; patch and edit adds ask', { skip }, () => {
+  const f = '.guidebook/config.json';
+  for (const level of LEVELS) {
+    const d = repo(level);
+    for (const tool of ['Bash', 'PowerShell']) {
+      for (const c of [`git add ${f}`, `git add -f -v ${f}`, `git add -A -- ${f}`, 'cd .guidebook && cat config.json',
+        'cd .guidebook; cat config.json | jq .',
+        'git diff .claude/settings.local.json']) assert.equal(sh(d, c, {}, tool).decision, 'pass', `${level} ${tool} ${c}`);
+      for (const c of [`git add -p ${f}`, `git add --patch ${f}`, `git add -e ${f}`, `git add -i ${f}`, `git add -Ap ${f}`,
+        `git add --edit ${f}`, `git add --inter ${f}`, `git add ${f} > ${f}`, 'cd .guidebook && git add -p config.json',
+        'cd .guidebook && cat config.json > x', 'cd .guidebook && cat config.json && cp x config.json',
+        'cd .guidebook && cat $(cp x config.json)']) assert.equal(sh(d, c, {}, tool).decision, 'ask', `${level} ${tool} ${c}`);
+    }
+  }
+});

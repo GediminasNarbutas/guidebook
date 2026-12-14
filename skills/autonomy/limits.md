@@ -7,4 +7,5 @@
 - The subagent rule rests on `agent_id`, observed, not documented.
 - Mentions in a plain command (`echo`, a commit message) are ignored.
 - Only shells and the four edit tools are watched.
-- Not caught: a protected name built inside interpreter code (`node -e`, `python -c`), and `git checkout`, `restore`, `stash` or `reset` bringing back an old config.
+- Not caught: a protected name built inside interpreter code (`node -e`, `python -c`), and `git checkout`, `stash` or `reset` that does not name the file (it can bring back an old config, which grants only what the trust record grants).
+- Not caught: a whole-folder copy (`cp -r`, `rsync`) over `.claude` or `.guidebook`, and PowerShell `*/config.json` wildcards.

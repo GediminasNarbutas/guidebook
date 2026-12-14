@@ -9,7 +9,7 @@
 // the session project's and the cwd repository's level wins. A subagent gets merge at auto unless "autoSubagents"
 // is true in both files. Under bypassPermissions, what auto would still ask is denied.
 import { readFileSync, existsSync, realpathSync } from 'node:fs';
-import { basename, dirname, join, resolve, posix } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, posix } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SAFE_GIT_ARGS } from '../setup/detect.mjs';
@@ -645,7 +645,10 @@ function parseApi(args, out) {
     if (/\benablePullRequestAutoMerge\b/i.test(queries)) {
       out.push(F('merge', 'pr-merge', 'Enabling auto-merge on a pull request'));
       // every mutation takes `input:`; with no other one this is a merge and nothing more
-      const calls = queries.match(/\w+(?=\s*\(\s*input\s*:)/g) || [];
+      // strings, then comments and commas, which GraphQL ignores: none of them may hide a call
+      const calls = fields.filter((f) => f.key === 'query')
+        .map((f) => f.val.replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|#[^\n\r]*|,/g, ' '))
+        .join('\n').match(/\w+(?=\s*\(\s*input\s*:)/g) || [];
       if (method !== 'DELETE' && !named && calls.length && calls.every((n) => /^enablePullRequestAutoMerge$/i.test(n))) return;
     }
     return method === 'DELETE' || named ? risky() : plainWrite();
@@ -1418,9 +1421,10 @@ export function isConfigPath(file, cwd) {
 
 // Files a shell command may only read without approval. dir: the text cannot involve the file without it;
 // refers: one part of the command names it; apart: the folder and the file are named in different places.
-// gitReads: git diff, show, log, status and blame of it are reads
+// gitReads: matches a part whose git diff, show, log, status and blame are reads; gitAdds: so is git add
 const CONFIG_FILE = {
-  gitReads: true,
+  gitReads: /(?:)/,
+  gitAdds: true,
   dir: /\.guidebook/,
   refers: /\.guidebook\/config\.json|\.guidebook\/?[^\s]{0,40}[*?[$]/,
   apart: (t) => t.includes('config.json') || /\.guidebook[^\s]{0,40}[*?[$]/.test(t),
@@ -1434,6 +1438,7 @@ const CLAUDE_DIR = /\.claude(?![\w-])/;
 const CLAUDE_FILES = [
   {
     dir: CLAUDE_DIR,
+    gitReads: /\.claude\/settings\.local\.json/,
     refers: /\.claude\/(?:settings[^\s/]*\.json|[^\s/]{0,40}[*?[$])/,
     apart: (t) => /(^|[\s/=>'"])settings[^\s/]*\.json/.test(t),
   },
@@ -1452,18 +1457,21 @@ function runsPluginScript(chunk) {
     && !/[<>]|\.claude(?![\w-])/.test(chunk.slice(m[0].length));
 }
 
-// every command only reads and nothing is redirected or substituted, in both shells: any > is quoted text
+// every command only reads or changes folder, and nothing is redirected or substituted, in both shells: any > is quoted text
 // (bat, less and more are left out: they can run a pager or command)
 const PURE_READERS = new Set([...READERS].filter((r) => !['bat', 'less', 'more'].includes(r)));
 const pureRead = (command) => ['bash', 'ps'].every((mode) => {
   const { segments, subs, redirects } = tokenize(command, mode);
-  return !redirects && !subs.length && segments.every((s) => s[0].lit && PURE_READERS.has(exeName(s[0].v)));
+  return !redirects && !subs.length && segments.every((s) => s[0].lit && (PURE_READERS.has(exeName(s[0].v)) || CD.has(exeName(s[0].v))));
 });
 
 const GIT_READ = /^\s*git(?:\.exe)?(?:\s+(?:--no-pager|-c\s+\S+))*\s+(?:diff|show|log|status|blame)(?=\s|$)/;
+const GIT_ADD = /^\s*git(?:\.exe)?(?:\s+(?:--no-pager|-c\s+\S+))*\s+add(?=\s|$)/;
+// -p, -i and -e, also combined or as long options: they can change what is staged by hand
+const BY_HAND = /\s(?:-[a-z]*[pie]|--[pie])/;
 
 // true when a shell command names the file and is not clearly a pure read (or, with runs, a plugin script run)
-function writesTo(command, { dir, refers, apart, runs, gitReads }) {
+function writesTo(command, { dir, refers, apart, runs, gitReads, gitAdds }) {
   let text = String(command).toLowerCase().replace(/\\/g, '/').replace(/\/(\.\/)+/g, '/');
   if (!dir.test(text)) return false;
   if (runs) text = text.replace(/\s2>&1(?![\w&])/g, '');
@@ -1473,7 +1481,8 @@ function writesTo(command, { dir, refers, apart, runs, gitReads }) {
     const ch = part.replace(/['"]/g, '').replace(/\/+/g, '/');
     if (!refers.test(ch)) continue;
     found = true;
-    if (gitReads && GIT_READ.test(ch) && !/>|\s--ou/.test(ch)) continue; // --output writes
+    if (gitReads?.test(ch) && GIT_READ.test(ch) && !/>|\s--ou/.test(ch)) continue; // --output writes
+    if (gitAdds && GIT_ADD.test(ch) && !BY_HAND.test(ch) && !/>/.test(ch)) continue;
     const first = ch.split(/[\s\u200b]+/).find((x) => x) || '';
     if (!READERS.has(exeName(first)) || /[>]/.test(ch)) return true;
   }
@@ -1541,7 +1550,9 @@ function spell(command, mode, depth, found, at = { dir: '', stack: [] }) {
     const line = (vs, ts) => [...vs.map(requote), ...ts.map((t) => `> ${requote(t)}`)].join(' ');
     found.lines.push(line(values, targets.map(unglob)));
     // the same command with its paths seen from the folder a cd entered
-    const here = at.dir ? words.map((w, i) => (i ? unglob(inDir(at.dir, w.v)) : values[0])) : [];
+    // a read or add subcommand of git is not a path
+    const verb = (i) => i === 1 && exeName(values[0]) === 'git' && /^(diff|show|log|status|blame|add)$/.test(values[1]);
+    const here = at.dir ? words.map((w, i) => (i && !verb(i) ? unglob(inDir(at.dir, w.v)) : values[i && 1])) : [];
     if (at.dir) found.lines.push(line(here, targets.map((t) => unglob(inDir(at.dir, t)))));
     enter(at, words.map((w) => w.v));
     const names = values.map(exeName);
@@ -1557,25 +1568,32 @@ function spell(command, mode, depth, found, at = { dir: '', stack: [] }) {
   return found;
 }
 let spelled = { command: null };
-function spellings(command) {
-  if (spelled.command !== command) {
-    const [a, b] = ['bash', 'ps'].map((mode) => spell(command, mode, 0, { lines: [], pathspec: false }));
-    spelled = { command, texts: [command, a.lines.join('\n'), b.lines.join('\n')], pathspec: a.pathspec || b.pathspec };
+// start: the folder below the project that an earlier call left the shell in
+function spellings(command, start) {
+  if (spelled.command !== command || spelled.start !== start) {
+    const [a, b] = ['bash', 'ps'].map((mode) => spell(command, mode, 0, { lines: [], pathspec: false }, { dir: start, stack: [] }));
+    spelled = { command, start, texts: [command, a.lines.join('\n'), b.lines.join('\n')], pathspec: a.pathspec || b.pathspec };
   }
   return spelled;
 }
-const writesFile = (command, file) => {
+const writesFile = (command, file, start = '') => {
   const c = String(command);
   if (pureRead(c)) return false;
-  const { texts, pathspec } = spellings(c);
+  const { texts, pathspec } = spellings(c, start);
   return (file === CONFIG_FILE && pathspec) || texts.some((t) => writesTo(t, file));
 };
-export const referencesConfig = (command) => writesFile(command, CONFIG_FILE);
-const commandReason = (command) => {
-  if (referencesConfig(command)) return CONFIG_REASON;
-  if (writesFile(command, TRUST_FILE)) return TRUST_REASON;
-  return CLAUDE_FILES.some((f) => writesFile(command, f)) ? CLAUDE_REASON : null;
+export const referencesConfig = (command, start) => writesFile(command, CONFIG_FILE, start);
+const commandReason = (command, start) => {
+  if (referencesConfig(command, start)) return CONFIG_REASON;
+  if (writesFile(command, TRUST_FILE, start)) return TRUST_REASON;
+  return CLAUDE_FILES.some((f) => writesFile(command, f, start)) ? CLAUDE_REASON : null;
 };
+// cwd as written from the project root; '' at the root or outside it (never absolute: a project under
+// ~/.claude/plugins would ask on everything)
+function below(root, cwd) {
+  const rel = relative(root, resolve(cwd));
+  return isAbsolute(rel) || /^\.\.([\\/]|$)/.test(rel) ? '' : rel.replace(/\\/g, '/');
+}
 
 // lower case, forward slashes, no trailing dots, spaces or :stream in a name: Windows opens the same file
 const flatPath = (p) => p.replace(/\\/g, '/').replace(/\/+/g, '/').toLowerCase().split('/')
@@ -1644,7 +1662,7 @@ export function run(raw, deps = {}) {
       if (LEVELS.indexOf(other.level) < LEVELS.indexOf(info.level)) info = other;
     }
     const { level, missing } = info;
-    const guarded = commandReason(command);
+    const guarded = commandReason(command, below(root, cwd));
     const judge = (at) => (deps.classify || classify)(command, { level: at, cwd, ...gitContext(root, clock) });
     const res = judge(level);
     if (res.decision === 'deny') return format('deny', res.reason);

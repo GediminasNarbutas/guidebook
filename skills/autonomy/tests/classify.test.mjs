@@ -483,6 +483,11 @@ ROWS.push(
   [ASKALL, "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: 1}) { clientMutationId } }'"],
   [MERGY, "gh api graphql -f query='mutation($id:ID!){ enablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }' -F id=x"],
   [TAGGY, "gh api graphql -f query='mutation { a: enablePullRequestAutoMerge(input: {}) { clientMutationId } b: createIssue(input: {}) { clientMutationId } }'"],
+  // commas and comments are not significant in GraphQL, so they hide no second mutation
+  ...[',', ' # x\n', ' ,# ( "\n ,'].map((gap) => [TAGGY,
+    `gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { x } createIssue(${gap}input: {}) { x } }'`]),
+  [TAGGY, "gh api graphql -f query='mutation { a: enablePullRequestAutoMerge(input: {body: \"#\"}) { x } createIssue(input: {}) { x } }'"],
+  [MERGY, "gh api graphql -f query='mutation { enablePullRequestAutoMerge(,input: {commitBody: \"a(input: 1)\"}) { x } }'"],
   // update-branch --rebase rewrites the branch
   [ASKALL, 'gh pr update-branch 5 --rebase'],
   [TAGGY, 'gh pr update-branch 5'],
