@@ -8,5 +8,6 @@
   "access": "private",
   "approvalSuggest": 10,
   "ping": true,
-  "autoSubagents": false
+  "autoSubagents": false,
+  "lessonRemind": true
 }

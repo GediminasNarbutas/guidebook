@@ -1,11 +1,11 @@
 ---
 name: workflow
-description: Load when starting or resuming work, closing a milestone, briefing a subagent, committing, hitting repeated failures, or deciding whether to interrupt the owner. Holds the resume procedure, the gate, the failure loop, the stop conditions, the briefing template and the git conventions.
+description: Load when starting or resuming work, closing a milestone, briefing a subagent, committing, hitting repeated failures, or deciding whether to interrupt the owner. Holds the resume procedure, gate, failure loop, stop conditions, briefing template, git conventions.
 ---
 
 # Workflow
 
-The plan file is the record of progress. Position comes from disk, never from memory.
+The plan file records progress. Position comes from disk, never from memory.
 
 ## Resume (start of every session)
 1. `git status`, `git log --oneline -15`.
@@ -20,42 +20,44 @@ Delegate the first unchecked task (`guidebook:model-routing`), verify, commit.
 ## The gate (six points, all required)
 A milestone closes only when:
 1. Every task is ticked in the plan.
-2. Lint, typecheck and tests pass: the `check` command when it is set.
-3. The milestone's acceptance checks pass, including runtime verification: the real app was driven, results compared with expectations, screenshots where there is a UI.
-4. `guidebook:gate-reviewer` reports no HIGH or CRITICAL finding.
+2. Lint, typecheck and tests pass: the `check` command when set.
+3. The acceptance checks pass, including runtime verification: the real app was driven, results compared with expectations, screenshots for a UI.
+4. `guidebook:gate-reviewer` and `ecc:security-reviewer` report no HIGH or CRITICAL finding.
 5. Docs are updated and the changelog has an entry.
 6. Plan pages are current before the merge; the artifact is published after it per the level, or shown behind (`guidebook:visibility`).
 
-Then commit `mN: <summary>`. Tags and pushes follow the level in `guidebook:autonomy`. Resume never depends on a tag.
+Then commit `chore(mN): <summary>`. Tags and pushes follow the level in `guidebook:autonomy`. Resume never depends on a tag.
 
 ## Until the goal is met
-A task is done when its goal is met and proven, not when the code is written. Run this loop without asking the owner:
+A task is done when its goal is met and proven, not when the code is written. Run this loop unasked:
 1. Implement. Run the checks.
-2. A check fails: fix it. A trivial cause goes straight back to `guidebook:implementer`. Anything else goes to `guidebook:bug-analyst` for the root cause and a fix plan, then to `guidebook:implementer`, then to review: the main session reads the diff and runs the checks; `guidebook:gate-reviewer` at the gate.
-3. After a push, watch CI/CD to its result; it closes only when CI is green. Merge only after CI is green on the pull request. A red run goes back to step 2.
-4. The same fix fails twice: move it up one model tier (`guidebook:model-routing`). It fails a third time: stop repeating it and ask `guidebook:bug-analyst` for a different approach.
+2. A check fails: fix it. A trivial cause goes back to `guidebook:implementer`; anything else to `guidebook:bug-analyst` for the root cause and a fix plan, then `guidebook:implementer`, then review: the main session reads the diff and runs the checks, the gate reviewers at the gate.
+3. After a push, watch CI/CD to its result; it closes only when green. Merge only after CI is green on the pull request and its senior review has no HIGH or CRITICAL finding open. A red run goes back to step 2.
+4. The same fix fails twice: move it up one model tier (`guidebook:model-routing`). A third failure: stop repeating it; ask `guidebook:bug-analyst` for a different approach.
 5. Repeat until green everywhere, verify at runtime, move on.
 
 Limits, so the loop always ends:
-- Three bug-analysis rounds on one issue with the same check still failing count as no alternative left.
-- A failure caused by a shortage of memory, CPU, disk or ports, or by a CI service outage, is not a failed fix. Wait, then retry the same step. Still failing after three waits: it is a blocker.
+- Three bug-analysis rounds on one issue, the same check still failing, count as no alternative left.
+- A failure from a shortage of memory, CPU, disk or ports, or a CI service outage, is not a failed fix: wait, then retry; still failing after three waits, it is a blocker.
 
 ## Instructions follow behaviour
-A changed behaviour updates agent files, skills, README, examples and comments in the same commit: grep for the old wording. History lives in git and the changelog.
+Changed behaviour updates agent files, skills, README, examples and comments in the same commit: grep for the old wording. History lives in git and the changelog.
 
 ## Briefing a subagent
 A subagent starts with no context. Its prompt has:
 - Task: the plan line, quoted verbatim.
-- Files: exact paths to read and to change.
-- Base commit (gate review only): the commit the milestone started from. The reviewer reads the diff from it to HEAD.
+- Files: exact paths to read and change.
+- Base (any review): milestone start or last reviewed commit; a pull request: `origin/<default branch>...HEAD`.
 - Acceptance: the checks that must pass, and the commands.
 - Rules: the project's hard rules that apply.
 - Time budget: expected minutes and the limit, two to three times that (rule 17).
 - "Report, do not guess": on a missing fact, a new dependency or a judgement call, stop and report.
-- Commands: every command carries a description of what it does (rule 16).
+- Commands: every command carries a description (rule 16).
 - Autonomy: at `auto` a subagent acts at `merge` unless `autoSubagents` is on for this machine, and never grants itself; else the main session runs the outward step, or the owner approves.
 - Plan commit: a plan change carries its page (`guidebook:visibility`).
 - Safety hook: when it asks for facts, answer from the quoted task and retry.
+- Lessons: report a candidate with its evidence; do not write the lessons file.
+- Report: conclusion first, at most 25 lines.
 Check the report against the task.
 
 ## Git
@@ -63,10 +65,10 @@ Check the report against the task.
 - One branch per piece of work, named `<type>/<short-description>`, cut from an up-to-date default branch. Never name a branch after a version.
 - Never commit to the default branch. Never force-push or rewrite pushed history.
 - Small commits are fine, none with failing checks except `wip`.
-- Run the full checks locally before any push. A push is not a way to find out whether tests pass.
+- Run the full checks locally before any push; never push to find out whether tests pass.
 - Never commit secrets, generated output or local environment files.
-- Link issues with `Refs #N` in commits and `Closes #N` in the pull request description.
-- After a merge, delete the local branch and its worktree once every commit is confirmed to be kept.
+- Link issues with `Refs #N` in commits and `Closes #N` in the pull request.
+- After a merge, delete the local branch and worktree once all commits are confirmed kept.
 
 ## Stop and ask
 Interrupt the owner only for:
@@ -84,6 +86,6 @@ On one of the last two:
 1. Write the blocker into the plan under "Blockers": what failed, what was tried, the options left.
 2. Commit as `wip(mN): blocked - <reason>`.
 3. Report to the owner with the options.
-Without a plan file, put the blocker in the report and commit as `wip: blocked - <reason>`.
+Without a plan file, the blocker goes in the report; commit as `wip: blocked - <reason>`.
 
-Stop for nothing else. A failing test, a red CI run or a review finding is the next step of the loop, not a reason to report. While a background job runs, do the next independent step. A wait always has a wake-up: a notification, a monitor or a scheduled check.
+Stop for nothing else: a failing test, a red CI run or a review finding is the loop's next step, not a reason to report. While a background job runs, do the next independent step. A wait always has a wake-up: a notification, a monitor or a scheduled check.

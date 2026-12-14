@@ -2,6 +2,8 @@
 
 A Claude Code plugin that shares agent rules, model routing, workflow gates and an autonomy guard across every project, and shows project state: a harness map, plan pages and a local panel.
 
+Every milestone gate has two reviewers in parallel: a mid to senior engineer (Opus) and a senior security expert (Opus). Once a pull request is open, a senior engineer (Fable, Opus if unavailable) reviews the whole of it; see `skills/model-routing`.
+
 ## Install
 
 ```
@@ -138,6 +140,17 @@ Estimates and limits: before a run expected to take over about a minute, the age
 - Artifact: after a plan merges to the default branch, the agent publishes the plan page as a private artifact, once you approve, or unasked at `auto`. You share it; the agent cannot. The slug and address are committed once in `.guidebook/artifacts.json`. The published version and hash are per machine, not committed.
 - Panel: on request, the agent starts a local, read-only page on 127.0.0.1 (default port 4519) and gives you its address. It exits after 30 minutes without a request. Per machine; nothing is committed.
 
+## Lessons
+
+A lesson is a short record of something that went wrong, with its evidence: a fix that failed twice, a HIGH or CRITICAL review finding, or your correction.
+
+- Where: `docs/LESSONS.md` in the project, committed. The main session writes it; a subagent only reports a candidate. You can dictate one in chat.
+- Check: `skills/learning/lessons.mjs check` fails on secrets, personal data, web addresses, hidden characters, wording that orders an agent, a format error (any extra line in a lesson included) or a limit. It prints the kind and the line, never the text. A lesson is closed by a decision that cites it, read from `decisionsPath` in `.guidebook/config.json`, else from the `## Decisions` section of the plan and of every `*.plan.md` beside it.
+- From lesson to rule: at a milestone gate the agent shows you the lesson, its evidence, the exact change and its length. You choose "Approve", "Approve with my wording", "Reject" or "Later". Rule text changes only after your recorded decision, through a pull request and the normal gate, at every autonomy level.
+- Never loosened: the autonomy rules, the always-blocked list, GateGuard, the no-attribution rule, permission prompts and "ask, do not assume". Tests pin their wording, so a removed or changed safeguard turns the checks red; the gate reviewer catches an exception added beside it.
+- Sharing: a general lesson reaches this plugin only when you start a session in the guidebook repository. It is rewritten without project, machine or personal names first. Nothing is sent by itself.
+- Reminder: after a milestone commit (`chore(m1): ...`) or a blocked one (`wip(m1): blocked ...`) a hook reminds the agent to record lessons. It prints a fixed text and a count, never lesson text. `lessonRemind: false` in `.guidebook/config.json` turns it off.
+
 ## Docs
 
 - Design: [docs/specs/2026-12-09-core-design.md](docs/specs/2026-12-09-core-design.md)
@@ -146,4 +159,6 @@ Estimates and limits: before a run expected to take over about a minute, the age
 - Visibility plan: [docs/plans/visibility.plan.md](docs/plans/visibility.plan.md)
 - Full automation design: [docs/specs/2026-12-12-automation-design.md](docs/specs/2026-12-12-automation-design.md)
 - Full automation plan: [docs/plans/automation.plan.md](docs/plans/automation.plan.md)
+- Learning design: [docs/specs/2026-12-12-learning-design.md](docs/specs/2026-12-12-learning-design.md)
+- Learning plan: [docs/plans/learning.plan.md](docs/plans/learning.plan.md)
 - Example configs: [examples/README.md](examples/README.md)

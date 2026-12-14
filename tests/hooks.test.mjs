@@ -23,7 +23,7 @@ test('hooks.json parses and has a description', () => {
 
 test('every script path after ${CLAUDE_PLUGIN_ROOT}/ exists', () => {
   const all = commands();
-  assert.equal(all.length, 8);
+  assert.equal(all.length, 9);
   for (const h of all) {
     assert.equal(h.type, 'command');
     const m = /\$\{CLAUDE_PLUGIN_ROOT\}\/([^"\s]+)/.exec(h.command);
@@ -67,9 +67,18 @@ test('PermissionRequest and the approvals PostToolUse group use the PreToolUse m
   assert.equal(approvals[0].matcher, h.PreToolUse[0].matcher);
 });
 
+test('PostToolUse has a third group, matcher Bash|PowerShell, one command, running learning/remind.mjs', () => {
+  const post = load().hooks.PostToolUse;
+  assert.equal(post.length, 3);
+  const remind = post.filter((g) => g.hooks.some((x) => /learning\/remind\.mjs"$/.test(x.command)));
+  assert.equal(remind.length, 1);
+  assert.equal(remind[0].matcher, 'Bash|PowerShell');
+  assert.equal(remind[0].hooks.length, 1);
+  assert.equal(remind[0].hooks[0].timeout, 10);
+});
+
 test('PostToolUse has a second group, matcher Bash|PowerShell, running status.mjs notice', () => {
   const post = load().hooks.PostToolUse;
-  assert.equal(post.length, 2);
   const notice = post.filter((g) => g.hooks.some((x) => /visibility\/status\.mjs" notice$/.test(x.command)));
   assert.equal(notice.length, 1);
   assert.equal(notice[0].matcher, 'Bash|PowerShell');

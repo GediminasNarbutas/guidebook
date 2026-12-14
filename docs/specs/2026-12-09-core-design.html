@@ -150,7 +150,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
   <p class="muted">Core is the part every later piece builds on: standing rules, agents with model routing, workflow gates, an autonomy guard, context keeping, and the ECC and ponytail integration.</p>
   <div class="rules">
     <div class="rule"><span class="n">G1</span><p>Standing rules reach every session in every project and worktree with no per-project files.</p></div>
-    <div class="rule"><span class="n">G2</span><p>Work is routed by model: Fable plans (Opus if Fable is unavailable), Opus orchestrates and reviews, Sonnet codes, Haiku does simple actions, bugs go Opus analysis then Sonnet fix.</p></div>
+    <div class="rule"><span class="n">G2</span><p>Work is routed by model: Fable plans and does the senior pull request review (Opus if Fable is unavailable), Opus orchestrates and reviews, Sonnet codes, Haiku does simple actions, bugs go Opus analysis then Sonnet fix.</p></div>
     <div class="rule"><span class="n">G3</span><p>An agent never verifies its own output.</p></div>
     <div class="rule"><span class="n">G4</span><p>"If unsure, ask; never assume" is a standing rule, with answers recorded.</p></div>
     <div class="rule"><span class="n">G5</span><p>ECC skills and agents are used wherever one applies; the mapping lives in one place.</p></div>
@@ -169,7 +169,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
       <ul>
         <li>Project setup questionnaire, generated CI, release and Docker files, git login pre-flight (piece 2).</li>
         <li>Harness map, plan artifacts generator, control panel (piece 3; see the visibility design, <code>2026-12-10-visibility-design.md</code>).</li>
-        <li>Lessons file and approved rule evolution loop (piece 4).</li>
+        <li>Lessons file and approved rule evolution loop (piece 4; see the learning design, <code>2026-12-12-learning-design.md</code>).</li>
         <li>TLA+, bombadil, pstack add-ons (piece 5).</li>
         <li>Cloud sessions and non-Claude tools.</li>
       </ul>
@@ -265,6 +265,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
       <tr><td><code>skills/autonomy/</code></td><td><code>SKILL.md</code>, <code>guard.mjs</code>, <code>approvals.mjs</code>, tests</td></tr>
       <tr><td><code>skills/ecc-map/</code></td><td><code>SKILL.md</code>: action to ECC skill or agent</td></tr>
       <tr><td><code>skills/context-keeper/</code></td><td><code>SKILL.md</code>, <code>position.mjs</code>, tests</td></tr>
+      <tr><td><code>skills/learning/</code></td><td><code>SKILL.md</code>, <code>lessons.mjs</code>, <code>remind.mjs</code>, tests</td></tr>
       <tr><td><code>skills/ponytail/</code></td><td><code>SKILL.md</code> (vendored), <code>LICENSE</code></td></tr>
       <tr><td><code>tests/</code></td><td>repo-wide checks</td></tr>
       <tr><td><code>docs/specs</code>, <code>docs/plans</code></td><td>designs and plans</td></tr>
@@ -361,7 +362,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     <div><b>1</b>Every task ticked in the plan</div>
     <div><b>2</b>Checks and tests green</div>
     <div><b>3</b>Real app driven, results match</div>
-    <div><b>4</b>Reviewer: no HIGH or CRITICAL</div>
+    <div><b>4</b>Engineer and security reviews: no HIGH or CRITICAL</div>
     <div><b>5</b>Docs match the new behaviour</div>
     <div><b>6</b>Pages current before the merge, artifact published after it</div>
   </div>
@@ -452,7 +453,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     <li>State lives on disk: plan checkboxes, decisions, open questions. Nothing important exists only in conversation.</li>
     <li><code>position.mjs</code> computes the position block at SessionStart from disk: branch, dirty or clean, current milestone, first unchecked task, number of open questions. Capped at 1,500 characters. No handoff file, no PreCompact hook.</li>
     <li>Rule: compact at phase boundaries (after a gate, before a new milestone), following ECC's strategic-compact suggestion.</li>
-    <li>Token saving: rules under 10k with detail in on-demand skills, wide reading in subagents, Haiku for chores, reviewers once per milestone.</li>
+    <li>Token saving: rules under 10k with detail in on-demand skills, wide reading in subagents, Haiku for chores, two reviewers at every milestone gate and one senior reviewer once per pull request.</li>
   </ul>
 </section>
 
@@ -473,6 +474,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
       <tr><td><code>access</code></td><td><code>private</code></td><td><code>private</code> or <code>public</code>. Read by setup</td></tr>
       <tr><td><code>approvalSuggest</code></td><td><code>10</code></td><td>Whole number. After this many approvals in a row of one kind of command, and at every multiple, the agent offers to make it permanent or to stop asking. <code>0</code> is off; any other value reads as 10. Read by <code>skills/autonomy/approvals.mjs</code></td></tr>
       <tr><td><code>ping</code></td><td><code>true</code></td><td><code>false</code> is off: the Notification hook's toast and bell. Rule 17 is not affected. Read by <code>skills/visibility/ping.mjs</code></td></tr>
+      <tr><td><code>lessonRemind</code></td><td><code>true</code></td><td><code>false</code> is off: the reminder hook after a milestone or blocked commit. Any other value is on. Read by <code>skills/learning/remind.mjs</code></td></tr>
     </tbody>
   </table>
   </div>
@@ -482,7 +484,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
   <h2>Testing</h2>
   <div class="card">
     <ul>
-      <li><code>node --test</code> (no dependencies): rule size caps; rule tags valid; agent and skill frontmatter valid; every <code>guidebook:</code> and <code>ecc:</code> reference resolves; <code>inject.mjs</code> output for each SessionStart source, for SubagentStart, and for full and light mode; <code>position.mjs</code> against fixture plans; <code>guard.mjs</code> against a table of commands for each autonomy level; paths on Windows and Linux.</li>
+      <li><code>node --test</code> (no dependencies): rule size caps; rule tags valid; <code>tests/safeguards.test.mjs</code> pins the wording of the safeguard rules, the autonomy skill's always-blocked list and the guard hook entry; agent and skill frontmatter valid; every <code>guidebook:</code> and <code>ecc:</code> reference resolves; <code>inject.mjs</code> output for each SessionStart source, for SubagentStart, and for full and light mode; <code>position.mjs</code> against fixture plans; <code>guard.mjs</code> against a table of commands for each autonomy level; paths on Windows and Linux.</li>
       <li><code>claude plugin validate</code> passes.</li>
       <li>Runtime check, run locally at the gate: start Claude Code with the plugin in a scratch project and confirm the rules are present, the five agents are listed, a subagent receives the <code>all</code> rules, a push triggers the permission prompt, and the position block is correct after compaction.</li>
       <li>CI: GitHub Actions on ubuntu and windows running the Node tests; actions pinned by SHA; read-only token.</li>

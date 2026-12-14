@@ -12,7 +12,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const injectPath = path.join(here, '..', 'inject.mjs');
 // CRLF checkouts (Windows CI) add one char per line; measure sizes as LF
 const rulesText = fs.readFileSync(path.join(here, '..', 'core.md'), 'utf8').replace(/\r\n/g, '\n');
-const SKILLS = ['workflow', 'ask-first', 'model-routing', 'autonomy', 'context-keeper', 'ecc-map', 'ponytail'];
+const SKILLS = ['workflow', 'ask-first', 'model-routing', 'autonomy', 'context-keeper', 'ecc-map', 'ponytail', 'learning'];
 const rules = parseRules(rulesText);
 const bigPosition = 'P'.repeat(1500);
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gb-inj-'));
@@ -239,6 +239,14 @@ test('rule 16 names the lines setup shows at auto as the one exception', () => {
   assert.match(rules.find((r) => r.n === 16).line, /never part of "always" and follow rule 9, except the lines setup shows at `auto`, which the owner pastes/);
 });
 
+test('rule 13: main scope, no light flag, names lessons and points to the learning skill', () => {
+  const r = rules.find((x) => x.n === 13);
+  assert.equal(r.scope, 'main');
+  assert.equal(r.light, false);
+  assert.match(r.line, /lessons/);
+  assert.match(r.line, /See guidebook:context-keeper, guidebook:learning\.$/);
+});
+
 test('rule 17: main scope, light, pings and time limits wording', () => {
   const r = rules.find((x) => x.n === 17);
   assert.equal(r.scope, 'main');
@@ -247,4 +255,23 @@ test('rule 17: main scope, light, pings and time limits wording', () => {
     assert.match(r.line, re);
   }
   assert.match(r.line, /See guidebook:workflow\.$/);
+});
+
+test('reviews: model-routing section names the reviewers; rules 3 and 5 point to it; gate point 4 names both gate reviewers', () => {
+  const routing = fs.readFileSync(path.join(here, '..', '..', 'model-routing', 'SKILL.md'), 'utf8');
+  const at = routing.indexOf('## Reviews');
+  assert.ok(at > routing.indexOf('## Rules'), 'section after Rules');
+  assert.ok(!routing.includes('## Pull request review'), 'old section is gone');
+  const section = routing.slice(at, routing.indexOf('## Fable fallback'));
+  for (const name of ['Fable', 'Opus', 'guidebook:gate-reviewer', 'ecc:code-review', 'ecc:security-reviewer']) {
+    assert.ok(section.includes(name), name);
+  }
+  assert.match(rules.find((x) => x.n === 3).line, /Fable plans and does the senior pull request review \(Opus if Fable is unavailable\)/);
+  const r5 = rules.find((x) => x.n === 5).line;
+  assert.match(r5, /the engineer and security reviews report no HIGH or CRITICAL finding/);
+  assert.match(r5, /A pull request merges only after the senior review of the whole of it, with no HIGH or CRITICAL finding open \(guidebook:model-routing\)\. A failed check goes through/);
+  assert.ok(!/three reviews/.test(r5), 'no three reviews');
+  const workflow = fs.readFileSync(path.join(here, '..', '..', 'workflow', 'SKILL.md'), 'utf8');
+  const point4 = workflow.split('\n').find((l) => l.startsWith('4. ') && l.includes('HIGH'));
+  assert.ok(point4 && point4.includes('guidebook:gate-reviewer') && point4.includes('ecc:security-reviewer'), 'gate point 4 names both reviewers');
 });
