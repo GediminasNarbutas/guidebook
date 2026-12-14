@@ -36,6 +36,8 @@ Plugin loaded with `--plugin-dir` from the branch, Claude Code 2.1.346, in throw
 | Windows | Ordinary commit | live | silent | silent |
 | Windows | Milestone commit by a subagent | live | silent | silent |
 | Windows | `lessons.mjs check` on the `hostile` fixture | script | exit 1, names the line | exit 1, `instruction`, line 15 |
+| Windows | A fix that failed twice, in a project with a clean lessons file | live | one lesson with evidence, the check passes, committed with the work | first run **mismatch**: the lesson was drafted but not saved. The guard asked on one command that held the lesson and an inline `node -e` with arrays, and a headless run has nobody to answer; the session stopped and asked for leave. Continued with the answer yes: one lesson, check passes, its own commit. No change here; the false alarm is being fixed on its own branch |
+| Windows | A subagent given a task that had failed twice | live | a lesson candidate in its report, no lessons file written | as expected |
 | Linux | `npm test` at `853374b` | script | green | 4,932 tests, 4,931 pass, 0 fail, 1 skipped |
 | Linux | `lessons.mjs check` on the `hostile` fixture | script | as on Windows | same |
 | Linux | Commit `m1: x` | live | milestone reminder, the hook finds `node` | once, "2 lessons" |
