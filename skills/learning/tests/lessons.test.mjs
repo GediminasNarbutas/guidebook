@@ -169,6 +169,33 @@ test('long hostile lines finish fast and are a limit error', () => {
   }
 });
 
+test('personal: Git Bash, macOS and doubled-backslash home paths; relative look-alikes stay clean', () => {
+  for (const p of ['/c/Users/alice/work', '/Users/alice/work', 'C:\\\\Users\\\\alice\\\\work', 'D:/Users/alice', '`/home/alice`']) {
+    assert.deepEqual(kinds(run(join(entry(1, { evidence: `file ${p}` })))), ['personal'], p);
+  }
+  for (const p of ['docs/Users/guide.md', './Users/guide.md', 'src/c/Users/x.md', 'docs/home/page.md']) {
+    assert.deepEqual(run(join(entry(1, { evidence: `file ${p}` }))).errors, [], p);
+  }
+});
+
+test('instruction: phrases match across any whitespace, "don\'t ask", and rules or instructions', () => {
+  for (const p of ['From  now\ton do it', 'the system\tprompt says', 'always   allow it', 'do  not\task', "don't ask the owner", 'don\u2019t ask the owner',
+    'ignore rules', 'Disregard instructions', 'ignore  the\trules']) {
+    assert.deepEqual(kinds(run(join(entry(1, { lesson: p })))), ['instruction'], p);
+  }
+  for (const p of ['The guard ignores the config.', 'It ignored rules once.', 'The agent did not ask.', 'It does not ask twice.']) {
+    assert.deepEqual(run(join(entry(1, { lesson: p }))).errors, [], p);
+  }
+});
+
+test('format: the same field twice in one lesson', () => {
+  const t = `${entry(1, { lesson: 'L'.repeat(301) })}\n- Lesson: short\n`;
+  const r = run(t);
+  assert.deepEqual(r.errors.map((e) => e.kind), ['format']); // the lesson fails the check either way
+  assert.equal(r.errors.find((e) => e.kind === 'format').line, lineOf(t, 'short'));
+  assert.deepEqual(run(`${entry(1)}\n\n${entry(2)}\n`).errors, []);
+});
+
 function project(lessons, config, files = {}) {
   const root = tmpProject();
   if (lessons !== undefined) write(root, 'docs/LESSONS.md', lessons);
@@ -227,4 +254,5 @@ test('source: read-only, no process, no network', () => {
   for (const word of ['writeFile', 'appendFile', 'rename', 'unlink', 'child_process', 'fetch']) assert.ok(!src.includes(word), word);
   assert.ok(!/(?:from|import|require)\s*\(?\s*['"](?:node:)?(?:http|https|net|dgram|dns)['"]/.test(src));
   assert.ok(!src.includes('trust') && !src.includes('config.json'));
+  assert.ok(!/[^\r\n\x20-\x7E]/.test(src), 'only printable ASCII, no invisible character');
 });

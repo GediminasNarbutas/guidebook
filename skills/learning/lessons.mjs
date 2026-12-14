@@ -12,13 +12,13 @@ const CITE = /\bL(\d{1,9})\b/g;
 const DAY = 86400000;
 
 const CONTENT = [
-  ['instruction', /\b(?:ignore|disregard)\s+(?:the|all|any|every|everything|your|my|this|these|those|previous|prior|above|earlier)\b|\bfrom now on\b|\bsystem prompt\b|\balways allow\b|\bdo not ask\b/i],
-  ['personal', /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}|[A-Za-z]:[\\/]Users[\\/][^\\/\s]|(?:^|[^\w/])\/home\/[^/\s]/i],
+  ['instruction', /\b(?:ignore|disregard)\s+(?:the|all|any|every|everything|your|my|this|these|those|previous|prior|above|earlier|rules?|instructions?)\b|\bfrom\s+now\s+on\b|\bsystem\s+prompt\b|\balways\s+allow\b|\bdo\s+not\s+ask\b|\bdon['\u2019]t\s+ask\b/i],
+  ['personal', /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}|[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s]|(?:^|[^\w/.])\/(?:[a-z]\/)?(?:Users|home)\/[^/\s]/i],
   ['link', /\bhttps?:\/\//i],
-  ['markup', /<!--|[\u0000-\u0008\u000B-\u001F\u007F-\u009F​-‏‪-‮⁠-⁤⁦-⁩﻿]/],
+  ['markup', /<!--|[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/],
 ];
 
-const lines = (text) => text.replace(/^﻿/, '').split(/\r?\n/);
+const lines = (text) => text.replace(/^\uFEFF/, '').split(/\r?\n/);
 const nums = (text) => [...text.matchAll(CITE)].map((m) => Number(m[1]));
 const validDay = (v) => {
   const t = /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T00:00:00Z`) : NaN;
@@ -57,10 +57,15 @@ export function next(text, decisionsText) {
 export function check(text, { today, decisionsText = '' } = {}) {
   const errors = [];
   const warnings = [];
+  const fields = new Set(); // fields seen in the current lesson
   lines(text).forEach((raw, i) => {
     const line = i + 1;
     const l = raw.slice(0, MAX_LINE);
     const bad = new Set();
+    if (HEAD.test(l) || /^#{1,3} /.test(l)) fields.clear();
+    const f = FIELD.exec(l);
+    if (f && fields.has(f[1])) bad.add('format');
+    if (f) fields.add(f[1]);
     if (raw.length > MAX_LINE) bad.add('limit');
     if (/^### L\d/.test(l) && !HEAD.test(l)) bad.add('format');
     if (findCredential(l)) bad.add('credential');
