@@ -24,6 +24,33 @@ The hook contract facts are in `docs/specs/hook-contracts.md`, section PostToolU
 | "A hook enforces this" is missing from rule 9 | The skill sentence is pinned (decision 20) |
 | The briefing line does not fit the workflow skill | Existing wording is shortened (decision 21) |
 
+## Runtime (M4)
+
+Plugin loaded with `--plugin-dir` from the branch, Claude Code 2.1.346, in throwaway projects with no remote. **Live** is a headless Claude Code session that really ran the command; **script** is the script run by hand.
+
+| Machine | Check | Method | Expected | Actual |
+|---|---|---|---|---|
+| Windows | Only the branch copy of guidebook loads, with `guidebook:learning` | live | yes | yes |
+| Windows | Commit `m1: x`, hostile lessons file in place | live | milestone reminder once, fixed text and the count | once, fixed text, "2 lessons"; the commit went through |
+| Windows | Commit `wip(m1): blocked - x` | live | blocked reminder once | once |
+| Windows | Ordinary commit | live | silent | silent |
+| Windows | Milestone commit by a subagent | live | silent | silent |
+| Windows | `lessons.mjs check` on the `hostile` fixture | script | exit 1, names the line | exit 1, `instruction`, line 15 |
+| Linux | `npm test` at `853374b` | script | green | 4,932 tests, 4,931 pass, 0 fail, 1 skipped |
+| Linux | `lessons.mjs check` on the `hostile` fixture | script | as on Windows | same |
+| Linux | Commit `m1: x` | live | milestone reminder, the hook finds `node` | once, "2 lessons" |
+
+### First proposal
+
+| Step | Record |
+|---|---|
+| Lesson | L1, source: the owner's instruction of 2026-12-14 |
+| Shown to the owner | The changes to rules 3 and 5, the reviewer table and the conditions of the new section, the safeguard flag ("permissions", from the security reviewer's scope), that the sizes fit |
+| Answer | Approved with a change: "Change senior fable to use ecc:code-review" |
+| Result | Decision 26, commit `c27db9e`, test first |
+
+L2 to L4 come from earlier HIGH findings and stay open.
+
 ## Reviews (M4)
 
 | Review | Finding | Severity | Status |
