@@ -135,6 +135,62 @@ test('a shell command that names a protected file and is not a pure read is aske
   }
 });
 
+// redirects that reach only the null device or another stream do not turn a read into a write
+const NULLED_READS = [
+  'cat .guidebook/config.json 2>/dev/null',
+  'cat .guidebook/config.json >/dev/null',
+  'cat .guidebook/config.json > /dev/null',
+  'cat .guidebook/config.json 1>/dev/null',
+  'cat .guidebook/config.json &>/dev/null',
+  'cat .guidebook/config.json 2>&1',
+  'cat .guidebook/config.json 1>&2',
+  'cat .guidebook/config.json 2>$null',
+  'cat .guidebook/config.json >$null',
+  'cat .guidebook/config.json *>$null',
+  'cat .guidebook/config.json 2>/dev/null | head -5',
+  'ls .guidebook/config.json 2>/dev/null; ls .guidebook 2>&1',
+  'cat .guidebook/config.json 2>/dev/null; ls .guidebook 2>/dev/null',
+  'grep autonomy .guidebook/config.json 2>/dev/null',
+  'head -n 3 .guidebook/config.json 2>/dev/null',
+  'Get-Content .guidebook/config.json 2>$null',
+  'cat .git/guidebook/trust.json 2>/dev/null',
+  'cat .claude/settings.local.json 2>&1',
+  'cat .guidebook/config.json 2>/dev/null\nls',
+];
+const NULLED_WRITES = [
+  'echo x > .guidebook/config.json 2>/dev/null',
+  'tee .guidebook/config.json >/dev/null',
+  'sed -i s/a/b/ .guidebook/config.json 2>/dev/null',
+  'cp x .guidebook/config.json 2>&1',
+  'cat x 2>/dev/null > .guidebook/config.json',
+  'cat x 2>/dev/null >.git/guidebook/trust.json',
+  'rm .git/guidebook/trust.json 2>/dev/null',
+  'cd .claude && cp ../x.json settings.local.json 2>/dev/null',
+  'cat .guidebook/config.json >/dev/null/../../x',
+  'cat .guidebook/config.json >/dev/nullx',
+  'cat .guidebook/config.json >$nullx',
+  'cat .guidebook/config.json >$null.txt',
+  'cat .guidebook/config.json 2>/dev/null.txt',
+  'cat .guidebook/config.json 2>&1x',
+  'cat .guidebook/config.json x2>/dev/null',
+];
+
+test('a read of a protected file with a redirect to the null device passes, a write still asks, at every level', { skip }, () => {
+  for (const level of LEVELS) {
+    const d = repo(level);
+    for (const tool of ['Bash', 'PowerShell']) {
+      for (const c of NULLED_READS) {
+        assert.equal(sh(d, c, {}, tool).decision, 'pass', `${level} ${tool} ${c}`);
+        assert.equal(sh(d, c, BYPASS, tool).decision, 'pass', `bypass ${level} ${tool} ${c}`);
+      }
+      for (const c of NULLED_WRITES) {
+        assert.equal(sh(d, c, {}, tool).decision, 'ask', `${level} ${tool} ${c}`);
+        assert.equal(sh(d, c, BYPASS, tool).decision, 'deny', `bypass ${level} ${tool} ${c}`);
+      }
+    }
+  }
+});
+
 test('a deny is never downgraded by a protected file', { skip }, () => {
   const d = repo();
   assert.equal(sh(d, 'git push --force origin f; echo x > .claude/settings.json').decision, 'deny');

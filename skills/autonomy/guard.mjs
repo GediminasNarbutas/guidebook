@@ -1576,8 +1576,11 @@ function spellings(command, start) {
   }
   return spelled;
 }
+// a redirect that can only reach the null device or another stream is no write: 2>/dev/null, >/dev/null, &>/dev/null,
+// 2>$null, *>$null, 2>&1, 1>&2; it stands after a space and before a space, a separator or the end (>/dev/null/../x stays)
+const NULL_REDIRECT = /(?<=\s)(?:(?:\d|\*|&)?>[ \t]?(?:\/dev\/null|\$null)|\d>&\d)(?=\s|[;|&)]|$)/gi;
 const writesFile = (command, file, start = '') => {
-  const c = String(command);
+  const c = String(command).replace(NULL_REDIRECT, '');
   if (pureRead(c)) return false;
   const { texts, pathspec } = spellings(c, start);
   return (file === CONFIG_FILE && pathspec) || texts.some((t) => writesTo(t, file));

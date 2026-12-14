@@ -24,6 +24,7 @@ Stricter at the existing levels:
 - Guard: git lookups share one time limit; a git or `gh` command whose lookups run out of it is asked.
 - Guard: `git diff`, `show`, `log`, `status`, `blame` and `add` (not `-p`, `-i` or `-e`) of `.guidebook/config.json` pass, as do those reads of `.claude/settings.local.json` and a read after `cd`, and `git push --tags` is no longer blocked by `push.default`.
 - Guard: a push with no refspec follows the git config: a mirror or default-branch target is blocked, unreadable config is asked.
+- Guard: a redirect that only reaches the null device or another stream (`2>/dev/null`, `>/dev/null`, `&>/dev/null`, `2>&1`, `2>$null`, `*>$null`) no longer turns a read of a protected file into an ask.
 - Guard: any `gh api` write outside `repos/`, more secret, access and tag protection paths, deploy and SSH keys, `gh pr close --delete-branch`, and a `gh` alias or extension are asked at every level; `gh label delete`, `gh cache delete`, `gh repo autolink create`, `gh pr update-branch` and `gh pr lock` below `auto`.
 - Guard: protected files are recognised through quoting, escapes, glob words and `git checkout`, `restore`, `apply` or `patch` on `.guidebook`.
 
