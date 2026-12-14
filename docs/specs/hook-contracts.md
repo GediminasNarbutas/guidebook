@@ -81,7 +81,16 @@ Facts for full automation, read 2026-12-13. "Observed" means a `claude -p` sessi
 - Guidebook never emits `decision` or `updatedPermissions` here either.
 - A second group, matcher `Bash|PowerShell`, runs `skills/visibility/status.mjs notice`. Stdin read: `tool_name`, `tool_input.command`, `cwd`. It returns at once unless the command contains `git commit`; then it runs one `git diff-tree --no-commit-id --name-only -r HEAD` and, only when the commit touched a plan file whose page is stale, prints the same `additionalContext` shape naming the plan. It never blocks, never prints a permission decision and is silent otherwise.
 - Context added here: `additionalContext` inside `hookSpecificOutput` with `hookEventName` `PostToolUse`; Claude Code puts the string next to the tool result as a system reminder. Plain stdout is not added for this event. Each string is capped at 10,000 characters; the notice stays under 300. Source: https://code.claude.com/docs/en/hooks (read 2026-12-11; the tool_response field was not in the part read and is not used). If a runtime check shows PostToolUse context is dropped, the fallback is the SessionStart notice alone.
-- Unconfirmed: whether PostToolUse fires for an approved command that exits non-zero (if not, the approval reads as a denial and `PostToolUseFailure` is added); and the desktop app's dialog, as above.
+- Known gap: PostToolUse does not fire for an approved command that exits non-zero (fact a), so `approvals.mjs` counts that approval as a denial. Unconfirmed: the desktop app's dialog, as above.
+
+Facts for the learning loop, 2026-12-14. "Observed" means a `claude -p` session on 2.1.346 with a throwaway logging plugin: three PostToolUse groups and one PostToolUseFailure group, each returning its own marker. Docs: https://code.claude.com/docs/en/hooks (read 2026-12-14).
+
+| # | Fact | Answer | Source |
+|---|---|---|---|
+| a | PostToolUse fires for a shell command that exits non-zero | No. `PostToolUseFailure` fires instead and can add `additionalContext` (same shape, its own `hookEventName`). `node -e "process.exit(3)"` gave only the failure event, and its marker reached the model | Observed for Bash; docs, `#posttoolusefailure`. PowerShell: docs only |
+| b | An input field tells a failed command from a passed one | The event name does. `PostToolUseFailure` carries `error`, whose first line is `Exit code <n>`, and `is_interrupt`; it has no `tool_response`. `PostToolUse` carries `tool_response` without an exit code | Observed for Bash |
+| c | `additionalContext` of a third PostToolUse group reaches the model when two others also match | Yes, all three markers reached it. Matching hooks run in parallel, so the order is not fixed | Observed; docs, `#add-context-for-claude` |
+| d | `agent_id` is in the input inside a subagent and not in the main session | Yes, with `agent_type` | Observed |
 
 ## Notification
 
