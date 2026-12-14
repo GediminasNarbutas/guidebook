@@ -2,6 +2,13 @@
 
 ## 0.6.0
 
+- Learning skill `guidebook:learning`: a project keeps lessons in `docs/LESSONS.md`; a lesson becomes rule text only after your recorded decision, through a pull request and the gate.
+- `skills/learning/lessons.mjs`: a read-only checker of the lessons file, the next lesson number, and a flag for text that names a safeguard.
+- `tests/safeguards.test.mjs` pins the safeguard rules, the autonomy skill's always-blocked list and the guard hook entry.
+- Reminder hook `skills/learning/remind.mjs` (PostToolUse, Bash and PowerShell) after a milestone or blocked commit. Config key `lessonRemind`, default `true`; `false` turns it off.
+- Rule 13 names lessons. The gate reviewer reports a rule text change without a decision citing its lesson as HIGH.
+- Briefing template: a subagent reports lesson candidates, and its report leads with the conclusion in at most 25 lines.
+- ECC map: `ecc:learn-eval` for a reusable technique that is not a rule.
 - `guidebook:context-keeper` sets context limits: 400k to 600k tokens for planning and orchestration, 200k to 300k for coding and execution agents.
 
 ## 0.5.0 - 2026-12-14
