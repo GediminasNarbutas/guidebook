@@ -89,13 +89,20 @@ L2 to L4 come from earlier HIGH findings and stay open.
 | Recheck, 2026-12-14, `f82e6da..b8eadba`, both gate reviewers: PASS, no path leak | The HIGH of the engineer review is closed, confirmed by the engineer who found it | HIGH | fixed |
 | | `next` does not show the `unread` flag | LOW | accepted: `next` prints a number only; `check` warns |
 | | `L99999` makes `next` give 100000, a number the check rejects | LOW | accepted: the number is made by hand and the check says so |
-| Senior review of pull request 10, Fable, 2026-12-14: one HIGH | Rule text changed (the reviewer limits of `56b4ae3` and `19de458`) without a recorded owner decision | HIGH | fixed: decisions 29 to 32 record the owner's answers; gate-reviewer item 10 asks for the owner's decision |
-| | The workflow skill prescribed `mN: ...` for the milestone commit, the reminder matched it only so, and a `chore(mN):` commit got none | MEDIUM | fixed: `chore(mN): ...` is prescribed and matched (decision 30) |
-| | `decisions()` read a plan folder that could not be listed as having no siblings | MEDIUM | fixed: `unread` is set for any reason but ENOENT |
-| | Removing the line that adds the `unreadable` warning left every test green | MEDIUM | fixed: `report()` is tested |
-| | No test ran the check on this repository's own `docs/LESSONS.md` | LOW | fixed |
-| | The count sentence read oddly at 0 and did not say that it counts open and closed lessons | LOW | fixed |
+| | `decisions()` read a plan folder that could not be listed as having no siblings | LOW | fixed: `unread` is set for any reason but ENOENT |
+| | Removing the line that adds the `unreadable` warning left every test green | LOW | fixed: `report()` is tested |
+| | The skill did not explain the `unreadable` warning | LOW | fixed |
 | | The gate reviewer's Never list did not ban `npx` or another person's code | LOW | fixed |
+| Senior review of pull request 10, Fable, 2026-12-14: one HIGH | Rule text changed (`56b4ae3`, and two sentences of `19de458`) without a recorded owner decision | HIGH | fixed: decision 29 |
+| | The gate reviewer's item 10 made every rule text change without a lesson HIGH, though many owner decisions come from none | MEDIUM | fixed (decision 31) |
+| | The reminder's milestone pattern matched none of the 221 commit subjects of this repository; the runtime rows above used invented `m1: x` commits | MEDIUM | fixed: `chore(mN): ...` is prescribed and matched (decision 30) |
+| | `mN: <summary>` was not among the Conventional Commits types the workflow skill lists | MEDIUM | fixed (decision 30) |
+| | Nothing said whether the senior review repeats after fix commits | MEDIUM | fixed (decision 32) |
+| | No test ran the check on this repository's own `docs/LESSONS.md` | MEDIUM | fixed |
+| | The plan's ticks lagged behind the work, and no row said that the finders had checked the fixes of `56b4ae3` | MEDIUM | fixed: ticks, and the recheck row above |
+| | Gate point 4 names `ecc:security-reviewer` without the fallback that `guidebook:model-routing` has | LOW | accepted: no room in the workflow skill, and guidebook requires ECC |
+| | The count sentence read oddly at 0 and did not say that it counts open and closed lessons | LOW | fixed |
+| | The changelog did not tell a project coming from 0.5.0 what changes for it | LOW | fixed |
 | | The reminder repeats on any passing command that contains `git commit` while HEAD is a milestone commit | LOW | accepted: written in `docs/specs/hook-contracts.md` |
 | | `enabled` in `remind.mjs` reads the config a second time | LOW | accepted: it mirrors `ping.mjs` |
 | | L1 says "before it opens" | LOW | accepted: decision 27 corrects it; a lesson is not rewritten |
