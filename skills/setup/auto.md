@@ -8,6 +8,10 @@ Right after the config write, when the level is `push` or `merge`: write the tru
 
 A re-run where the config is at `push` or `merge` and no record exists writes it the same way; do not ask the level again.
 
+A re-run where the config is at `auto` and no record grants it: show the `confirmation` text of `autoOffer`, then write the record with `{ "autonomy": "auto" }`, adding `autoSubagents` (`true`) when the config has it. Do not offer again.
+
+When setup lowers the level, lower the trust record to match in the same step; for `ask`, delete it.
+
 ## The auto offer
 
 The last step of Verify. Take it only when CI is green and `.guidebook/setup.json` has no `autoOffered`, so a re-run does not offer again. `autoOffer` is an object in `S/questions.json`.

@@ -164,7 +164,7 @@ test('autoOffer.confirmation names what auto does, blocks, asks and how to turn 
     'pull requests', 'merge after green CI', 'tag', 'release', 'deploy', 'publish pages',
     'force-push', 'default branch', 'skipping checks',
     'destructive actions', 'weakening branch protection or security settings', 'Claude settings and permissions',
-    'new dependencies', 'missing secret',
+    'new dependencies', 'missing secret', 'pull request approval', 'unknown gh commands',
     'this machine only', 'bypassPermissions', 'config line', 'trust record', 'by hand', 'setup prints', 'remove them',
     'set autonomy to ask, push or merge', '.guidebook/config.json', 'lower the trust record', 'delete the trust record', 'guard asks', 'you approve',
   ];
@@ -190,4 +190,17 @@ test('ciWorkflow and releaseWorkflow are facts without a default', () => {
     assert.ok(f, `${id} fact missing`);
     assert.ok(!('default' in f), id);
   }
+});
+
+test('setup re-run at auto writes the record after the confirmation, and lowers it with the level', () => {
+  const auto = fs.readFileSync(path.join(here, '..', 'auto.md'), 'utf8');
+  assert.match(auto, /re-run where the config is at `auto` and no record grants it.*`confirmation`.*`autoSubagents`/);
+  assert.match(auto, /lowers the level.*lower the trust record/i);
+  assert.match(fs.readFileSync(path.join(here, '..', 'SKILL.md'), 'utf8'), /`auto` on a re-run.*\[auto\.md\]/);
+});
+
+test('rule 9 names pull request approval and unknown gh commands as still asked', () => {
+  const rules = fs.readFileSync(path.join(here, '..', '..', 'standing-rules', 'core.md'), 'utf8');
+  const rule = rules.split('\n').find((l) => l.startsWith('9. '));
+  assert.match(rule, /still asked:.*PR approval.*unknown `gh` commands/);
 });

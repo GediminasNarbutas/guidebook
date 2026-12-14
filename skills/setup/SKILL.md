@@ -40,7 +40,7 @@ Read `S/questions.json`. Keep the answers in a JSON file outside the project (sc
 1. Run the Preview command with `--write`. It creates missing files and nothing else.
 2. With the edit tools, in this order:
    - `.guidebook/config.json`. The autonomy guard asks the owner. That is expected: never work around it.
-   - Level `push` or `merge` (a re-run too): grant it, [auto.md](auto.md).
+   - Level `push` or `merge` (a re-run too), or `auto` on a re-run: grant it, [auto.md](auto.md).
    - The plan, when it exists already.
    - `CLAUDE.md`: the block from the `CLAUDE.md` row of the render output: its first and last lines are the HTML comment markers `guidebook`, colon, `start` and `end`. Only when the row reads `propose`: add the block, or replace the block whole when it is there. Touch nothing outside it.
    - `.guidebook/setup.json`, on a re-run.
