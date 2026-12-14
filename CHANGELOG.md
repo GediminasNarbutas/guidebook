@@ -5,6 +5,7 @@
 Fixed:
 
 - Guard: in Bash, a plain `sed -i` on project files (literal `s`, `d` and `p` commands) no longer asks as if it ran the file it edits. A script that runs a program or writes another file, one the guard cannot read, and an edited file that the same command runs are still asked.
+- Guard: combined in-place flags such as `sed -Ei` are judged like `sed -i`.
 
 ## 0.5.0 - 2026-12-14
 

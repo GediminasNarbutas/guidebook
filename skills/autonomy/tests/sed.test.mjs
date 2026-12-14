@@ -99,6 +99,17 @@ rows('a read faked inside the script does not hide a protected file', [
   "sed -i 's/ask/auto/;s/x/;git add /' .guidebook/config.json", "sed -i 's/x/;cat /' .claude/settings.local.json",
   "sed -i 's/x/;cat /' .claude.json", "sed -i 's/x/;cat /' .claude/plugins/g/a.mjs", "cd .claude && sed -i 's/x/;cat /' settings.json",
 ], 'ask');
+rows('a bracket that starts with ] is read differently by sed', [
+  "sed -i 's/[]/x/;s,b]*/echo RAN/e;#,y,' x.md", "sed -i 's/[]/x/;s,b]/r/w out,y,' x.md", "sed -i 's/[^]/x/;s,b]*/echo RAN/e;#,y,' x.md",
+], 'ask');
+rows('repeated brackets in one script', [
+  `sed -i 's/${'[^,]*,'.repeat(24)}/&x/;3d' x.csv`, `sed -i '${`s/${'[^,]*,'.repeat(6)}/y/;`.repeat(5)}3d' x.csv`,
+], 'pass');
+rows('an edited file reached by option, module name or folder', [
+  "sed -i 's/a/b/' jest.config.js && npx jest --config=jest.config.js", "sed -i 's/a/b/' src/index.js && node src",
+  "sed -i 's/a/b/' index.js && node .", "sed -i 's/a/b/' pkg/x.py && python -m pkg.x", "sed -i 's/a/b/' pkg/sub/x.py && python -m pkg.sub.x",
+  "sed -i 's/a/b/' tests/a.test.mjs && node --test tests/", `sed -i 's/a/b/' tests/a.test.mjs && node --test "tests/*.test.mjs"`, "sed -i 's/a/b/' x.mjs; node --require=x.mjs y.mjs",
+], 'ask');
 rows('a control character or odd space splits words in one parser only', [
   "sed -i 's/a/b/;'\v'1e id' x.md", "sed -i 's/a/b/;'\f'1e id' x.md", "sed -i 's/a/b/;'\u00a0'1e id' x.md", "sed -i 's/a/b/;'\u200b'1e id' x.md",
 ], 'ask');
@@ -120,6 +131,7 @@ test('in PowerShell sed -i keeps asking: an argument is split again at its doubl
 test('a long hostile script is read quickly', () => {
   const start = Date.now();
   for (const s of [`s/${'['.repeat(20000)}`, `s/${'[['.repeat(9000)}/x/`, `${'1d;'.repeat(9000)}e`, `/${'\\a'.repeat(9000)}`,
+    `s/${'[^]a]'.repeat(18)}/x/w o`, `s/${'[^,]*,'.repeat(24)}/&x/;$a end`, `${`s/${'[^,]*,'.repeat(6)}/y/;`.repeat(5)}$a end`,
     `${'1 d;'.repeat(40)}e id`, `${'1 d;'.repeat(9000)}e id`, `1${' '.repeat(45000)}e`, `1${' '.repeat(1900)}e`, `${'1,2 ! d ; '.repeat(190)}e`]) {
     assert.equal(decide(`sed -i '${s}' x.md`, 'auto'), 'ask');
   }
