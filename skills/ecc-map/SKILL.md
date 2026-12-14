@@ -46,7 +46,7 @@ Guidebook's own agents plan, code, run chores, review gates and analyse bugs. Th
 - `ecc:architect` is a second opinion the main session may request on a plan written by `guidebook:planner` before the owner approves it. It never replaces the planner.
 - The `*-build-resolver` agents are used only when the build is broken and `guidebook:implementer` has failed on it twice. Then `guidebook:gate-reviewer` reviews the result as usual.
 - Pick one reviewer per language touched, once per milestone, on the milestone diff.
-- A specialist's findings go to the gate. The gate reviewer decides what blocks.
+- Any reviewer's HIGH or CRITICAL finding blocks. The main session merges the findings of all reviewers.
 - `ecc:security-reviewer` runs at every gate beside `guidebook:gate-reviewer`, not only for security-relevant changes (`guidebook:model-routing`, Reviews).
 - `ecc:code-review` is a technique the Fable senior reviewer loads inside `guidebook:gate-reviewer` on the open pull request (`guidebook:model-routing`, Reviews). It never stands in for the gate.
 - No ECC planner and no generic code reviewer stands in for `guidebook:planner` or `guidebook:gate-reviewer`.

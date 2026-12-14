@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { check, closed, next, parse } from '../lessons.mjs';
+import { check, closed, decisions, next, parse } from '../lessons.mjs';
 import { HOSTILE, SECRET, entry, lessonsFile, tmpProject, write } from './fixtures.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -148,6 +148,27 @@ test('next: one more than the highest number in either text', () => {
   assert.equal(next(join(entry(1), entry(4)), ''), 5);
   assert.equal(next(join(entry(1), entry(4)), 'retired L9'), 10);
   assert.equal(next('', 'L2 and L12'), 13);
+});
+
+test('numbers have at most 5 digits: longer in a heading is format, in a decision is ignored', () => {
+  const t = join(entry(123456), entry(1));
+  assert.deepEqual(run(t).errors, [{ kind: 'format', line: 1 }]);
+  assert.deepEqual(run(join(entry(12345))).errors, []);
+  assert.equal(next(join(entry(12345)), ''), 12346);
+  assert.equal(next(t, 'L999999999 and L123456'), 2);
+  assert.deepEqual(closed('L123456 L999999999 L12345'), [12345]);
+});
+
+test('decisions: an unreadable sibling plan is reported as a flag, never with its path', () => {
+  const root = project(undefined, { planPath: 'docs/plans/b.plan.md' }, { 'docs/plans/b.plan.md': '# P\n\n## Decisions\n\nL1\n', 'docs/plans/a.plan.md': '# P\n\n## Decisions\n\nL2\n' });
+  const ok = decisions(root);
+  assert.equal(ok.unread, false);
+  assert.ok(ok.text.includes('L1') && ok.text.includes('L2'));
+  const broken = (f) => (f.endsWith('a.plan.md') ? (() => { throw Object.assign(new Error(f), { code: 'EACCES' }); })() : fs.readFileSync(f, 'utf8'));
+  const r = decisions(root, broken);
+  assert.equal(r.unread, true);
+  assert.ok(!r.text.includes('L2'));
+  assert.ok(!JSON.stringify(r).includes('a.plan'));
 });
 
 test('CRLF and a BOM change nothing', () => {

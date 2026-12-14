@@ -118,7 +118,7 @@ One heading and six lines; any other non-empty line inside a lesson (a continuat
 |---|---|
 | Date | The day the event happened, `YYYY-MM-DD` |
 | Source | `failure` (a fix failed twice), `review` (a HIGH or CRITICAL finding), `owner` (the owner corrected the agent) |
-| Evidence | At least one of: a test name, `file:line` or file and function, a pull request or issue number, a reviewer's finding line, the owner's words in quotes. No web address |
+| Evidence | At least one of: a test name, `file:line`, a pull request number, a reviewer's line, the owner's words in quotes. No web address |
 | Lesson | One or two sentences in the past or present tense: what went wrong and what was true. Never an order ("always", "never", "you must") |
 | Scope | `project` or `general` |
 | Status | `open`, or `proposed (Q<n>)` |
@@ -132,7 +132,7 @@ A lesson without evidence is not written. A candidate that only repeats an exist
 - Nothing leaves the machine through piece 4 except by the project's own git push, which follows the autonomy level.
 - Limits (LQ14): title 80 characters, lesson 300, evidence 300, 30 lessons. The 30 counts open lessons (F4). Over the limit the checker fails, which forces a proposal or a retirement decision.
 - A lesson is never removed or rewritten after its commit (LQ5), its Status line excepted (it becomes `proposed (Q<n>)` and returns to `open` after "Later"). A lesson is open until a decision cites its `L<n>`; then it is closed and stays where it is.
-- Decisions are read from `decisionsPath` in `.guidebook/config.json` when set. Without it, from the `## Decisions` section of the plan `planPath` names and of every `*.plan.md` in the same folder (that folder only, files only, sorted; an unreadable sibling is skipped), so a project that switches `planPath` per piece keeps its closed lessons closed (plan decision 25). `check` and `next` read the same source.
+- Decisions are read from `decisionsPath` in `.guidebook/config.json` when set. Without it, from the `## Decisions` section of the plan `planPath` names and of every `*.plan.md` in the same folder (that folder only, files only, sorted; an unreadable sibling is skipped and `check` adds a warning of kind `unreadable`, no path; a lesson number has at most 5 digits, a longer one in a heading is a `format` finding and in a decision is ignored), so a project that switches `planPath` per piece keeps its closed lessons closed (plan decision 25). `check` and `next` read the same source.
 
 ### 3 Capture
 

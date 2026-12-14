@@ -6,10 +6,10 @@ import { parseRules } from '../standing-rules/inject.mjs';
 import { findCredential } from '../visibility/status.mjs';
 
 const MAX_LINE = 1000; // longer lines are a limit error; only this much is scanned, so no pattern meets a hostile run
-const HEAD = /^### L(\d+): (.*)$/;
+const HEAD = /^### L(\d{1,5}): (.*)$/; // at most 5 digits, so a huge number cannot push `next` out of range
 const FIELD = /^- (Date|Source|Evidence|Lesson|Scope|Status): ?(.*)$/;
 const STATUS = /^(?:open|proposed \(Q\d+\))$/;
-const CITE = /\bL(\d{1,9})\b/g;
+const CITE = /\bL(\d{1,5})\b/g;
 const DAY = 86400000;
 
 const CONTENT = [
@@ -218,19 +218,21 @@ const decisionsOf = (text) => {
 };
 
 // decisionsPath alone, else the Decisions section of the plan planPath names and of every *.plan.md in its folder (that folder only).
-function decisions(root) {
+// unread is true when a sibling plan could not be read: the caller warns, with no path.
+export function decisions(root, read = readText) {
   const config = readConfig(root);
-  if (config.decisionsPath) return readText(path.join(root, config.decisionsPath));
+  if (config.decisionsPath) return { text: read(path.join(root, config.decisionsPath)), unread: false };
   const plan = path.join(root, config.planPath);
   const dir = path.dirname(plan);
-  const texts = [readText(plan)];
+  const texts = [read(plan)];
+  let unread = false;
   try {
     for (const d of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
       if (!d.isFile() || !d.name.endsWith('.plan.md')) continue;
-      try { texts.push(readText(path.join(dir, d.name))); } catch { /* an unreadable sibling is skipped */ }
+      try { texts.push(read(path.join(dir, d.name))); } catch { unread = true; }
     }
   } catch { /* no folder, no siblings */ }
-  return texts.map(decisionsOf).join('\n');
+  return { text: texts.map(decisionsOf).join('\n'), unread };
 }
 
 // An error message can hold a path: print the code, or a fixed text.
@@ -248,12 +250,13 @@ export function main(argv) {
     if (command !== 'check' && command !== 'next') throw new Error(`unknown command "${command}", expected check, next or safeguard`);
     const root = path.resolve(dir);
     const text = readText(path.join(root, 'docs', 'LESSONS.md'));
-    const decisionsText = decisions(root);
+    const { text: decisionsText, unread } = decisions(root);
     if (command === 'next') {
       process.stdout.write(JSON.stringify({ next: next(text, decisionsText) }));
       return;
     }
     const result = check(text, { today: new Date().toISOString().slice(0, 10), decisionsText });
+    if (unread) result.warnings.push({ kind: 'unreadable' }); // kind only: no path, no message
     process.stdout.write(JSON.stringify(result));
     if (result.errors.length) process.exitCode = 1;
   } catch (err) {

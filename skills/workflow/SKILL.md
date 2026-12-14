@@ -47,7 +47,7 @@ Changed behaviour updates agent files, skills, README, examples and comments in 
 A subagent starts with no context. Its prompt has:
 - Task: the plan line, quoted verbatim.
 - Files: exact paths to read and change.
-- Base commit (gate review only): where the milestone started; each reviewer reads the diff from it to HEAD.
+- Base (any review): milestone start or last reviewed commit; a pull request: `origin/<default branch>...HEAD`.
 - Acceptance: the checks that must pass, and the commands.
 - Rules: the project's hard rules that apply.
 - Time budget: expected minutes and the limit, two to three times that (rule 17).

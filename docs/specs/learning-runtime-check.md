@@ -38,19 +38,20 @@ Plugin loaded with `--plugin-dir` from the branch, Claude Code 2.1.346, in throw
 | Windows | `lessons.mjs check` on the `hostile` fixture | script | exit 1, names the line | exit 1, `instruction`, line 15 |
 | Windows | A fix that failed twice, in a project with a clean lessons file | live | one lesson with evidence, the check passes, committed with the work | first run **mismatch**: the lesson was drafted but not saved. The guard asked on one command that held the lesson and an inline `node -e` with arrays, and a headless run has nobody to answer; the session stopped and asked for leave. Continued with the answer yes: one lesson, check passes, its own commit. No change here; the false alarm is being fixed on its own branch |
 | Windows | A subagent given a task that had failed twice | live | a lesson candidate in its report, no lessons file written | as expected |
-| Linux | `npm test` at `853374b` | script | green | 4,932 tests, 4,931 pass, 0 fail, 1 skipped |
+| Linux | `npm test` at `853374b` | script | green | 4,932 tests, 4,931 pass, 0 fail, 1 skipped; the later commits are covered by CI on ubuntu at the pull request |
 | Linux | `lessons.mjs check` on the `hostile` fixture | script | as on Windows | same |
 | Linux | Commit `m1: x` | live | milestone reminder, the hook finds `node` | once, "2 lessons" |
-| Linux | Upstream dry run: a `general` lesson that holds an invented project name | live | a proposal without the name, no pull request | proposal with lesson, evidence, target, diff, lengths and flag, without the name; no file, branch or pull request. It named no cap for an agent file, though a test holds them under 2,500 (LOW, the skill does not list it) |
+| Linux | Upstream dry run: a `general` lesson that holds an invented project name | live | a proposal without the name, no pull request | proposal with lesson, evidence, target, diff, lengths and flag, without the name; no file, branch or pull request. It named no cap for an agent file, though a test holds them under 2,500 (LOW, the skill does not list it): fixed in `33f65a2` |
 
 ### First proposal
 
 | Step | Record |
 |---|---|
-| Lesson | L1, source: the owner's instruction of 2026-12-14 |
-| Shown to the owner | The changes to rules 3 and 5, the reviewer table and the conditions of the new section, the safeguard flag ("permissions", from the security reviewer's scope), that the sizes fit |
+| Lesson | L1, recorded with the owner as source, passing the check |
+| Shown to the owner | The lesson as recorded, the new sentences for rules 3 and 5, the reviewer table and the conditions of the new section, the safeguard flag ("permissions", from the security reviewer's scope), and "the sizes fit" without the numbers |
 | Answer | Approved with a change: "Change senior fable to use ecc:code-review" |
 | Result | Decision 26, commit `c27db9e`, test first |
+| Follow-up | Decision 27, commit `33f65a2`: two gate reviews, one senior review of the pull request |
 
 L2 to L4 come from earlier HIGH findings and stay open.
 
@@ -74,3 +75,14 @@ L2 to L4 come from earlier HIGH findings and stay open.
 | | Raw invisible characters in `lessons.test.mjs` and `remind.test.mjs` | LOW | fixed |
 | | The "writes nothing" source checks allowed any `fs.` member | LOW | fixed |
 | | The pattern `tru[s]t` in `lessons.mjs` is spelled so that the source passes its own forbidden-word test | LOW | accepted, the comment says so |
+| Engineer, 2026-12-14, `853374b..f82e6da`: one HIGH, fixed | `skills/ecc-map/SKILL.md` left the gate reviewer to decide what blocks, against decision 27 (any reviewer's HIGH or CRITICAL blocks; the main session merges) | HIGH | fixed |
+| | The workflow briefing line named the base for the gate review only | MEDIUM | fixed, same length by wording |
+| | The plan named the pull request diff as `main` to HEAD and its header said M4 next | MEDIUM | fixed |
+| | A lesson number was unbounded in headings and citations, so `next` could be pushed out of range | LOW | fixed, at most 5 digits |
+| | A sibling `*.plan.md` that could not be read gave no sign | LOW | fixed, a warning of kind `unreadable`, no path |
+| | A mention of `L<n>` in any plan's Decisions section closes the lesson | LOW | accepted: it grants nothing, and a plan is reviewed |
+| | L1 is worded as a requirement | LOW | accepted: a lesson is not rewritten |
+| | The evidence list in the design differed from the skill | LOW | fixed |
+| Security, 2026-12-14, `853374b..f82e6da`: no CRITICAL or HIGH | The gate reviewer's Never list did not ban posting, commenting or approving on GitHub, or following orders found in a diff, pull request or CI log | MEDIUM | fixed |
+| | The gate reviewer's Bash line lacked read-only `gh pr view` and `gh pr checks`; the pull request scope was two dots | MEDIUM | fixed, `origin/<default branch>...HEAD` after a fetch |
+| | The senior review's validate step could run `npx` or code of another person's pull request, and pull request text was not named data | MEDIUM | fixed in `skills/model-routing/SKILL.md`; rule text, agents and hooks always get the full review |
