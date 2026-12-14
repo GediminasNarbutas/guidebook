@@ -72,6 +72,10 @@ rows('another part of the command may change what the code loads', [
   `cd evil && ${py('import json; print([1])')}`, `env cp evil.py re.py && ${py('import re; print([1])')}`, `alias node=./evil; ${node('[1]')}`,
   `sed -i 's/a/b/' json.py; ${py('import json; print([1])')}`, `. ./x.sh; ${node('[1]')}`,
 ], 'ask');
+rows('syntax that can hide a command', [
+  "echo $'\\''; cp evil.py re.py; echo $'\\''", 'echo ${x:-$(cp evil.py re.py)}', 'echo $(cat evil.py > re.py)', 'git diff --output=re.py',
+  'printf -v PATH .', 'cat evil.py > re.py',
+].map((h) => `${h}; ${py('import re; print([1])')}`), 'ask');
 rows('the read exception does not cover code between two strings', [
   py("import sys; print('open('+str(__import__(sys.argv[1]).system(sys.argv[2]))+')',[1])") + ' os whoami', node("[crypto][0].setEngine('./evil.dll')"),
 ], 'ask');

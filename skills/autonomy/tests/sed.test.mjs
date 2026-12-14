@@ -25,7 +25,8 @@ const rows = (title, commands, expected, cwd) => {
   }
 };
 
-rows('plain edit', [
+const MAC = process.platform === 'darwin'; // its sed reads -i differently, so there every edit asks
+rows('plain edit', MAC ? [] : [
   "sed -i 's/a/b/' docs/plans/x.plan.md",
   "sed -i 's/- \\[ \\] Core design and generated files, Sonnet\\./- [x] Core design and generated files, Sonnet./' docs/plans/x.plan.md",
   "sed -i 's/a/b/' one.md docs/two.md src/three.mjs",
@@ -50,6 +51,8 @@ rows('plain edit', [
   "sed -i 's/a/b/' docs/x.md\nsed -i 's/c/d/' docs/x.md",
   "sed -i 's/x/grep y/' docs/x.md && grep y docs/x.md | head -3 && git status --short docs && git log --oneline -- docs/x.md",
   "sed -i 's/a/b/' docs/x.md && git add -A && git commit -m \"$(cat <<'EOF'\ndocs: tick (one) task\n\nMore text; and more.\nEOF\n)\"",
+  "sed -i 's/a/b/' docs/x.md && git commit -am \"$(cat <<'EOF'\ndocs: don't (ever) ask\nEOF\n)\" && git log --oneline -1 2>/dev/null",
+  "sed -i \"s/it's/it is/\" docs/x.md && git diff --stat 2>&1 | tail -3",
 ], 'pass');
 
 rows('script runs a program or writes a file', [
@@ -104,7 +107,7 @@ rows('a read faked inside the script does not hide a protected file', [
 rows('a bracket that starts with ] is read differently by sed', [
   "sed -i 's/[]/x/;s,b]*/echo RAN/e;#,y,' x.md", "sed -i 's/[]/x/;s,b]/r/w out,y,' x.md", "sed -i 's/[^]/x/;s,b]*/echo RAN/e;#,y,' x.md",
 ], 'ask');
-rows('repeated brackets in one script', [
+rows('repeated brackets in one script', MAC ? [] : [
   `sed -i 's/${'[^,]*,'.repeat(24)}/&x/;3d' x.csv`, `sed -i '${`s/${'[^,]*,'.repeat(6)}/y/;`.repeat(5)}3d' x.csv`,
 ], 'pass');
 rows('an edited file reached by option, module name or folder', [
@@ -121,6 +124,15 @@ rows('an edited file that reaches a program another way', [
   "sed -i 's|a|b|' x.sh; git commit -m \"$(./x.sh)\"", "sed -i 's|a|b|' x.sh; git commit -m \"$(cat <<'E'\na\nE\n./x.sh\nE\n)\"",
   "sed -i 's|a|b|' x.sh; GIT_EDITOR=./x.sh git commit", "sed -i 's|a|b|' x.sh; grep() { ./x.sh; }; grep a", "sed -i 's|a|b|' x.sh; echo <(./x.sh)",
 ], 'ask');
+const HIDES = [
+  "echo $'it\\'s'; ./run.sh; echo 'x'", "echo $'\\''; ./run.sh; echo $'\\''", 'echo ${x:-$(./run.sh)}', 'echo ${x:-`./run.sh`}', 'echo {#; ./run.sh',
+  "cat <<'E'\necho don't\nE\n./run.sh\necho it's", "cat <<echo\necho '$(./run.sh)'\necho", 'cat <<echo\necho # $(./run.sh)\necho',
+  `git commit -m "$(cat <<'EOF'\na\nEOF )" && echo "b\nEOF\n./run.sh\n)"`, `git commit -m "$(cat <<'EOF'\n(\nEOF)"; ./run.sh; echo "\nEOF\n)"`,
+  `echo '"$(cat <<'EOF'\n'; ./run.sh; echo '\nEOF\n)"'`, "printf -v 'a[$(./run.sh)]' x", 'printf -v PATH bin; git status',
+  'git diff --output=run.sh', 'git diff --ext-diff', 'git log --textconv', 'echo a\\\n; ./run.sh', 'echo a # b', 'echo a & ./run.sh', 'echo "$(./run.sh)"',
+  'echo `./run.sh`', 'echo "a\\" ; ./run.sh ; echo "b"',
+];
+rows('syntax that can hide a command', HIDES.map((h) => `sed -i 's|a|b|' run.sh; ${h}`), 'ask');
 rows('a control character or odd space splits words in one parser only', [
   "sed -i 's/a/b/;'\v'1e id' x.md", "sed -i 's/a/b/;'\f'1e id' x.md", "sed -i 's/a/b/;'\u00a0'1e id' x.md", "sed -i 's/a/b/;'\u200b'1e id' x.md",
 ], 'ask');

@@ -956,29 +956,43 @@ function plainSed(c, ws) {
   return plain ? { inPlace } : null;
 }
 // Commands that run nothing and load nothing, whatever file they get. Only beside these is a sed -i a text edit and
-// inline code inert: anything else could run the edited file or change what the code loads
-const READS = new Set(['cat', 'diff', 'echo', 'egrep', 'fgrep', 'get-content', 'grep', 'head', 'ls', 'printf', 'pwd',
+// inline code inert: anything else could run the edited file or change what the code loads. Not printf: -v sets a variable
+const READS = new Set(['cat', 'diff', 'echo', 'egrep', 'fgrep', 'get-content', 'grep', 'head', 'ls', 'pwd',
   'select-object', 'select-string', 'tail', 'true', 'wc']);
 const GIT_PLAIN = new Set(['add', 'commit', 'diff', 'log', 'show', 'status']);
-const plainRead = (ws) => ws[0].lit && (READS.has(ws[0].v.toLowerCase())
-  || (ws[0].v === 'git' && ws[1] !== undefined && ws[1].lit && GIT_PLAIN.has(ws[1].v)));
-// a substitution that is only a quoted heredoc for cat, as in git commit -m "$(cat <<'EOF' ... )"
-function messageText(sub) {
-  const m = /^\s*cat <<'(\w+)'\n([\s\S]*)\n(\w+)\s*$/.exec(sub);
-  return m !== null && m[1] === m[3] && !m[2].split('\n').includes(m[1]);
+// git options that write a file or run a configured program
+const GIT_ACTS = /^--(?:ou|ext-d|textc)/;
+const plainRead = (ws) => READS.has(ws[0].v.toLowerCase())
+  || (ws[0].v === 'git' && ws[1] !== undefined && GIT_PLAIN.has(ws[1].v) && !ws.some((w) => GIT_ACTS.test(w.v)));
+// The shell syntax both exemptions accept, one piece at a time: plain characters, '...', "..." without $ or backtick,
+// && || | ; and newline, an output to the null device or another stream, and the message form "$(cat <<'EOF' ... )".
+// Anything else (${, $', #, &, <, a lone backslash, a glob, an odd space) could hide a command from the tokenizer
+const PLAIN_SHELL = new RegExp(String.raw`[\w \t\n./:=,@%+~^;-]+|'[^']*'|"(?:[^"$\x60\\]|\\[^\n])*"|&&|\|\|?`
+  + String.raw`|>&[12](?![\w./-])|> ?(?:\/dev\/null|\$null)(?![\w./-])`
+  + String.raw`|(?<message>"\$\(cat <<'(\w+)'\n(?:(?!\2)[^\n]*\n)*\2\n[ \t]*\)")`, 'y');
+// the text with each message form as a plain word, or null when it holds any other syntax
+function plainShell(text) {
+  let out = '';
+  PLAIN_SHELL.lastIndex = 0;
+  while (PLAIN_SHELL.lastIndex < text.length) {
+    const m = PLAIN_SHELL.exec(text);
+    if (!m) return null;
+    out += m.groups.message ? '"message"' : m[0];
+  }
+  return out;
 }
-// every command of the text, as both shells split it, passes test; those in a substitution only read
-const everyCommand = (text, test, depth = 0) => ['bash', 'ps'].every((mode) => {
-  const { commands, subs } = tokenize(text, mode);
-  return commands.every(({ words, targets }) => words.length > 0 && test(words, targets))
-    && subs.every((x) => messageText(x) || (depth < 3 && everyCommand(x, plainRead, depth + 1)));
-});
-// the command edits files with a plain sed -i and beside that only reads, changes folder in the project or commits.
-// Refused: control characters and odd spaces, which one parser splits at and another does not, and the sed of macOS
+// the text is plain shell without a blocked word, and every command passes test as both shells split it
+function everyCommand(c, test) {
+  const text = plainShell(c.text);
+  return text !== null && ['bash', 'ps'].every((mode) => tokenize(text, mode).segments.every(test))
+    && !dangerous(c.text, c.defaults());
+}
+// the command edits files with a plain sed -i and beside that only reads, changes folder in the project or commits;
+// not on macOS, whose sed reads the word after -i as a suffix
 function onlyEditsText(c) {
-  if (!c.root || process.platform === 'darwin' || /[^\S \t\n]|[\x00-\x08\x0e-\x1f\x7f\u200b]/.test(c.text)) return false;
+  if (!c.root || process.platform === 'darwin' || !/\bsed\b/.test(c.text)) return false;
   let edits = false;
-  return everyCommand(c.text, (ws) => {
+  return everyCommand(c, (ws) => {
     const sed = plainSed(c, ws);
     if (sed) { edits ||= sed.inPlace; return true; }
     return plainRead(ws) || (ws[0].v === 'cd' && ws.length === 2 && projectPath(c.root, ws[1]));
@@ -1053,7 +1067,6 @@ const INERT = {
   },
 };
 const CODE_MAX = 10000; // characters
-const NO_FILE = /^(?:\/dev\/null|\$null)$/i;
 // node -e <code> or python -c <code>, all literal, no option after the code (node reads those too)
 function inertCode(c, ws) {
   const kind = { node: 'node', python: 'python', python3: 'python', py: 'python' }[ws[0].v];
@@ -1067,12 +1080,10 @@ function inertCode(c, ws) {
   const glued = rest.replace(/\\(?=[A-Za-z])/g, '').replace(/['"](?:\s*\+)?\s*['"]/g, ''); // 'ex' + 'ec' is exec
   return !bad.test(rest) && !bad.test(glued);
 }
-// every command is inert code or only reads, none writes a file, and the text holds no blocked word (memoised on c).
-// Python loads modules from the current folder, so there no cd stands beside an import
+// every command is inert code, reads or changes folder (memoised on c). Python loads modules from the current folder,
+// so there no cd stands beside an import
 const onlyInertCode = (c) => (c.inert ??= !(/\bimport\b/.test(c.text) && CD_RE.test(c.text))
-  && everyCommand(c.text, (ws, targets) => targets.every((t) => NO_FILE.test(t))
-    && (plainRead(ws) || (ws[0].v === 'cd' && ws.length === 2 && ws[1].lit) || inertCode(c, ws)))
-  && !dangerous(c.text, c.defaults()));
+  && everyCommand(c, (ws) => plainRead(ws) || (ws[0].v === 'cd' && ws.length === 2) || inertCode(c, ws)));
 
 // null: no code runner here; { unsure }; { code: index } inline code word; { path: index } script path
 function runner(ws) {
