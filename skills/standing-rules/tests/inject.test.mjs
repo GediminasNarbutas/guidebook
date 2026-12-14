@@ -12,7 +12,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const injectPath = path.join(here, '..', 'inject.mjs');
 // CRLF checkouts (Windows CI) add one char per line; measure sizes as LF
 const rulesText = fs.readFileSync(path.join(here, '..', 'core.md'), 'utf8').replace(/\r\n/g, '\n');
-const SKILLS = ['workflow', 'ask-first', 'model-routing', 'autonomy', 'context-keeper', 'ecc-map', 'ponytail'];
+const SKILLS = ['workflow', 'ask-first', 'model-routing', 'autonomy', 'context-keeper', 'ecc-map', 'ponytail', 'learning'];
 const rules = parseRules(rulesText);
 const bigPosition = 'P'.repeat(1500);
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gb-inj-'));
@@ -237,6 +237,14 @@ test('rule 9 describes level auto and what it still asks', () => {
 
 test('rule 16 names the lines setup shows at auto as the one exception', () => {
   assert.match(rules.find((r) => r.n === 16).line, /never part of "always" and follow rule 9, except the lines setup shows at `auto`, which the owner pastes/);
+});
+
+test('rule 13: main scope, no light flag, names lessons and points to the learning skill', () => {
+  const r = rules.find((x) => x.n === 13);
+  assert.equal(r.scope, 'main');
+  assert.equal(r.light, false);
+  assert.match(r.line, /lessons/);
+  assert.match(r.line, /See guidebook:context-keeper, guidebook:learning\.$/);
 });
 
 test('rule 17: main scope, light, pings and time limits wording', () => {
