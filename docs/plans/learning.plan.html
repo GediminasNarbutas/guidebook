@@ -2,7 +2,7 @@
 <html lang="en">
 <head><title>Guidebook learning loop: build plan</title>
 <meta name="claude:search" content="Guidebook learning loop: build plan. 31 of 38 tasks done in 6 milestones.">
-<meta name="guidebook:hash" content="c5a7a8714c69b09c6b92f729054d2332e5f3ad4dd90b1a0d56b9f15bfb35405d">
+<meta name="guidebook:hash" content="677426a328355c7173cb119aad52d833d9dd89879bde4884bd0ac993d68136af">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -46,7 +46,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <h1 id="guidebook-learning-loop-build-plan">Guidebook learning loop: build plan</h1>
 <div class="plan-progress"><progress value="31" max="38">31 of 38</progress> <span>31 of 38 tasks done</span></div>
 <blockquote>
-<p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-12-learning-design.md</code> · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 33, main-session decisions 24 and 25 · 0.6.0 merged, tagged and installed 2026-12-14; open: the page publish</p>
+<p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-12-learning-design.md</code> · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 36, main-session decisions 24 and 25 · 0.6.0 merged, tagged and installed 2026-12-14; open: the page publish</p>
 </blockquote>
 <p>Goal: one skill, <code>guidebook:learning</code>, in one folder, <code>skills/learning/</code>, released as 0.6.0 after 0.4.0 (visibility) and 0.5.0 (automation). A project keeps a lessons file; a lesson becomes rule text only after the owner&#39;s recorded approval, through a pull request and the normal gate; tests pin the safeguards; one hook reminds the session to record lessons (decision 3). The plan builds the design and nothing more.</p>
 <p>Constraints: Node ES modules, zero npm dependencies, Windows and Linux, <code>node --test</code>. <code>lessons.mjs</code> is read-only and pure; the clock is injected. <code>remind.mjs</code> only reminds: it never blocks, never prints a permission decision, never prints lesson text, makes no network call, always exits 0, and writes nothing. Tests live in <code>skills/learning/tests/</code> as <code>*.test.mjs</code>, files built in <code>os.tmpdir()</code>. No change to <code>skills/autonomy/guard.mjs</code>; nothing in this piece reads, writes or names the trust record of 0.5.0, and nothing but the owner&#39;s approved edit writes <code>.guidebook/config.json</code>. Done means: the named test file passes and <code>npm test</code> is green. Nothing in M1 to M5 starts before the M0 approval task is ticked. Base commit for the gate: <code>803613d01e1533d911e2dccc12f2680ee0486257</code>. The subagent context is at 2,997 of 3,000 characters (M0), so no rule tagged <code>all</code> may grow.</p>
@@ -88,7 +88,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 </tbody>
 </table></div>
 <h2 id="open-questions-for-the-owner">Open questions for the owner</h2>
-<p>None. LQ1 to LQ15 are decisions 1 to 15. The design approval is decision 16. The answers of 2026-12-14 are decisions 17 to 23 and 26 to 33; decisions 24 and 25 are the main session&#39;s, confirmed by decision 28.</p>
+<p>None. LQ1 to LQ15 are decisions 1 to 15. The design approval is decision 16. The answers of 2026-12-14 are decisions 17 to 23 and 26 to 36; decisions 24 and 25 are the main session&#39;s, confirmed by decision 28.</p>
 <h2 id="tasks">Tasks</h2>
 <section class="milestone done">
 <h3 id="m0-approval-preconditions-facts">M0 Approval, preconditions, facts</h3>
@@ -213,6 +213,9 @@ Roles: Haiku (<code>guidebook:chore-runner</code>) for the version task; Opus ma
 <div class="card decision"><time>2026-12-14</time> owner, rule changes: &quot;Your decision is enough&quot;. Rule text needs the owner&#39;s recorded decision; it cites the lesson only when the change came from one.</div>
 <div class="card decision"><time>2026-12-14</time> owner, senior review: &quot;Once per pull request&quot;. Later commits get the two gate reviews on the added diff, and the senior checks only the fixes of its own HIGH or CRITICAL findings.</div>
 <div class="card decision"><time>2026-12-14</time> owner, after the review of <code>b8eadba..821061d</code>: &quot;approve these four changes&quot;. They are the CRLF fix in <code>tests/safeguards.test.mjs</code> (<code>5f339ec</code>), the <code>unreadable</code> sentence in <code>skills/learning/SKILL.md</code>, the reminder&#39;s &quot;open and closed&quot; count sentence (both <code>23a6f33</code>), and the gate reviewer&#39;s item 10: the owner&#39;s decision must cover the change under review.</div>
+<div class="card decision"><time>2026-12-14</time> owner, a committed lesson the checker rejects (the skill said a lesson is never removed, so a hostile one had no way out): &quot;Remove on my decision (Recommended)&quot;. A lesson the checker rejects may be removed, but only after your recorded decision. Its number is never reused and the text stays in git history.</div>
+<div class="card decision"><time>2026-12-14</time> owner, gaps in the guard found while fixing its false alarms: &quot;Own change after 0.6.1&quot;.</div>
+<div class="card decision"><time>2026-12-14</time> owner, pages: &quot;Publish both&quot;. This plan and the harness map.</div>
 </div>
 <p>Planner decisions (2026-12-12, not the owner&#39;s):</p>
 <ul>

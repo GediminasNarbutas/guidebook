@@ -115,5 +115,5 @@ L2 to L4 come from earlier HIGH findings and stay open.
 | | The `unreadable` sentence and the reminder's count sentence had no decision | LOW | fixed: decision 33 |
 | | Nothing said that a decision must cover the change under review | LOW | fixed (decision 33) |
 | | The learning design still said "a decision citing it" for the pin test | LOW | fixed |
-| Recheck, 2026-12-14, `821061d..c1174ab`, both gate reviewers: PASS, the HIGH confirmed closed by the security reviewer | The skill names no way out for a hostile lesson that is already committed: it may not be removed, and the check keeps failing on it | MEDIUM | open: needs the owner's decision, after 0.6.0 |
+| Recheck, 2026-12-14, `821061d..c1174ab`, both gate reviewers: PASS, the HIGH confirmed closed by the security reviewer | The skill names no way out for a hostile lesson that is already committed: it may not be removed, and the check keeps failing on it | MEDIUM | fixed, decision 34 |
 | | "Live" was defined as headless, though the new rows are interactive | LOW | fixed |

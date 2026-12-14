@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A lesson the lessons checker rejects may be removed, but only after your recorded decision; its number is never reused and the text stays in git history.
+
 ## 0.6.0 - 2026-12-14
 
 - Learning skill `guidebook:learning`: a project keeps lessons in `docs/LESSONS.md`; a lesson becomes rule text only after your recorded decision, through a pull request and the gate.
