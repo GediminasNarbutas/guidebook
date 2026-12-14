@@ -256,3 +256,8 @@ test('source: read-only, no process, no network', () => {
   assert.ok(!src.includes('trust') && !src.includes('config.json'));
   assert.ok(!/[^\r\n\x20-\x7E]/.test(src), 'only printable ASCII, no invisible character');
 });
+
+test('source: remind.mjs holds only printable ASCII, no invisible character', () => {
+  const src = fs.readFileSync(path.join(HERE, '..', 'remind.mjs'), 'utf8');
+  assert.ok(!/[^\r\n\x20-\x7E]/.test(src), 'only printable ASCII, no invisible character');
+});

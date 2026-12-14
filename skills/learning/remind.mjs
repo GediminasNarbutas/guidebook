@@ -19,7 +19,7 @@ const TEXTS = {
 export function enabled(projectDir) {
   let raw;
   try {
-    raw = fs.readFileSync(path.join(projectDir, '.guidebook', 'config.json'), 'utf8').replace(/^﻿/, '');
+    raw = fs.readFileSync(path.join(projectDir, '.guidebook', 'config.json'), 'utf8').replace(/^\uFEFF/, '');
   } catch (err) {
     return err.code === 'ENOENT';
   }
