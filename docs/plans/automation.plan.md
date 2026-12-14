@@ -142,10 +142,10 @@ Roles: Opus (main session, `guidebook:gate-reviewer`, `ecc:security-reviewer`); 
 ### M5 Release 0.5.0 (each outward step asks first)
 
 - [x] Version `0.5.0` in `.claude-plugin/plugin.json` and `package.json`; set the release date on the `## 0.5.0` heading in `CHANGELOG.md`. Done: `claude plugin validate .` and `npm test` pass.
-- [ ] Push the branch and open a ready pull request to `main`; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.
-- [ ] Merge the pull request after the owner approves; watch CI on `main` to green.
-- [ ] Tag `guidebook--v0.5.0` on `main` and push the tag, only after CI is green on `main`.
-- [ ] Update `guidebook@guidebook` on this PC and on the dev VM (`ssh user@devbox`); `claude plugin list` shows 0.5.0 on both; guidebook's own level is unchanged.
+- [x] Push the branch and open a ready pull request to `main`; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.
+- [x] Merge the pull request after the owner approves; watch CI on `main` to green.
+- [x] Tag `guidebook--v0.5.0` on `main` and push the tag, only after CI is green on `main`.
+- [x] Update `guidebook@guidebook` on this PC and on the dev VM (`ssh user@devbox`); `claude plugin list` shows 0.5.0 on both; guidebook's own level is unchanged.
 
 Acceptance: CI green on the pull request and on `main`, both OS; tag `guidebook--v0.5.0` on the green commit; both machines on 0.5.0.
 Roles: Haiku (`guidebook:chore-runner`) for the version task; Opus main session for the rest; the owner approves push, pull request, merge and tag.
@@ -270,11 +270,11 @@ None. The question on projects already at `push` or `merge` is closed by decisio
 
 ## Acceptance
 
-- [ ] All tasks ticked
+- [x] All tasks ticked
 - [x] `examples/` holds the config and Claude examples and `tests/examples.test.mjs` passes
-- [ ] `npm test` and `claude plugin validate .` pass on Windows and Linux
+- [x] `npm test` and `claude plugin validate .` pass on Windows and Linux
 - [x] Every always-blocked, unresolved and first-push row holds at `auto`; every sensitive pattern asks
 - [x] A fresh clone with `autonomy: auto` committed behaves as `ask` on both machines
 - [x] Red-team questions answered; no HIGH or CRITICAL finding open
 - [x] Runtime checks recorded with no mismatch
-- [ ] CI green on `main`; tag `guidebook--v0.5.0` on that commit; both machines on 0.5.0
+- [x] CI green on `main`; tag `guidebook--v0.5.0` on that commit; both machines on 0.5.0

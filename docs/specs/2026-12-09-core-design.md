@@ -11,7 +11,7 @@ Core is the part every later piece builds on: standing rules, agents with model 
 ## Goals
 
 - G1. Standing rules reach every session in every project and worktree with no per-project files.
-- G2. Work is routed by model: Fable plans (Opus if Fable is unavailable), Opus orchestrates and reviews, Sonnet codes, Haiku does simple actions, bugs go Opus analysis then Sonnet fix.
+- G2. Work is routed by model: Fable plans and does the senior pull request review (Opus if Fable is unavailable), Opus orchestrates and reviews, Sonnet codes, Haiku does simple actions, bugs go Opus analysis then Sonnet fix.
 - G3. An agent never verifies its own output.
 - G4. "If unsure, ask; never assume" is a standing rule, with answers recorded.
 - G5. ECC skills and agents are used wherever one applies; the mapping lives in one place.
@@ -24,7 +24,7 @@ Core is the part every later piece builds on: standing rules, agents with model 
 
 - Project setup questionnaire, generated CI, release and Docker files, git login pre-flight (piece 2).
 - Harness map, plan artifacts generator, control panel (piece 3; see the visibility design, `2026-12-10-visibility-design.md`).
-- Lessons file and approved rule evolution loop (piece 4).
+- Lessons file and approved rule evolution loop (piece 4; see the learning design, `2026-12-12-learning-design.md`).
 - TLA+, bombadil, pstack add-ons (piece 5).
 - Cloud sessions and non-Claude tools.
 
@@ -99,6 +99,7 @@ skills/
   autonomy/            SKILL.md, guard.mjs, approvals.mjs, tests
   ecc-map/             SKILL.md: action -> ECC skill or agent
   context-keeper/      SKILL.md, position.mjs, tests
+  learning/            SKILL.md, lessons.mjs, remind.mjs, tests
   ponytail/            SKILL.md (vendored), LICENSE
 tests/                 repo-wide checks
 docs/specs, docs/plans
@@ -111,6 +112,7 @@ One file, one source. Each rule is one or two lines, points to the skill holding
 
 - SessionStart (startup, resume, clear, compact): `inject.mjs` injects the rules plus the position block from `position.mjs`. Rules target 7,000 characters; a test fails if rules plus the largest position block exceed 9,500.
 - PermissionRequest and PostToolUse (same matcher as PreToolUse): `approvals.mjs request` and `approvals.mjs done` count repeated approvals of one command kind and print a suggestion at every multiple of `approvalSuggest`; they only record, never decide a prompt. Design: `docs/plans/approvals.plan.md`.
+- PostToolUse on `Bash|PowerShell`: `skills/learning/remind.mjs` prints a fixed reminder to record lessons after a milestone or blocked commit. It writes nothing, never blocks and never prints lesson text. Off with `lessonRemind: false`. Design: part 10 of `docs/specs/2026-12-12-learning-design.md`.
 - Notification (`permission_prompt`, `idle_prompt`, `elicitation_dialog`, `elicitation_url_dialog`, `agent_needs_input`): `skills/visibility/ping.mjs` prints the terminal bell and, on Windows, starts a toast. Off with `ping: false`. Design: part 5 of `docs/specs/2026-12-10-visibility-design.md`.
 - SubagentStart: `inject.mjs` injects only the `all` rules (target 2,000 characters). If SubagentStart cannot add context, the fallback is the briefing template in `guidebook:workflow`.
 - Two modes. Full: the project has a plan file or `.guidebook/`. Light: anything else; only rules 2, 8, 9, 10, 11, 12, 15, 16, 17 are injected, plus one line saying no plan was found.
@@ -122,7 +124,7 @@ Rules:
 2. `all` Ask, do not assume: ambiguous requirement, new dependency, missing secret, destructive action outside the repo. Ask with selectable options; record the answer in the decisions log.
 3. `main` Model routing table and "an agent never verifies its own output".
 4. `main` The main session orchestrates: picks a task, delegates, verifies, commits. It does no bulk implementation.
-5. `main` Gate before a milestone is closed: tasks ticked, checks green, runtime verification done, reviewer reports no HIGH or CRITICAL, docs updated, plan pages current before the merge. A failed check goes through the loop in rule 15.
+5. `main` Gate before a milestone is closed: tasks ticked, checks green, runtime verification done, the engineer and security reviews (mid to senior engineer and senior security expert, both Opus, in parallel) report no HIGH or CRITICAL, docs updated, plan pages current before the merge. A pull request merges only after the senior review of the whole of it (Fable with `ecc:code-review`, Opus if unavailable), with no HIGH or CRITICAL finding open. A failed check goes through the loop in rule 15.
 6. `all` Runtime verification: a feature is done only after the real app was driven and results compared with expectations, with screenshots where there is a UI.
 7. `all` Instructions follow behaviour: when behaviour changes, every document describing it changes in the same commit. Docs describe only the current state.
 8. `all` Git: Conventional Commits, feature branches, never push to find out whether tests pass, never force-push, never bypass a check, no AI attribution in commits, pull requests, comments or notes.
@@ -130,7 +132,7 @@ Rules:
 10. `all` GateGuard: answer its facts and retry; never disable it. Subagent prompts quote their task verbatim.
 11. `main` Communication: tables, diagrams and short blocks over prose. Markdown plans hold no filler; the visual version is generated from them.
 12. `all` Minimal code (ponytail) and one folder per feature.
-13. `main` Context: delegate wide reading to subagents; tick tasks and record decisions as they happen; compact at phase boundaries.
+13. `main` Context: delegate wide reading to subagents; tick tasks and record decisions and lessons as they happen; compact at phase boundaries.
 14. `main` Use the ECC skill or agent that fits the action (see `guidebook:ecc-map`).
 15. `all` Finish the goal: a task is not stopped until its goal is met and proven, locally and in CI/CD. A failure goes to analysis, fix, review and another run. Stop only for the owner's input, no alternative left, or a change to the approved design, a recorded decision or the plan's goals.
 16. `all` Permission prompts: for a command that stays inside the project folder and contacts no remote, ask the owner once to choose "always allow" in Claude Code's prompt, or to save the allow rule themselves. When the approvals hook reports repeated approvals of one command prefix, the agent offers once with four options: "I'll pick 'don't ask again' next time", "Show me the line to paste", "Not now", "Never suggest for this"; a subagent passes it up. The agent never approves a prompt, edits permission settings, changes the permission mode or disables a hook. Commands outside the folder, on the network or outward are never part of "always" and follow `guidebook:autonomy`, except the lines setup shows at `auto`, which the owner pastes. The main session tells the owner which subagent waits and for what command. Every command sent for approval carries a description of what it does and to what; a bare command is never sent.
@@ -175,7 +177,7 @@ PreToolUse hook, `guard.mjs`, on Bash, PowerShell and the file-editing tools. An
 - State lives on disk: plan checkboxes, decisions, open questions. Nothing important exists only in conversation.
 - `position.mjs` computes the position block at SessionStart from disk: branch, dirty or clean, current milestone, first unchecked task, number of open questions. Capped at 1,500 characters. No handoff file, no PreCompact hook.
 - Rule: compact at phase boundaries (after a gate, before a new milestone), following ECC's strategic-compact suggestion.
-- Token saving: rules under 10k with detail in on-demand skills, wide reading in subagents, Haiku for chores, reviewers once per milestone.
+- Token saving: rules under 10k with detail in on-demand skills, wide reading in subagents, Haiku for chores, two reviewers at every milestone gate and one senior reviewer once per pull request.
 
 ### Project contract (read by core, written by piece 2)
 
@@ -193,12 +195,13 @@ PreToolUse hook, `guard.mjs`, on Bash, PowerShell and the file-editing tools. An
 | `access` | `private` | `private` or `public`. Read by setup |
 | `approvalSuggest` | `10` | Whole number. After this many approvals in a row of one kind of command, and at every multiple, the agent offers to make it permanent or to stop asking. `0` is off; any other value reads as 10. Read by `skills/autonomy/approvals.mjs` |
 | `ping` | `true` | `false` is off: the Notification hook's toast and bell. Rule 17 is not affected. Read by `skills/visibility/ping.mjs` |
+| `lessonRemind` | `true` | `false` is off: the reminder hook after a milestone or blocked commit. Any other value is on. Read by `skills/learning/remind.mjs` |
 
 With no plan file, core creates nothing: answers are given in the reply and the agent offers to run setup.
 
 ### Testing
 
-- `node --test` (no dependencies): rule size caps; rule tags valid; agent and skill frontmatter valid; every `guidebook:` and `ecc:` reference resolves; `inject.mjs` output for each SessionStart source, for SubagentStart, and for full and light mode; `position.mjs` against fixture plans; `guard.mjs` against a table of commands for each autonomy level; paths on Windows and Linux.
+- `node --test` (no dependencies): rule size caps; rule tags valid; `tests/safeguards.test.mjs` pins the wording of the safeguard rules, the autonomy skill's always-blocked list and the guard hook entry; agent and skill frontmatter valid; every `guidebook:` and `ecc:` reference resolves; `inject.mjs` output for each SessionStart source, for SubagentStart, and for full and light mode; `position.mjs` against fixture plans; `guard.mjs` against a table of commands for each autonomy level; paths on Windows and Linux.
 - `claude plugin validate` passes.
 - Runtime check, run locally at the gate: start Claude Code with the plugin in a scratch project and confirm the rules are present, the five agents are listed, a subagent receives the `all` rules, a push triggers the permission prompt, and the position block is correct after compaction.
 - CI: GitHub Actions on ubuntu and windows running the Node tests; actions pinned by SHA; read-only token.

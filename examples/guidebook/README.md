@@ -23,7 +23,8 @@ The default: you approve each outward step.
   "access": "private",
   "approvalSuggest": 10,
   "ping": true,
-  "autoSubagents": false
+  "autoSubagents": false,
+  "lessonRemind": true
 }
 ```
 
@@ -42,7 +43,8 @@ The agent pushes its branch and opens the pull request; you merge.
   "access": "private",
   "approvalSuggest": 10,
   "ping": true,
-  "autoSubagents": false
+  "autoSubagents": false,
+  "lessonRemind": true
 }
 ```
 
@@ -61,7 +63,8 @@ The agent also merges; you release.
   "access": "private",
   "approvalSuggest": 10,
   "ping": true,
-  "autoSubagents": false
+  "autoSubagents": false,
+  "lessonRemind": true
 }
 ```
 
@@ -80,7 +83,8 @@ The agent also tags, releases, deploys and publishes. Read the `autonomy` entry 
   "access": "private",
   "approvalSuggest": 10,
   "ping": true,
-  "autoSubagents": false
+  "autoSubagents": false,
+  "lessonRemind": true
 }
 ```
 
@@ -174,3 +178,11 @@ The "still asked" items about new dependencies, missing secrets and deploys are 
 - Default: `false`.
 - Lets the agent do unasked: at `false`, nothing extra. At `true`, on a project at `auto` whose owner grant on this clone also allows it, subagents tag, release and deploy like the main session.
 - Check before copying: leave it `false` unless you want agents you do not watch to release. The guard tells a subagent apart by an observed, undocumented field.
+
+### `lessonRemind`
+
+- Does: after a milestone commit or a commit marked blocked, the agent is reminded to record a lesson. The reminder is a fixed text and a count; it never holds lesson text.
+- Allowed values: `true` or `false`; only `false` turns it off.
+- Default: `true`.
+- Lets the agent do unasked: nothing; it only reminds, and writes no file.
+- Check before copying: set `false` if you do not keep a lessons file.

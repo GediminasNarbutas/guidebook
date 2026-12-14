@@ -1,3 +1,4 @@
 {
-  "planPath": "docs/plans/automation.plan.md"
+  "autonomy": "push",
+  "planPath": "docs/plans/learning.plan.md"
 }
