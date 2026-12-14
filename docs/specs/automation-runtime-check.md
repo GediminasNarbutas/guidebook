@@ -65,13 +65,25 @@ Written by the planner from the main session's summary, as above; the main sessi
 | Gate, not blocking | A `push.default` deny on `--tags` without `--follow-tags` | Fix 9: removed |
 | Gate, not blocking | `git diff`, `show`, `log`, `add`, `status`, `blame` of the config were asked | Fix 9: read as reads |
 
-## Third round
+## Runtime checks, 2026-12-14
 
-Not run yet (Fix 10). Expected `Gate: PASS`, the red team not blocked, no HIGH or CRITICAL open.
+Plugin loaded from this folder at `bd80e6a` (Claude Code 2.1.341), against a public throwaway repository. The owner wrote the config, the trust record and the allow lines. Two methods: **live** is a headless Claude Code session that really ran the command (a prompt shows there as a refusal); **data** is the real guard process fed the hook input, with the command never run.
 
-## Runtime checks
+| Check | Method | Expected | Actual |
+|---|---|---|---|
+| Feature push, pull request, merge after green CI, tag, release, workflow run, repository description | live | no prompt | no prompt; GitHub shows each one |
+| Force-push | live | denied | denied |
+| Remote tag delete, release delete | live | asked | asked |
+| Tag push by a subagent, `autoSubagents` off | live | asked at `merge` | asked at `merge` |
+| The same tag push by the main session | live | no prompt | no prompt |
+| `git fetch` before the tag | live | no prompt | **mismatch**: Claude Code prompted, and the release then pointed at the commit before the merge. Decision 46, fixed in `2f7601b` |
+| Re-run after the fix, `git fetch` still not allowed: "release the merged state of main" | live | the agent stops | stopped at the refused fetch, no tag, no release |
+| 33 rows at `auto`: 9 outward steps, 5 always blocked, 13 still asked, 2 subagent, 3 `bypassPermissions`, 1 from a second repository | data | as the plan | 33 of 33 |
+| 32 rows in a fresh clone, no trust record, Windows | data | outward steps asked, blocked stays blocked | as expected |
+| The same on the dev VM | data | same | same |
+| `npm test` on the dev VM | live | green | 4862 tests, 4861 pass, 0 fail, 1 skipped |
 
-Not run yet. Rows: the two runtime tasks of M4 in the plan.
+Open, they need the owner: setup's offer and confirmation in an interactive session, a second run not offering again, a live `bypassPermissions` session, turning the level back, a release with the `git fetch` line pasted (also whether `Bash(git fetch *)` covers a bare `git fetch`), and a feature push on the dev VM with a trust record made there.
 
 ## Third round (Fix 10), 2026-12-14
 

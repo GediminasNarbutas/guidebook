@@ -212,6 +212,7 @@ Decisions 40 to 45: the owner's answers of 2026-12-14 to the second review round
 43. 2026-12-14, owner: `gh pr update-branch --rebase` asks at every level.
 44. 2026-12-14, owner: `git checkout` or `git restore` of an old config is documented, and setup lowers the trust record whenever it lowers the level.
 45. 2026-12-14, owner: the `push.default=upstream` hole, also in 0.4.1, is fixed in 0.5.0; no 0.4.2.
+46. 2026-12-14, owner, after the live `auto` run: "Fetch and local git (Recommended)". Setup's offered lines add `git fetch`, `pull`, `switch`, `status`, `diff`, `log`, `add` and `commit`; before a tag or release the agent fetches, stops if that is refused, and tags the merge commit.
 
 Planner decisions (2026-12-12, not the owner's):
 
