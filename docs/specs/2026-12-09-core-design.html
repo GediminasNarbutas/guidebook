@@ -362,7 +362,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     <div><b>1</b>Every task ticked in the plan</div>
     <div><b>2</b>Checks and tests green</div>
     <div><b>3</b>Real app driven, results match</div>
-    <div><b>4</b>Reviewer: no HIGH or CRITICAL</div>
+    <div><b>4</b>Engineer and security reviews: no HIGH or CRITICAL</div>
     <div><b>5</b>Docs match the new behaviour</div>
     <div><b>6</b>Pages current before the merge, artifact published after it</div>
   </div>
@@ -453,7 +453,7 @@ code{font-family:var(--mono);font-size:.86em;background:var(--bg);padding:1px 5p
     <li>State lives on disk: plan checkboxes, decisions, open questions. Nothing important exists only in conversation.</li>
     <li><code>position.mjs</code> computes the position block at SessionStart from disk: branch, dirty or clean, current milestone, first unchecked task, number of open questions. Capped at 1,500 characters. No handoff file, no PreCompact hook.</li>
     <li>Rule: compact at phase boundaries (after a gate, before a new milestone), following ECC's strategic-compact suggestion.</li>
-    <li>Token saving: rules under 10k with detail in on-demand skills, wide reading in subagents, Haiku for chores, reviewers once per milestone and once per pull request.</li>
+    <li>Token saving: rules under 10k with detail in on-demand skills, wide reading in subagents, Haiku for chores, two reviewers at every milestone gate and one senior reviewer once per pull request.</li>
   </ul>
 </section>
 

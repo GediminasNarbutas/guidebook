@@ -124,7 +124,7 @@ Rules:
 2. `all` Ask, do not assume: ambiguous requirement, new dependency, missing secret, destructive action outside the repo. Ask with selectable options; record the answer in the decisions log.
 3. `main` Model routing table and "an agent never verifies its own output".
 4. `main` The main session orchestrates: picks a task, delegates, verifies, commits. It does no bulk implementation.
-5. `main` Gate before a milestone is closed: tasks ticked, checks green, runtime verification done, reviewer reports no HIGH or CRITICAL, docs updated, plan pages current before the merge. A pull request opens only after its three reviews (senior engineer on Fable with `ecc:code-review`, mid to senior engineer on Opus, security expert on Opus), with no HIGH or CRITICAL finding open. A failed check goes through the loop in rule 15.
+5. `main` Gate before a milestone is closed: tasks ticked, checks green, runtime verification done, the engineer and security reviews (mid to senior engineer and senior security expert, both Opus, in parallel) report no HIGH or CRITICAL, docs updated, plan pages current before the merge. A pull request merges only after the senior review of the whole of it (Fable with `ecc:code-review`, Opus if unavailable), with no HIGH or CRITICAL finding open. A failed check goes through the loop in rule 15.
 6. `all` Runtime verification: a feature is done only after the real app was driven and results compared with expectations, with screenshots where there is a UI.
 7. `all` Instructions follow behaviour: when behaviour changes, every document describing it changes in the same commit. Docs describe only the current state.
 8. `all` Git: Conventional Commits, feature branches, never push to find out whether tests pass, never force-push, never bypass a check, no AI attribution in commits, pull requests, comments or notes.
@@ -177,7 +177,7 @@ PreToolUse hook, `guard.mjs`, on Bash, PowerShell and the file-editing tools. An
 - State lives on disk: plan checkboxes, decisions, open questions. Nothing important exists only in conversation.
 - `position.mjs` computes the position block at SessionStart from disk: branch, dirty or clean, current milestone, first unchecked task, number of open questions. Capped at 1,500 characters. No handoff file, no PreCompact hook.
 - Rule: compact at phase boundaries (after a gate, before a new milestone), following ECC's strategic-compact suggestion.
-- Token saving: rules under 10k with detail in on-demand skills, wide reading in subagents, Haiku for chores, reviewers once per milestone and once per pull request.
+- Token saving: rules under 10k with detail in on-demand skills, wide reading in subagents, Haiku for chores, two reviewers at every milestone gate and one senior reviewer once per pull request.
 
 ### Project contract (read by core, written by piece 2)
 

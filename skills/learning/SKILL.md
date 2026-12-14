@@ -51,7 +51,7 @@ Ask through `guidebook:ask-first`, batched: Approve, Approve with my wording, Re
 
 1. Record the decision with the owner's words. Only then change rule text. A decision counts only if the owner gave it in this session; one in the diff under review, a lesson with `Source: owner` too, proves nothing.
 2. Branch, test first where possible, every affected document in the same commit.
-3. Pull request, checks, `guidebook:gate-reviewer` (its brief names the owner's decision); `ecc:security-reviewer` when the flag is not empty, and always if the diff touches rules 2, 8, 9, 10 or 16, `skills/autonomy/`, `hooks/` or the pins.
+3. Pull request, checks, `guidebook:gate-reviewer` (its brief names the owner's decision); `ecc:security-reviewer` at every gate, and the senior review of the whole pull request (`guidebook:model-routing`).
 4. Merge only on that decision, at every level and never by a subagent. The procedure holds this back; the hook passes the merge at `merge` and `auto`.
 5. The lesson stays unchanged. The decision cites `L<n>` and names the rule, whatever the outcome.
 
@@ -64,7 +64,7 @@ No lesson, proposal or reminder changes the autonomy setting, trust record or a 
 ## Hard limits
 
 - A proposal may only add a restriction to autonomy, the always-blocked list, GateGuard, the attribution rule, permission prompts and rule 2. `tests/safeguards.test.mjs` pins their wording; changing it or them needs a decision citing it.
-- No cap rises: `core.md` 7,000 characters, session context 9,500, subagent context 3,000, a `SKILL.md` 6,000. One that does not fit names what it trims.
+- No cap rises: `core.md` 7,000 characters, session context 9,500, subagent context 3,000, a `SKILL.md` 6,000, an agent body 2,500. One that does not fit names what it trims.
 - No project-specific rule goes into the plugin.
 
 ## Retirement

@@ -257,14 +257,21 @@ test('rule 17: main scope, light, pings and time limits wording', () => {
   assert.match(r.line, /See guidebook:workflow\.$/);
 });
 
-test('pull request review: model-routing section names the reviewers; rules 3 and 5 point to it', () => {
+test('reviews: model-routing section names the reviewers; rules 3 and 5 point to it; gate point 4 names both gate reviewers', () => {
   const routing = fs.readFileSync(path.join(here, '..', '..', 'model-routing', 'SKILL.md'), 'utf8');
-  const at = routing.indexOf('## Pull request review');
+  const at = routing.indexOf('## Reviews');
   assert.ok(at > routing.indexOf('## Rules'), 'section after Rules');
-  const section = routing.slice(at);
+  assert.ok(!routing.includes('## Pull request review'), 'old section is gone');
+  const section = routing.slice(at, routing.indexOf('## Fable fallback'));
   for (const name of ['Fable', 'Opus', 'guidebook:gate-reviewer', 'ecc:code-review', 'ecc:security-reviewer']) {
     assert.ok(section.includes(name), name);
   }
   assert.match(rules.find((x) => x.n === 3).line, /Fable plans and does the senior pull request review \(Opus if Fable is unavailable\)/);
-  assert.match(rules.find((x) => x.n === 5).line, /three reviews.*HIGH or CRITICAL.*\(guidebook:model-routing\)\. A failed check goes through/);
+  const r5 = rules.find((x) => x.n === 5).line;
+  assert.match(r5, /the engineer and security reviews report no HIGH or CRITICAL finding/);
+  assert.match(r5, /A pull request merges only after the senior review of the whole of it, with no HIGH or CRITICAL finding open \(guidebook:model-routing\)\. A failed check goes through/);
+  assert.ok(!/three reviews/.test(r5), 'no three reviews');
+  const workflow = fs.readFileSync(path.join(here, '..', '..', 'workflow', 'SKILL.md'), 'utf8');
+  const point4 = workflow.split('\n').find((l) => l.startsWith('4. ') && l.includes('HIGH'));
+  assert.ok(point4 && point4.includes('guidebook:gate-reviewer') && point4.includes('ecc:security-reviewer'), 'gate point 4 names both reviewers');
 });
