@@ -6,6 +6,7 @@
 - `guidebook:setup` offers it once, after CI is green, and shows the allow lines you can paste.
 - Config key `autoSubagents`: subagents act at `merge` unless it is `true` in both the config and the trust record.
 - Rules 9 and 16 describe `auto`. The autonomy skill's approval suggestions moved to `skills/autonomy/approvals.md`.
+- `examples/`: a config per autonomy level, a local-only Claude settings file and a `CLAUDE.md` block, each explained line by line.
 
 Stricter at the existing levels:
 

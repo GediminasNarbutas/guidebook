@@ -138,3 +138,4 @@ Estimates and limits: before a run expected to take over about a minute, the age
 - Visibility plan: [docs/plans/visibility.plan.md](docs/plans/visibility.plan.md)
 - Full automation design: [docs/specs/2026-12-12-automation-design.md](docs/specs/2026-12-12-automation-design.md)
 - Full automation plan: [docs/plans/automation.plan.md](docs/plans/automation.plan.md)
+- Example configs: [examples/README.md](examples/README.md)

@@ -1,0 +1,12 @@
+{
+  "autonomy": "push",
+  "planPath": "docs/PLAN.md",
+  "check": "npm test",
+  "decisionsPath": "docs/PLAN.md",
+  "questionsPath": "docs/OPEN-QUESTIONS.md",
+  "targets": ["linux", "windows"],
+  "access": "private",
+  "approvalSuggest": 10,
+  "ping": true,
+  "autoSubagents": false
+}
