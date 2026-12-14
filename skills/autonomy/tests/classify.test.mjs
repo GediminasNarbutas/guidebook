@@ -462,6 +462,37 @@ ROWS.push(
   [DENY, 'git push -d origin main'],
 );
 
+// combined short flags that hold -a are an approval
+ROWS.push(
+  [ASKALL, 'gh pr review 5 -ab ok'],
+  [ASKALL, 'gh pr review 5 -ba ok'],
+  [ASKALL, 'gh pr review 5 -a=true'],
+  [PASS, 'gh pr review 5 -c -b fine'],
+  [PASS, 'gh pr review 5 -cb abc'],
+  // deletes under other groups are destructive
+  ...['issue delete 1', 'gist delete x', 'codespace delete -c x', 'cs delete -c x', 'project delete 1', 'project item-delete 1 --id x',
+    'discussion delete 1', 'ssh-key delete 1', 'gpg-key delete A'].map((x) => [ASKALL, `gh ${x}`]),
+  [TAGGY, 'gh skill publish'],
+  [TAGGY, 'gh gist create --public a.txt'],
+  [TAGGY, 'gh gist create -p a.txt'],
+  [TAGGY, 'gh gist new -wp a.txt'],
+  [PASS, 'gh gist create a.txt'],
+  [PASS, 'gh gist create -d p a.txt'],
+  [PASS, 'gh gist create --public=false a.txt'],
+  // GraphQL merges
+  [ASKALL, "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: 1}) { clientMutationId } }'"],
+  [MERGY, "gh api graphql -f query='mutation($id:ID!){ enablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }' -F id=x"],
+  [TAGGY, "gh api graphql -f query='mutation { a: enablePullRequestAutoMerge(input: {}) { clientMutationId } b: createIssue(input: {}) { clientMutationId } }'"],
+  // update-branch --rebase rewrites the branch
+  [ASKALL, 'gh pr update-branch 5 --rebase'],
+  [TAGGY, 'gh pr update-branch 5'],
+  // only a known installer may name gh as a package
+  ...['brew', 'winget', 'apt', 'apt-get', 'choco', 'scoop', 'npm', 'pip'].map((x) => [PASS, `${x} install gh jq`]),
+  [ASKALL, 'direnv exec . gh co 1'],
+  [ASKALL, 'mise exec -- gh co 1'],
+  [ASKALL, 'npm exec gh co 1'],
+);
+
 test('table has at least 80 rows', () => {
   assert.ok(ROWS.length >= 80, `only ${ROWS.length} rows`);
 });

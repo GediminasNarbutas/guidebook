@@ -10,10 +10,10 @@ A PreToolUse hook (`guard.mjs`) checks Bash, PowerShell and edits of protected f
 | Action | `ask` (default) | `push` | `merge` | `auto` |
 |---|---|---|---|---|
 | Push a non-default branch; open or update a pull request | asked | allowed | allowed | allowed |
-| Merge a pull request | asked | asked | allowed | allowed |
-| Tag; release create/edit/upload; run a workflow; repo create or edit; plain `gh api` writes; `gh workflow enable/disable`, `gh repo rename/sync/unarchive`, `gh run cancel/rerun/delete`, `gh repo autolink create`, `gh label delete`, `gh cache delete`, `gh pr update-branch/lock`; deploy, publish a page (instruction) | asked | asked | asked | allowed |
-| Destructive: delete a remote ref by push; `gh release delete/delete-asset`; `gh repo delete/archive`; `gh secret`, `gh variable` writes; sensitive `gh repo edit` flags and `gh api` writes (any write outside `repos/`); `gh repo deploy-key add/delete`, `gh ssh-key add`, `gh pr close --delete-branch` | asked | asked | asked | asked |
-| Approve a pull request (any way); a `gh` alias or extension | asked | asked | asked | asked |
+| Merge a pull request, or enable auto-merge | asked | asked | allowed | allowed |
+| Tag; release create/edit/upload; run a workflow; repo create or edit; plain `gh api` writes; `gh workflow enable/disable`, `gh repo rename/sync/unarchive`, `gh run cancel/rerun/delete`, `gh repo autolink create`, `gh label delete`, `gh cache delete`, `gh pr update-branch/lock`; `gh skill publish`, `gh gist create --public`; deploy, publish a page (instruction) | asked | asked | asked | allowed |
+| Destructive: delete a remote ref by push; `gh release delete/delete-asset`; `gh repo delete/archive`; `gh secret`, `gh variable` writes; sensitive `gh repo edit` flags and `gh api` writes (any write outside `repos/`); `gh repo deploy-key add/delete`, `gh ssh-key add`, `gh pr close --delete-branch`, `gh pr update-branch --rebase`; `delete` under `gh issue/gist/codespace/project/discussion/ssh-key/gpg-key` | asked | asked | asked | asked |
+| Approve a pull request (any way); GraphQL `mergePullRequest`; a `gh` alias or extension | asked | asked | asked | asked |
 | Always blocked (below) | blocked | blocked | blocked | blocked |
 
 Local commits, fetch, pull, branch, checkout and read-only commands pass.
@@ -22,14 +22,14 @@ Local commits, fetch, pull, branch, checkout and read-only commands pass.
 
 - Force-push in any form (`-f`, `--force`, `--force-with-lease`, `--force-if-includes`, a `+` refspec, `--mirror`, `gh repo sync --force`).
 - Pushing to the default branch (`main`, `master`, and whatever `origin/HEAD` names; without it only those two), `git push --all`, deleting the default branch.
-- A push with no refspec whose git config (`remote.<r>.mirror`, `remote.<r>.push`, `push.default`) mirrors or targets the default branch.
+- A push with no refspec, or one without `:`, that git config (`remote.<r>.mirror`, `remote.<r>.push`, `push.default`) mirrors or sends to the default branch.
 - Skipping checks: `--no-verify` on any git command, or `-n` on `git commit` (on `push` it is a dry run, on `merge` no stat); `gh pr merge --admin`; `git -c core.hooksPath=...`; `git config core.hooksPath`.
 
 Exception: a missing `refs/remotes/<remote>/<branch>` may mean a first push, so it is asked at every level. Another repository is read only for one plain `git -C <path> push`; otherwise a push there is asked, or denied for a default branch. Force still blocks.
 
 ## Still asked at `auto`
 
-- Hook: the destructive and approval rows, a first push, a command the guard cannot resolve.
+- Hook: the destructive and approval rows, a first push, a command the guard cannot resolve or a repository it cannot read in time.
 - Hook: edits of `.guidebook/config.json`, the trust record, Claude settings, `.claude.json` and `.claude/plugins/`. Running a plugin script with plain `node` is not an edit and passes.
 - Instruction: other settings, permissions and hooks, new dependencies, a missing secret, destructive actions outside the repository. Merge only after green CI; required checks back this.
 

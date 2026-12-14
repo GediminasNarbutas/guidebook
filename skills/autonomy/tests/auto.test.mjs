@@ -2,11 +2,11 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run } from '../guard.mjs';
+import { run, GIT_LIMIT_MS } from '../guard.mjs';
 
 const GUARD = join(dirname(fileURLToPath(import.meta.url)), '..', 'guard.mjs');
 const skip = spawnSync('git', ['--version']).error ? 'git is not installed' : false;
@@ -333,4 +333,68 @@ test('the level is the lower of the session project and the cwd repository', { s
     input: call(high, 'Bash', { command: 'git tag v1' }), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: low },
   });
   assert.equal(outcome(r.stdout).decision, 'ask');
+});
+
+// a path relative to a cd, or a Windows 8.3 short name, is still the protected file
+const AFTER_CD = {
+  Bash: [
+    'cd .git/guidebook && cp x t*.json', 'cd .git && cp x guidebook/tr*', 'cd .claude && cp x s*.json',
+    'cd .git; cd guidebook; cp x t*', 'pushd .claude && cp x settings.loc*', 'cd .guidebook && cp x c*.json',
+    '(cd .claude && echo x > s*)', 'cd .claude && bash -c "cp x s*.json"', 'cd -P .git/guidebook && cp --target-directory=. t*',
+    'cp x .git/GUIDEB~1/TRUST~1.JSO', 'echo x > GUIDEB~1/TRUST~1.JSO', 'cd .git/GUIDEB~1 && cp x TRUST~1.JSO',
+    'echo x > CLAUDE~1/SETTIN~1.JSO', 'echo x > GUIDEB~1/CONFIG~1.JSO', 'rm CLAUDE~1.JSO',
+  ],
+  PowerShell: [
+    'Set-Location .git\\guidebook; Copy-Item x t*.json', 'Set-Location -Path .claude; Copy-Item x -Destination s*.json',
+    'sl -LiteralPath .claude; Set-Content s*.json x', 'Push-Location .git; Copy-Item x -Destination:guidebook\\tr*',
+    'Set-Content .git\\GUIDEB~1\\TRUST~1.JSO x',
+  ],
+};
+const AFTER_CD_PASS = ['cd src && cp x t*.json', 'cd .claude && ls', 'cd docs && echo x > notes.txt',
+  'git log HEAD~1', 'cat GUIDEB~1/TRUST~1.JSO', 'echo x > PROGRA~1/x.txt'];
+
+test('a protected file reached through cd or a short name is asked at every level', { skip }, () => {
+  for (const level of LEVELS) {
+    const d = repo(level);
+    for (const [tool, list] of Object.entries(AFTER_CD)) {
+      for (const c of list) assert.equal(sh(d, c, {}, tool).decision, 'ask', `${level} ${tool} ${c}`);
+    }
+    for (const c of AFTER_CD_PASS) assert.equal(sh(d, c).decision, 'pass', `${level} ${c}`);
+  }
+});
+
+test('an edit through a short name is asked', { skip }, () => {
+  const d = repo();
+  for (const f of ['.git/GUIDEB~1/TRUST~1.JSO', '.claude/SETTIN~1.JSO', 'GUIDEB~1/CONFIG~1.JSO']) {
+    assert.equal(edit(d, `${d}/nowhere/${f}`).decision, 'ask', f);
+  }
+});
+
+test('git diff, show, log, status and blame of the config are reads', { skip }, () => {
+  const d = repo();
+  const f = '.guidebook/config.json';
+  for (const c of [`git diff ${f}`, `git show HEAD:${f}`, `git log -p -- ${f}`, `git status ${f}`, `git blame ${f}`,
+    `git --no-pager diff HEAD~1 -- ${f}`, `git -C . diff ${f}`]) assert.equal(sh(d, c).decision, 'pass', c);
+  for (const c of [`git show HEAD:${f} > ${f}`, `git diff --output=${f}`, `git log -p --outp ${f}`, `git checkout -- ${f}`,
+    `git rm ${f}`, 'git diff .claude/settings.json']) assert.equal(sh(d, c).decision, 'ask', c);
+});
+
+test('the reason for the trust record names what it grants', { skip }, () => {
+  const d = repo();
+  assert.match(edit(d, join(d, '.git', 'guidebook', 'trust.json')).reason, /grants an autonomy level on this clone/);
+});
+
+test('git lookups share one time limit under the hook timeout; what is unread is unsure', { skip }, () => {
+  const hooks = JSON.parse(readFileSync(join(dirname(GUARD), '..', '..', 'hooks', 'hooks.json'), 'utf8'));
+  const timeout = hooks.hooks.PreToolUse[0].hooks[0].timeout * 1000;
+  assert.ok(GIT_LIMIT_MS > 0 && GIT_LIMIT_MS <= timeout - 2000, `${GIT_LIMIT_MS} of ${timeout}`);
+  const d = repo();
+  const late = (command) => outcome(run(call(d, 'Bash', { command }), { gitLimit: 0 }));
+  for (const c of ['git status', 'git push origin feature/x', 'gh pr merge 1', 'git tag v1']) {
+    assert.equal(sh(d, c).decision, 'pass', c);
+    assert.equal(late(c).decision, 'ask', c);
+  }
+  assert.doesNotMatch(late('git push origin feature/x').reason, /no trust record/);
+  assert.equal(late('git push --force origin f').decision, 'deny');
+  assert.equal(late('npm test').decision, 'pass');
 });

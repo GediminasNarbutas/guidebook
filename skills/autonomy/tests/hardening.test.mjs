@@ -8,6 +8,7 @@ const PASS = ['pass', 'pass', 'pass', 'pass'];
 const PUSHY = ['ask', 'pass', 'pass', 'pass'];
 const MERGY = ['ask', 'ask', 'pass', 'pass'];
 const ASKALL = ['ask', 'ask', 'ask', 'ask'];
+const TAGGY = ['ask', 'ask', 'ask', 'pass'];
 const DENY = ['deny', 'deny', 'deny', 'deny'];
 const LEVELS = ['ask', 'push', 'merge', 'auto'];
 const STRICT = { pass: 0, ask: 1, deny: 2 };
@@ -363,6 +364,32 @@ ROWS.push(
   [PUSHY, 'git push origin feature/x', cfg({ 'remote.origin.push': 'HEAD:main' }), 'an explicit refspec wins'],
   [ASKALL, 'git push', cfg(null), 'unreadable config'],
   [ASKALL, 'git push origin', cfg(null), 'unreadable config'],
+);
+
+// a refspec without ':' goes where git maps it: remote.<r>.push, else the upstream under push.default
+const up = (extra = {}) => cfg({ 'push.default': 'upstream', 'branch.feature/x.merge': 'refs/heads/main', ...extra });
+const mapped = (to, from = 'refs/heads/feature/x') => cfg({ 'remote.origin.push': `${from}:${to}` });
+const OWN = 'git push origin feature/x';
+ROWS.push(
+  [DENY, OWN, mapped('refs/heads/main'), 'mapped to main'],
+  [DENY, 'git push origin heads/feature/x', mapped('main'), 'heads/ spelling'],
+  [DENY, 'git push origin refs/heads/feature/x', mapped('master'), 'full spelling'],
+  [DENY, OWN, mapped('refs/heads/main', 'refs/heads/*'), 'wildcard source'],
+  [DENY, OWN, mapped('refs/heads/main', '+refs/heads/feature/x'), 'a + mapping forces'],
+  [PUSHY, OWN, mapped('refs/heads/review/*', 'refs/heads/*'), 'mapped elsewhere'],
+  [PUSHY, OWN, mapped('refs/heads/main', 'refs/heads/other'), 'another branch is mapped'],
+  [DENY, OWN, up({ 'branch.feature/x.remote': 'origin' }), 'upstream is main'],
+  [DENY, OWN, up(), 'upstream is main, no branch remote'],
+  [DENY, OWN, up({ 'branch.feature/x.remote': 'elsewhere' }), 'git maps with another branch remote too'],
+  [DENY, OWN, cfg({ 'push.default': 'tracking', 'branch.feature/x.merge': 'refs/heads/main' }), 'tracking'],
+  [DENY, 'git push origin other', cfg({ 'push.default': 'upstream', 'branch.other.merge': 'refs/heads/main' }), 'a branch that is not current'],
+  [PUSHY, 'git push origin HEAD', up(), 'git does not map HEAD'],
+  [PUSHY, OWN, cfg({ 'push.default': 'simple', 'branch.feature/x.merge': 'refs/heads/main' }), 'simple maps nothing'],
+  [PUSHY, 'git push origin feature/x:feature/x', up(), 'a colon names the destination'],
+  [ASKALL, OWN, cfg(null), 'unreadable config'],
+  [TAGGY, 'git push --tags', cfg({ 'push.default': 'matching' }), '--tags pushes tags only'],
+  [TAGGY, 'git push --tags origin', up(), '--tags pushes tags only'],
+  [DENY, 'git push --follow-tags', up({ 'branch.feature/x.remote': 'origin' }), '--follow-tags pushes the branch'],
 );
 
 for (const [expected, command, over = {}, note = ''] of ROWS) {

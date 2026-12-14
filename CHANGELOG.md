@@ -17,6 +17,11 @@ Stricter at the existing levels:
 - `push` and `merge` now need the trust record `<git folder>/guidebook/trust.json` on each clone, else they act as `ask`. After updating, re-run `guidebook:setup` or write `{ "autonomy": "push" }` (or `"merge"`) there; the guard asks. The session notice and the guard's reason say so.
 - Guard: the lower of the session project's level and the level of the repository the command runs in holds.
 - Guard: approving a pull request is asked at every level, `merge` included.
+- Guard: a GraphQL `mergePullRequest`, `gh pr update-branch --rebase` and `delete` under `gh issue`, `gist`, `codespace`, `project`, `discussion`, `ssh-key` or `gpg-key` are asked at every level; `gh skill publish` and `gh gist create --public` below `auto`. `enablePullRequestAutoMerge` is judged as a merge.
+- Guard: a refspec without `:` is judged by where git config sends it.
+- Guard: protected files are recognised after `cd` or `Set-Location` and by their Windows short names.
+- Guard: git lookups share one time limit; a git or `gh` command whose lookups run out of it is asked.
+- Guard: `git diff`, `show`, `log`, `status` and `blame` of `.guidebook/config.json` pass, and `git push --tags` is no longer blocked by `push.default`.
 - Guard: a push with no refspec follows the git config: a mirror or default-branch target is blocked, unreadable config is asked.
 - Guard: any `gh api` write outside `repos/`, more secret, access and tag protection paths, deploy and SSH keys, `gh pr close --delete-branch`, and a `gh` alias or extension are asked at every level; `gh label delete`, `gh cache delete`, `gh repo autolink create`, `gh pr update-branch` and `gh pr lock` below `auto`.
 - Guard: protected files are recognised through quoting, escapes, glob words and `git checkout`, `restore`, `apply` or `patch` on `.guidebook`.

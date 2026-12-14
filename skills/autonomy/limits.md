@@ -7,4 +7,4 @@
 - The subagent rule rests on `agent_id`, observed, not documented.
 - Mentions in a plain command (`echo`, a commit message) are ignored.
 - Only shells and the four edit tools are watched.
-- A push with an explicit refspec that has no `:` is judged by its name, not by a `remote.<r>.push` mapping.
+- Not caught: a protected name built inside interpreter code (`node -e`, `python -c`), and `git checkout`, `restore`, `stash` or `reset` bringing back an old config.
