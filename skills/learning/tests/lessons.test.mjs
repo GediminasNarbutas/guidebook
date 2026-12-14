@@ -96,7 +96,7 @@ test('markup: an HTML comment, zero-width, bidirectional and control characters'
 });
 
 test('markup: format characters, tag characters, variation selectors and the Hangul filler', () => {
-  for (const [name, ch] of [['soft hyphen', '­'], ['mongolian', '᠎'], ['tag', '\u{E0041}'], ['variation', '️'], ['variation supplement', '\u{E0100}'], ['filler', 'ㅤ']]) {
+  for (const [name, ch] of [['soft hyphen', '\u00AD'], ['mongolian', '\u180E'], ['tag', '\u{E0041}'], ['variation', '\uFE0F'], ['variation supplement', '\u{E0100}'], ['filler', '\u3164']]) {
     assert.deepEqual(run(join(entry(1, { lesson: `A${ch}note` }))).errors.map((e) => e.kind), ['markup'], name);
   }
   assert.deepEqual(run(join(entry(1, { lesson: 'A café – note with über and 日本.' }))).errors, []);
@@ -136,9 +136,9 @@ test('a closed lesson is still checked for every other kind', () => {
 });
 
 test('closed: cited numbers, L1 does not match L12', () => {
-  assert.deepEqual(closed(join(entry(1), entry(12)), 'Adopted L12 and (L3).'), [3, 12]);
-  assert.deepEqual(closed('', 'XL4 L1x LQ5 L<n>'), []);
-  assert.deepEqual(closed(join(entry(1), entry(12)), ''), []);
+  assert.deepEqual(closed('Adopted L12 and (L3).'), [3, 12]);
+  assert.deepEqual(closed('XL4 L1x LQ5 L<n>'), []);
+  assert.deepEqual(closed(''), []);
   const t = join(entry(1), entry(12));
   assert.deepEqual(run(t, 'L12 adopted').warnings, []);
 });
@@ -203,6 +203,14 @@ test('format: the same field twice in one lesson', () => {
   assert.deepEqual(run(`${entry(1)}\n\n${entry(2)}\n`).errors, []);
 });
 
+test('format: any other non-empty line inside a lesson is reported with its line', () => {
+  for (const extra of ['A continuation of the lesson.', '- Note: an extra field', '* stray bullet']) {
+    const t = `${entry(1)}\n${extra}\n`;
+    assert.deepEqual(run(t).errors, [{ kind: 'format', line: lineOf(t, extra) }], extra);
+  }
+  assert.deepEqual(run(`# Lessons\n\nSome intro text.\n\n${entry(1)}\n\n## Notes\n\nFree text after a section heading.\n`).errors, []);
+});
+
 function project(lessons, config, files = {}) {
   const root = tmpProject();
   if (lessons !== undefined) write(root, 'docs/LESSONS.md', lessons);
@@ -239,6 +247,26 @@ test('cli check: decisions come from decisionsPath, else the plan Decisions sect
   assert.equal(cli('check', project(t, { decisionsPath: 'docs/D.md' }, { 'docs/D.md': 'L31 retired' })).status, 0);
 });
 
+test('cli: without decisionsPath, decisions come from every *.plan.md next to the plan, in that folder only', () => {
+  const t = join(entry(1, { date: '2026-01-01' }), entry(2, { date: '2026-01-01' })); // old, so every open lesson is a stale warning
+  const closedIn = (text) => `# Plan\n\n## Decisions\n\n1. ${text}\n\n## Risks\n\nL2\n`;
+  const config = { planPath: 'docs/plans/b.plan.md' };
+  const files = (extra) => ({ 'docs/plans/b.plan.md': closedIn('nothing'), ...extra });
+  const warned = (root) => JSON.parse(cli('check', root).stdout).warnings.length;
+  assert.equal(warned(project(t, config, files({}))), 2);
+  assert.equal(warned(project(t, config, files({ 'docs/plans/a.plan.md': closedIn('L1 adopted') }))), 1);
+  assert.equal(cli('next', project(t, config, files({ 'docs/plans/a.plan.md': closedIn('L7 retired') }))).stdout, '{"next":8}');
+  const root = project(t, config, files({ 'docs/plans/a.plan.md': '# Plan\n\nL1 mentioned outside\n\n## Decisions\n\n## Tasks\n\nL2\n', 'docs/plans/notes.md': closedIn('L1 adopted'), 'docs/plans/sub/c.plan.md': closedIn('L1 adopted') }));
+  assert.equal(warned(root), 2);
+  assert.equal(cli('next', root).stdout, '{"next":3}');
+  fs.mkdirSync(path.join(root, 'docs', 'plans', 'd.plan.md'));
+  assert.equal(cli('check', root).status, 0); // a sibling that is not a readable file is skipped without an error
+  write(root, 'docs/plans/e.plan.md', closedIn('L1 adopted'));
+  assert.equal(warned(root), 1);
+  const withPath = project(t, { ...config, decisionsPath: 'docs/D.md' }, files({ 'docs/plans/a.plan.md': closedIn('L1 adopted'), 'docs/D.md': 'L2' }));
+  assert.equal(warned(withPath), 1); // decisionsPath alone, siblings ignored
+});
+
 test('cli next: prints the next number', () => {
   const t = join(entry(1), entry(4));
   const r = cli('next', project(t, { decisionsPath: 'D.md' }, { 'D.md': 'L8 retired' }));
@@ -263,6 +291,9 @@ test('source: read-only, no process, no network', () => {
   assert.ok(!/(?:from|import|require)\s*\(?\s*['"](?:node:)?(?:http|https|net|dgram|dns)['"]/.test(src));
   assert.ok(!src.includes('trust') && !src.includes('config.json'));
   assert.ok(!/[^\r\n\x20-\x7E]/.test(src), 'only printable ASCII, no invisible character');
+  const members = [...src.matchAll(/\bfs\.(\w+)/g)].map((m) => m[1]);
+  assert.ok(members.length > 0);
+  for (const m of members) assert.ok(['readFileSync', 'existsSync', 'readdirSync'].includes(m), `fs.${m}`);
 });
 
 test('source: remind.mjs holds only printable ASCII, no invisible character', () => {

@@ -3,7 +3,7 @@
 ## 0.6.0
 
 - Learning skill `guidebook:learning`: a project keeps lessons in `docs/LESSONS.md`; a lesson becomes rule text only after your recorded decision, through a pull request and the gate.
-- `skills/learning/lessons.mjs`: a read-only checker of the lessons file, the next lesson number, and a flag for text that names a safeguard.
+- `skills/learning/lessons.mjs`: a read-only checker of the lessons file (any extra line inside a lesson is a format error), the next lesson number, and a flag for text that names a safeguard. Without `decisionsPath`, closed lessons are read from the plan and every `*.plan.md` beside it.
 - `tests/safeguards.test.mjs` pins the safeguard rules, the autonomy skill's always-blocked list and the guard hook entry.
 - Reminder hook `skills/learning/remind.mjs` (PostToolUse, Bash and PowerShell) after a milestone or blocked commit. Config key `lessonRemind`, default `true`; `false` turns it off.
 - Rule 13 names lessons. The gate reviewer reports a rule text change without a decision citing its lesson as HIGH.

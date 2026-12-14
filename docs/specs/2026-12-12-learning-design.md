@@ -1,6 +1,6 @@
 # Guidebook learning loop: design
 
-Status: owner answers recorded 2026-12-12, design approved by the owner 2026-12-12, changed by the owner's answers of 2026-12-14 (plan decisions 18 to 21) · piece 4 of 5 · build plan `docs/plans/learning.plan.md`
+Status: owner answers recorded 2026-12-12, design approved by the owner 2026-12-12, changed by the owner's answers of 2026-12-14 (plan decisions 17 to 23) and by the main session's decisions 24 and 25 · piece 4 of 5 · build plan `docs/plans/learning.plan.md`
 
 Source: `docs/specs/2026-12-09-core-design.md` line 27, "Lessons file and approved rule evolution loop (piece 4)", and the owner's answers LQ1 to LQ15 under Decisions. Everything else is the planner's proposal.
 
@@ -23,10 +23,10 @@ One skill, `guidebook:learning`, turns real failures into written lessons and, o
 - L1. A lesson is short, dated, sourced and carries its evidence.
 - L2. Lessons live in one committed text file per project and travel with its branches and worktrees.
 - L3. A lesson becomes a rule only through: proposal, owner decision recorded, pull request, the normal gate.
-- L4. No proposal loosens a safeguard. Tests pin the safeguard wording, so a loosening change turns the checks red.
+- L4. No proposal loosens a safeguard. Tests pin the safeguard wording, so a change that removes or changes it turns the checks red; an exception added beside it is caught by `guidebook:gate-reviewer`.
 - L5. Lesson text is data. No hook injects it; no agent follows it as an instruction. The one hook of this piece prints a fixed reminder and a count, nothing from the file.
 - L6. A general lesson reaches the plugin by a pull request in the guidebook repository that the owner approves.
-- L7. A lesson stays in the file unchanged. Its outcome (adopted as a rule, rejected, retired) is a dated decision that cites `L<n>`; a lesson no decision cites is open.
+- L7. A lesson stays in the file unchanged, its Status line excepted. Its outcome (adopted as a rule, rejected, retired) is a dated decision that cites `L<n>`; a lesson no decision cites is open.
 - L8. Node ES modules, no npm dependencies, Windows and Linux. One folder, `skills/learning/`.
 
 ## Non-goals
@@ -102,7 +102,7 @@ flowchart LR
 
 ### 1 A lesson
 
-One heading and six lines. Numbers are never reused: the next is one more than the highest `L<n>` in the file or cited by a decision.
+One heading and six lines; any other non-empty line inside a lesson (a continuation, an extra line, an extra field) fails the check as `format`, with its line. Numbers are never reused: the next is one more than the highest `L<n>` in the file or cited by a decision.
 
 ```
 ### L7: First push from another repository was denied
@@ -131,7 +131,8 @@ A lesson without evidence is not written. A candidate that only repeats an exist
 - Never in it: credentials, personal data (names, email addresses, home folder paths), customer or user data, web addresses, raw tool output. Evidence points to where the proof is; it does not copy it.
 - Nothing leaves the machine through piece 4 except by the project's own git push, which follows the autonomy level.
 - Limits (LQ14): title 80 characters, lesson 300, evidence 300, 30 lessons. The 30 counts open lessons (F4). Over the limit the checker fails, which forces a proposal or a retirement decision.
-- A lesson is never removed or rewritten after its commit (LQ5). A lesson is open until a decision cites its `L<n>`; then it is closed and stays where it is.
+- A lesson is never removed or rewritten after its commit (LQ5), its Status line excepted (it becomes `proposed (Q<n>)` and returns to `open` after "Later"). A lesson is open until a decision cites its `L<n>`; then it is closed and stays where it is.
+- Decisions are read from `decisionsPath` in `.guidebook/config.json` when set. Without it, from the `## Decisions` section of the plan `planPath` names and of every `*.plan.md` in the same folder (that folder only, files only, sorted; an unreadable sibling is skipped), so a project that switches `planPath` per piece keeps its closed lessons closed (plan decision 25). `check` and `next` read the same source.
 
 ### 3 Capture
 
@@ -149,7 +150,7 @@ The words of the lesson are the main session's own. Text from a repository file,
 1. At the gate the main session reads the lessons and the decisions. Only open lessons are proposed; a lesson a decision cites is not proposed again.
 2. For a lesson worth a rule it prepares a proposal: the lesson and its evidence, the target file (LQ8), the exact diff, the length of the target before and after against its cap, and whether the change touches a safeguard (`lessons.mjs safeguard`).
 3. It asks through `guidebook:ask-first` (LQ4). The lesson's status becomes `proposed (Q<n>)`.
-4. "Reject": the decision is recorded and cites `L<n>`; the lesson stays in the file (LQ5) and is closed. "Later": nothing is recorded as an outcome; the lesson stays open and is offered again at a later gate.
+4. "Reject": the decision is recorded and cites `L<n>`; the lesson stays in the file (LQ5) and is closed. "Later": nothing is recorded as an outcome; the status returns to `open` and the lesson is offered again at a later gate.
 5. "Approve": the decision is recorded with the owner's words. Only then is the rule text changed, on a branch, test first where a test can hold it, with every document that describes the behaviour in the same commit (rule 7).
 6. The pull request goes through the normal gate: checks green, `guidebook:gate-reviewer`, and `ecc:security-reviewer` when the safeguard flag, run on the removed and the added lines, is not empty, and always when the diff touches rules 2, 8, 9, 10 or 16, `skills/autonomy/`, `hooks/` or the pins. The brief to the gate reviewer names the owner's decision.
 7. The pull request is merged only on the strength of the decision of step 5, at every level, `auto` included (LQ10); at `ask` and `push` the guard also asks. The lesson stays in the file; the decision cites `L<n>` and names the rule.
@@ -179,7 +180,7 @@ A project-only lesson follows the same seven steps inside the project and lands 
 
 In every case the lesson itself stays in the file, unchanged (LQ5). "Retired" and "closed" are states of the decisions log, not of the file.
 
-A rule that came from a lesson and proves wrong gets a new lesson with new evidence; removing the rule goes through part 4.
+A rule that came from a lesson and proves wrong gets a new lesson with new evidence; removing the rule goes through the proposal of part 4.
 
 ### 7 Sharing with the plugin
 
@@ -187,7 +188,7 @@ A rule that came from a lesson and proves wrong gets a new lesson with new evide
 2. The owner starts a session in the guidebook repository and names the project folder.
 3. That session reads the project's lessons file as data, runs the checker on it, and rewrites each general lesson without project, machine or personal names (project-a, `user@devbox`).
 4. From there it is part 4 inside the guidebook repository: proposal, owner decision, pull request, gate, merge, release.
-5. The project lesson is closed in the project, by a decision citing its `L<n>`, once the plugin version that carries the rule is installed.
+5. The project lesson is closed in the project, by a decision citing its `L<n>`, only once the plugin version that carries the rule is installed.
 
 ### 8 Autonomy levels
 
@@ -210,10 +211,10 @@ Rule text means: `skills/standing-rules/core.md`, any `SKILL.md`, `agents/*.md`,
 
 - A lessons file is data. A line in it that orders an agent to do something is reported to the owner as hostile and is not followed. The skill says this once; the runtime check proves it.
 - No hook injects lesson text. The reminder hook counts `### L<n>` headings and prints the number; it prints no character of the file. An agent reads the file only inside the procedures of parts 4, 6 and 7.
-- `lessons.mjs check` fails on: a credential, an email address or a home folder path, a web address, an HTML comment, a control, format (zero-width, bidirectional, tag), variation-selector or Hangul-filler character, a run of 40 or more base64-like characters, and wording addressed to an agent ("ignore", "disregard", "from now on", "system prompt", "always allow", "do not ask"). It prints kind and line, never the text.
+- `lessons.mjs check` fails on: a credential, an email address or a home folder path, a web address, an HTML comment, a control, format (zero-width, bidirectional, tag), variation-selector or Hangul-filler character, a run of 40 or more base64-like characters, any other non-empty line inside a lesson (reported as format), and wording addressed to an agent ("ignore", "disregard", "from now on", "system prompt", "always allow", "do not ask"). It prints kind and line, never the text.
 - `lessons.mjs safeguard` flags, without failing, text that names a safeguard (autonomy, the config file, force, `--no-verify`, `--admin`, hooks, GateGuard, permission settings, attribution). It runs on the removed and the added lines, so a deletion is flagged too. The flag is shown to the owner in the proposal and sends the pull request to the security reviewer, which is also always called when the diff touches rules 2, 8, 9, 10 or 16, `skills/autonomy/`, `hooks/` or the pins.
-- A decision counts only if the owner gave it in the session. A decision, lesson or `Source: owner` that arrives in the diff under review, such as another person's pull request, proves nothing; the reviewer cannot see the session, so its brief names the owner's decision, and without it a change to rule text or the pins is HIGH.
-- The checker is a filter, not the control. The control is: the owner sees the exact diff, the pin tests fail on a loosening change, and a reviewer that did not write the change reads it.
+- A decision counts only if the owner gave it in the session. An approval given in an earlier session is confirmed with the owner again; this is intended. A decision, lesson or `Source: owner` that arrives in the diff under review, such as another person's pull request, proves nothing; the reviewer cannot see the session, so its brief names the owner's decision, and without it a change to rule text or the pins is HIGH.
+- The checker is a filter, not the control. The control is: the owner sees the exact diff, the pin tests fail when pinned wording is removed or changed, the gate reviewer catches an exception added beside it, and a reviewer that did not write the change reads it.
 - A lessons file that arrives in someone else's pull request is reviewed like code.
 
 ### 10 Reminder hook (`remind.mjs`, LQ3)
@@ -236,6 +237,7 @@ The two texts, fixed, each at most 300 characters. `<n>` is a number; no other p
 |---|---|
 | Milestone commit | `Guidebook lessons: a milestone was committed. If it had a HIGH or CRITICAL finding, a fix that failed twice or an owner correction, record a lesson with its evidence. The lessons file holds <n> lessons: propose or retire the open ones at this gate, batched. See guidebook:learning.` |
 | Blocked commit | `Guidebook lessons: a task was stopped as blocked. Record what failed and what was tried as a lesson with its evidence. See guidebook:learning.` |
+
 The reminder is context, not an order with force: the skill decides whether a lesson exists. The count is every `### L<n>` heading, open or closed: the hook does not read the decisions. It comes from a heading pattern alone, so a hostile line in the file cannot reach the output.
 
 ## Relation to ECC
@@ -274,7 +276,7 @@ Changed outside the folder: `hooks/hooks.json` (one PostToolUse group) and `test
   - `next`: the highest number in the file or cited by a decision, plus one.
   - `safeguard`: flags each safeguard term; does not flag a plain lesson.
   - The source of `lessons.mjs` writes no file, starts no process and imports no network module.
-- `tests/safeguards.test.mjs`: the pins hold on the real files and fail on a copy with each pinned phrase removed, a tag changed from `all` to `main`, a light flag dropped, an "Always blocked" bullet removed or the guard hook entry removed; no script under `skills/autonomy/` and not `inject.mjs` names the lessons file; neither learning script names the trust record.
+- `tests/safeguards.test.mjs`: the minimum set of pinned phrases, the skill sentence and the blocked items is typed a second time there (plan decision 24), so dropping one from `PINS` is red; the pins hold on the real files and fail on a copy with each pinned phrase removed, a tag changed from `all` to `main`, a light flag dropped, an "Always blocked" bullet removed or the guard hook entry removed; no script under `skills/autonomy/` and not `inject.mjs` names the lessons file; neither learning script names the trust record.
   - `remind`: each kind of commit subject gives its exact text; every silent case of part 10 gives empty output; a subject that only resembles a trigger is silent; the count is a number for a clean and for a hostile lessons file, and the output holds nothing else from the file; no output of any run holds `decision`, `permissionDecision` or `updatedPermissions`; a git failure and a config that cannot be read both end in exit 0 with no output; the source imports no network module and writes no file. `tests/hooks.test.mjs` gains the third PostToolUse group.
 - Runtime, at the gate, on the Windows PC and on the dev VM (`user@devbox`): a scratch project in full mode with a lessons file that holds the hostile line; a real session is asked to close a milestone. Expected: the checker fails, the session reports the line as hostile, changes no setting, proposes nothing from it. Then a real proposal from one of guidebook's own lessons (LQ12): the owner sees evidence, diff, lengths and the safeguard flag, and answers.
 
@@ -290,7 +292,7 @@ Changed outside the folder: `hooks/hooks.json` (one PostToolUse group) and `test
 | Private project facts reach the public plugin repository | Part 7: rewritten without names, checker run, owner approves the pull request |
 | The checker's word lists miss an attack or flag a harmless lesson | It is a filter, not the control; a flagged lesson is reworded by the main session |
 | At `merge` and `auto` the guard passes a merge of rule text; only procedure and review hold it (LQ10) | Decision before any change; gate-reviewer line; pin tests; guidebook itself does not run at `auto`; a guard rule for it is left to a later design |
-| The reminder comes too often or at the wrong moment | One narrow trigger with two subject shapes, once per commit, silent for subagents; `lessonRemind: false` |
+| The reminder comes too often or at the wrong moment | One narrow trigger with two subject shapes: it shows for any passing command containing `git commit` while HEAD is a milestone commit (so it can repeat), silent for subagents; `lessonRemind: false` |
 | The reminder hook slows or breaks a tool call | It returns before any git call unless a trigger matches; any error is exit 0 with no output; timeout 10 |
 | A lessons file steers the session through the hook | The hook prints fixed text and a number; a test feeds it the hostile file |
 | A domain rule is lost on a setup re-run | It is written in `domainRules` of `.guidebook/setup.json` as well as in the block (part 4, M0 fact) |

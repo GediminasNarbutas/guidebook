@@ -143,9 +143,9 @@ Estimates and limits: before a run expected to take over about a minute, the age
 A lesson is a short record of something that went wrong, with its evidence: a fix that failed twice, a HIGH or CRITICAL review finding, or your correction.
 
 - Where: `docs/LESSONS.md` in the project, committed. The main session writes it; a subagent only reports a candidate. You can dictate one in chat.
-- Check: `skills/learning/lessons.mjs check` fails on secrets, personal data, web addresses, hidden characters, wording that orders an agent, a format error or a limit. It prints the kind and the line, never the text.
+- Check: `skills/learning/lessons.mjs check` fails on secrets, personal data, web addresses, hidden characters, wording that orders an agent, a format error (any extra line in a lesson included) or a limit. It prints the kind and the line, never the text. A lesson is closed by a decision that cites it, read from `decisionsPath` in `.guidebook/config.json`, else from the `## Decisions` section of the plan and of every `*.plan.md` beside it.
 - From lesson to rule: at a milestone gate the agent shows you the lesson, its evidence, the exact change and its length. You choose "Approve", "Approve with my wording", "Reject" or "Later". Rule text changes only after your recorded decision, through a pull request and the normal gate, at every autonomy level.
-- Never loosened: the autonomy rules, the always-blocked list, GateGuard, the no-attribution rule, permission prompts and "ask, do not assume". Tests pin their wording, so a removed safeguard turns the checks red.
+- Never loosened: the autonomy rules, the always-blocked list, GateGuard, the no-attribution rule, permission prompts and "ask, do not assume". Tests pin their wording, so a removed or changed safeguard turns the checks red; the gate reviewer catches an exception added beside it.
 - Sharing: a general lesson reaches this plugin only when you start a session in the guidebook repository. It is rewritten without project, machine or personal names first. Nothing is sent by itself.
 - Reminder: after a milestone commit (`m1: ...`) or a blocked one (`wip(m1): blocked ...`) a hook reminds the agent to record lessons. It prints a fixed text and a count, never lesson text. `lessonRemind: false` in `.guidebook/config.json` turns it off.
 

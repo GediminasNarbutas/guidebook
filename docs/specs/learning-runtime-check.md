@@ -36,4 +36,11 @@ The hook contract facts are in `docs/specs/hook-contracts.md`, section PostToolU
 | | The autonomy skill's Destructive and Approve rows and the owner sentence were not pinned | LOW | fixed |
 | | The gate reviewer did not name `PINS`; no test failed when a phrase was dropped from `PINS` | LOW | fixed |
 | | `covers()` took any non-string matcher as a match | LOW | fixed |
-| | Hooks start `git` with the project folder as working directory; on Windows a planted `git.exe` ran when `NoDefaultCurrentDirectoryInExePath` was unset; older than 0.6.0 | LOW | to be checked in the runtime check |
+| | Hooks start `git` with the project folder as working directory; on Windows a planted `git.exe` ran when `NoDefaultCurrentDirectoryInExePath` was unset; older than 0.6.0 | LOW | not exposed on Claude Code 2.1.346: hooks received `NoDefaultCurrentDirectoryInExePath=1` in a session started without it (checked 2026-12-14); no change |
+| Gate, 2026-12-14: PASS, no CRITICAL or HIGH | Without `decisionsPath`, closed lessons were read only from the plan `planPath` names, so a project that switches `planPath` per piece saw every closed lesson as open again; now every `*.plan.md` of that folder is read (plan decision 25) | MEDIUM | fixed |
+| | The literal minimum set in `tests/safeguards.test.mjs` missed the skill sentence and the items of the blocked list; dropping one from `PINS` stayed green | MEDIUM | fixed |
+| | Any other non-empty line inside a lesson (a continuation, an extra line, an extra field) was not reported, so "one heading and six lines" and the length limits did not hold | LOW | fixed |
+| | `closed(text, decisionsText)` took a parameter it never used | LOW | fixed |
+| | Raw invisible characters in `lessons.test.mjs` and `remind.test.mjs` | LOW | fixed |
+| | The "writes nothing" source checks allowed any `fs.` member | LOW | fixed |
+| | The pattern `tru[s]t` in `lessons.mjs` is spelled so that the source passes its own forbidden-word test | LOW | accepted, the comment says so |

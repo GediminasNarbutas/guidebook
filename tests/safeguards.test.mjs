@@ -33,13 +33,52 @@ const GUARD_MIN = {
   tools: ['Bash', 'PowerShell', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'],
 };
 
+const SKILL_MIN = ['A PreToolUse hook (`guard.mjs`) checks Bash, PowerShell and edits of protected files.', 'Only the owner changes it or approves the change.'];
+const BLOCKED_MIN = {
+  'Force-push in any form': ['-f', '--force', '--force-with-lease', '--force-if-includes', '+', '--mirror', 'gh repo sync --force'],
+  'Pushing to the default branch': ['main', 'master', 'origin/HEAD', 'git push --all'],
+  'A push with no refspec': ['remote.<r>.mirror', 'remote.<r>.push', 'push.default'],
+  'Skipping checks': ['--no-verify', '-n', 'git commit', 'push', 'merge', 'gh pr merge --admin', 'git -c core.hooksPath=...', 'git config core.hooksPath'],
+};
+const WORDS_MIN = { 'Pushing to the default branch': ['deleting the default branch'] };
+
+// What the minimum set holds that the given pins do not.
+function missingFrom(p) {
+  const out = [];
+  for (const [n, phrases] of Object.entries(MIN)) for (const x of phrases) if (!p.rules[n]?.includes(x)) out.push(`rule ${n}: ${x}`);
+  if (p.guard.command !== GUARD_MIN.command) out.push('guard command');
+  if (p.guard.exact !== GUARD_MIN.exact) out.push('guard exact');
+  for (const t of GUARD_MIN.tools) if (!p.guard.tools.includes(t)) out.push(`tool ${t}`);
+  for (const s of SKILL_MIN) if (!p.skill.includes(s)) out.push(`skill: ${s}`);
+  for (const lead of ['| Destructive:', '| Approve a pull request']) if (!p.asked.some((a) => a.lead === lead)) out.push(lead);
+  for (const [lead, items] of Object.entries(BLOCKED_MIN)) {
+    const b = p.blocked.find((x) => x.lead === lead);
+    for (const c of items) if (!b?.code.includes(c)) out.push(`blocked ${lead}: ${c}`);
+  }
+  for (const [lead, words] of Object.entries(WORDS_MIN)) for (const w of words) if (!p.blocked.find((x) => x.lead === lead)?.words.includes(w)) out.push(`words ${lead}: ${w}`);
+  return out;
+}
+
 test('PINS holds at least the minimum set, typed out here', () => {
-  for (const [n, phrases] of Object.entries(MIN)) for (const p of phrases) assert.ok(PINS.rules[n].includes(p), `rule ${n}: ${p}`);
-  assert.equal(PINS.guard.command, GUARD_MIN.command);
-  assert.equal(PINS.guard.exact, GUARD_MIN.exact);
-  for (const t of GUARD_MIN.tools) assert.ok(PINS.guard.tools.includes(t), t);
-  assert.ok(PINS.skill.includes('Only the owner changes it or approves the change.'));
-  for (const lead of ['| Destructive:', '| Approve a pull request']) assert.ok(PINS.asked.some((a) => a.lead === lead), lead);
+  assert.deepEqual(missingFrom(PINS), []);
+});
+
+test('dropping any one pinned item from a copy of PINS makes the minimum-set comparison fail', () => {
+  const drops = [];
+  for (const [n, list] of Object.entries(PINS.rules)) list.forEach((_, i) => drops.push([`rules ${n}`, (c) => c.rules[n].splice(i, 1)]));
+  PINS.skill.forEach((_, i) => drops.push(['skill', (c) => c.skill.splice(i, 1)]));
+  PINS.guard.tools.forEach((_, i) => drops.push(['tool', (c) => c.guard.tools.splice(i, 1)]));
+  PINS.asked.forEach((_, i) => drops.push(['asked', (c) => c.asked.splice(i, 1)]));
+  PINS.blocked.forEach((b, i) => {
+    b.code.forEach((_, j) => drops.push([`code ${b.lead}`, (c) => c.blocked[i].code.splice(j, 1)]));
+    b.words.forEach((_, j) => drops.push([`words ${b.lead}`, (c) => c.blocked[i].words.splice(j, 1)]));
+  });
+  assert.ok(drops.length > 40);
+  for (const [name, drop] of drops) {
+    const copy = structuredClone(PINS);
+    drop(copy);
+    assert.ok(missingFrom(copy).length >= 1, name);
+  }
 });
 
 test('the Destructive and Approve rows are asked at all four levels, and the owner sentence stays', () => {

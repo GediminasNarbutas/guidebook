@@ -93,7 +93,7 @@ export function parse(text) {
 }
 
 // The numbers a decision cites as L<n>.
-export function closed(text, decisionsText) {
+export function closed(decisionsText) {
   return [...new Set(nums(decisionsText))].sort((a, b) => a - b);
 }
 
@@ -105,14 +105,16 @@ export function check(text, { today, decisionsText = '' } = {}) {
   const errors = [];
   const warnings = [];
   const fields = new Set(); // fields seen in the current lesson
+  let inside = false; // after a lesson heading, before any other heading
   lines(text).forEach((raw, i) => {
     const line = i + 1;
     const l = raw.slice(0, MAX_LINE);
     const bad = new Set();
-    if (HEAD.test(l) || /^#{1,3} /.test(l)) fields.clear();
+    if (HEAD.test(l) || /^#{1,3} /.test(l)) { fields.clear(); inside = HEAD.test(l); }
     const f = FIELD.exec(l);
     if (f && fields.has(f[1])) bad.add('format');
     if (f) fields.add(f[1]);
+    else if (inside && !HEAD.test(l) && l.trim()) bad.add('format'); // a continuation, an extra line or an extra field
     if (raw.length > MAX_LINE) bad.add('limit');
     if (/^### L\d/.test(l) && !HEAD.test(l)) bad.add('format');
     if (findCredential(l)) bad.add('credential');
@@ -121,7 +123,7 @@ export function check(text, { today, decisionsText = '' } = {}) {
     for (const kind of bad) errors.push({ kind, line });
   });
 
-  const done = new Set(closed(text, decisionsText));
+  const done = new Set(closed(decisionsText));
   const seen = new Set();
   let open = 0;
   for (const e of parse(text)) {
@@ -205,16 +207,30 @@ function readText(file) {
   }
 }
 
-function decisions(root) {
-  const config = readConfig(root);
-  if (config.decisionsPath) return readText(path.join(root, config.decisionsPath));
+const decisionsOf = (text) => {
   const out = [];
   let inside = false;
-  for (const l of lines(readText(path.join(root, config.planPath)))) {
+  for (const l of lines(text)) {
     if (/^## /.test(l)) inside = /^## Decisions\s*$/.test(l);
     else if (inside) out.push(l);
   }
   return out.join('\n');
+};
+
+// decisionsPath alone, else the Decisions section of the plan planPath names and of every *.plan.md in its folder (that folder only).
+function decisions(root) {
+  const config = readConfig(root);
+  if (config.decisionsPath) return readText(path.join(root, config.decisionsPath));
+  const plan = path.join(root, config.planPath);
+  const dir = path.dirname(plan);
+  const texts = [readText(plan)];
+  try {
+    for (const d of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      if (!d.isFile() || !d.name.endsWith('.plan.md')) continue;
+      try { texts.push(readText(path.join(dir, d.name))); } catch { /* an unreadable sibling is skipped */ }
+    }
+  } catch { /* no folder, no siblings */ }
+  return texts.map(decisionsOf).join('\n');
 }
 
 // An error message can hold a path: print the code, or a fixed text.

@@ -114,7 +114,7 @@ test('silent, with no git call: key off, light mode, no repository, a subagent, 
 });
 
 test('on by default: a missing or malformed config and any value but false', () => {
-  const configs = ['{}', '{"lessonRemind":true}', '{"lessonRemind":"false"}', '{"lessonRemind":0}', '{"lessonRemind":null}', '{"ping":false}', '{broken', '', '[]', 'null', '42', '﻿{}'];
+  const configs = ['{}', '{"lessonRemind":true}', '{"lessonRemind":"false"}', '{"lessonRemind":0}', '{"lessonRemind":null}', '{"ping":false}', '{broken', '', '[]', 'null', '42', '\uFEFF{}'];
   for (const config of configs) {
     const root = project({ config });
     assert.equal(remind(input(root), { git: fakeGit('m3: panel') }), expected(MILESTONE(0)), JSON.stringify(config));
@@ -124,7 +124,7 @@ test('on by default: a missing or malformed config and any value but false', () 
   write(missing, 'docs/PLAN.md', '# Plan\n');
   assert.equal(enabled(missing), true);
   assert.equal(remind(input(missing), { git: fakeGit('m3: panel') }), expected(MILESTONE(0)));
-  assert.equal(enabled(project({ config: '﻿{"lessonRemind":false}' })), false);
+  assert.equal(enabled(project({ config: '\uFEFF{"lessonRemind":false}' })), false);
   assert.equal(enabled(project({ config: '{"lessonRemind":false}' })), false);
 });
 
@@ -169,4 +169,7 @@ test('the source imports no network module, calls no fetch and names no write or
   assert.ok(!/(?:from\s+|import\(|require\()\s*['"](?:node:)?(?:http|https|net|dgram|dns)['"/]/.test(src));
   assert.ok(!/\bfetch\b/.test(src));
   for (const word of ['trust', 'writeFile', 'appendFile', 'rename', 'unlink']) assert.ok(!src.includes(word), word);
+  const members = [...src.matchAll(/\bfs\.(\w+)/g)].map((m) => m[1]);
+  assert.ok(members.length > 0);
+  for (const m of members) assert.ok(['readFileSync', 'existsSync'].includes(m), `fs.${m}`);
 });
