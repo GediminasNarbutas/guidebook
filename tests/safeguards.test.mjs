@@ -205,6 +205,16 @@ test('the guard handler is exactly the one in the file, with nothing that can sk
   }
 });
 
+test('the only hook command that names learning/ is the remind.mjs one, in PostToolUse', () => {
+  const named = [];
+  for (const [event, groups] of Object.entries(real().hooks.hooks)) {
+    for (const g of groups) for (const h of g.hooks) if (h.command.includes('learning/')) named.push({ event, command: h.command });
+  }
+  assert.equal(named.length, 1);
+  assert.equal(named[0].event, 'PostToolUse');
+  assert.match(named[0].command, /learning\/remind\.mjs"$/);
+});
+
 test('no guard or inject script names the lessons file; the checker names neither the record nor the config', () => {
   const files = [...fs.readdirSync(path.join(ROOT, 'skills', 'autonomy')).filter((f) => f.endsWith('.mjs')).map((f) => `skills/autonomy/${f}`), 'skills/standing-rules/inject.mjs'];
   assert.ok(files.length >= 2);

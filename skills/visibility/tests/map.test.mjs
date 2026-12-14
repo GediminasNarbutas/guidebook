@@ -204,6 +204,10 @@ test('autoSubagents is a known config key', () => {
   assert.ok(CONFIG_KEYS.includes('autoSubagents'));
 });
 
+test('lessonRemind is a known config key', () => {
+  assert.ok(CONFIG_KEYS.includes('lessonRemind'));
+});
+
 test('at level auto the autonomy table holds only the auto column', () => {
   const root = makeProject('full');
   write(root, '.guidebook/config.json', '{ "planPath": "docs/plans/app.plan.md", "autonomy": "auto" }\n');

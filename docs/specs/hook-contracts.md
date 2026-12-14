@@ -80,6 +80,7 @@ Facts for full automation, read 2026-12-13. "Observed" means a `claude -p` sessi
 
 - Guidebook never emits `decision` or `updatedPermissions` here either.
 - A second group, matcher `Bash|PowerShell`, runs `skills/visibility/status.mjs notice`. Stdin read: `tool_name`, `tool_input.command`, `cwd`. It returns at once unless the command contains `git commit`; then it runs one `git diff-tree --no-commit-id --name-only -r HEAD` and, only when the commit touched a plan file whose page is stale, prints the same `additionalContext` shape naming the plan. It never blocks, never prints a permission decision and is silent otherwise.
+- A third group, matcher `Bash|PowerShell`, runs `skills/learning/remind.mjs`. Stdin read: `tool_name`, `tool_input.command`, `cwd`, `agent_id`; `.guidebook/config.json` for the off key `lessonRemind`; for the count, only the `### L<n>` headings of `docs/LESSONS.md`. It returns at once unless the command contains `git commit`; then it runs one `git log -1 --format=%s`. A subject `m<n>: ...` prints the milestone text, a subject `wip: blocked ...` or `wip(m<n>): blocked ...` prints the blocked text (the two fixed texts of the learning design, part 10; the milestone text carries the number of lesson headings, open or closed). It is silent when `lessonRemind` is `false`, in light mode, outside a git repository, inside a subagent (`agent_id` present) and for any other subject. It writes no file, keeps no state, never blocks, never prints a permission decision and never prints lesson text.
 - Context added here: `additionalContext` inside `hookSpecificOutput` with `hookEventName` `PostToolUse`; Claude Code puts the string next to the tool result as a system reminder. Plain stdout is not added for this event. Each string is capped at 10,000 characters; the notice stays under 300. Source: https://code.claude.com/docs/en/hooks (read 2026-12-11; the tool_response field was not in the part read and is not used). If a runtime check shows PostToolUse context is dropped, the fallback is the SessionStart notice alone.
 - Known gap: PostToolUse does not fire for an approved command that exits non-zero (fact a), so `approvals.mjs` counts that approval as a denial. Unconfirmed: the desktop app's dialog, as above.
 
@@ -107,6 +108,7 @@ Facts for the learning loop, 2026-12-14. "Observed" means a `claude -p` session 
 ```
 
 - Visibility adds three entries: a second SessionStart command (`status.mjs notice`, next to `inject.mjs session`), a second PostToolUse group (`status.mjs notice`, matcher `Bash|PowerShell`) and a Notification group (`ping.mjs`, matcher above). The description is unchanged.
+- Learning adds one entry: a third PostToolUse group (`learning/remind.mjs`, matcher `Bash|PowerShell`). The description is unchanged.
 - Default command timeout is 600 seconds; guidebook hooks set 10.
 - `Bash|PowerShell` is a valid matcher.
 
