@@ -60,7 +60,7 @@ All answers are the owner's, given 2026-12-12 and passed to the planner by the c
 
 ## Open questions for the owner
 
-None. Waiting on the owner: final approval of this design, with F1 to F4 at the top.
+None. Approved by the owner on 2026-12-12, F1 to F4 as recommended.
 
 ## Facts
 

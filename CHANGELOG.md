@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0
+
+- `guidebook:context-keeper` sets context limits: 400k to 600k tokens for planning and orchestration, 200k to 300k for coding and execution agents.
+
 ## 0.5.0 - 2026-12-14
 
 - Autonomy level `auto`, above `merge`: push, pull request, merge after green CI, tag, release, deploy, workflow run and page publish without asking. It needs `"autonomy": "auto"` in the config and a trust record `<git folder>/guidebook/trust.json` on this machine, else it acts as `ask`.

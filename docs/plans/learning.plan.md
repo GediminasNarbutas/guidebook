@@ -52,7 +52,7 @@ An agent never verifies its own output. Haiku touches no safeguard text, no test
 
 ## Open questions for the owner
 
-None. LQ1 to LQ15 are decisions 1 to 15. Waiting on the owner: final approval of the design (M0, first task), which includes the reminder hook of design part 10.
+None. LQ1 to LQ15 are decisions 1 to 15. The design approval is decision 16.
 
 ## Tasks
 
@@ -60,7 +60,7 @@ None. LQ1 to LQ15 are decisions 1 to 15. Waiting on the owner: final approval of
 
 No code in this milestone, so no test task.
 
-- [ ] Owner step: the main session presents `docs/specs/2026-12-12-learning-design.md` for final approval and asks F1 to F4 of its section "For the owner's final approval" (the hook as a whole, the off key `lessonRemind`, the streak of three, the 30 counted over open lessons), one decision each, and shows the `auto` column of part 8. The approval is recorded under `## Decisions` here and in the design, in the owner's words; the design's status line becomes "approved by owner" with the date; a requested change is made in both files before M1. Done: the approval is decision 16, or each open point is listed with the milestone it blocks.
+- [x] Owner step: the main session presents `docs/specs/2026-12-12-learning-design.md` for final approval and asks F1 to F4 of its section "For the owner's final approval" (the hook as a whole, the off key `lessonRemind`, the streak of three, the 30 counted over open lessons), one decision each, and shows the `auto` column of part 8. The approval is recorded under `## Decisions` here and in the design, in the owner's words; the design's status line becomes "approved by owner" with the date; a requested change is made in both files before M1. Done: the approval is decision 16, or each open point is listed with the milestone it blocks.
 - [ ] Preconditions (decision 15): 0.5.0 is tagged on `main`; branch `feat/learning` is cut from an up-to-date `main`; the base commit is written into the Constraints line of this plan. Owner approves at the guard prompt: the main session sets `planPath` in guidebook's `.guidebook/config.json` to `docs/plans/learning.plan.md`. Done: the position block names this plan; `npm test` green on the new branch.
 - [ ] Fact checks, read-only, recorded as question, answer and source in a new `docs/specs/learning-runtime-check.md`: (1) on the branch, after 0.5.0: the length of `skills/standing-rules/core.md` and the headroom to 7,000; the largest session and subagent context against 9,500 and 3,000; the lengths of `skills/workflow/SKILL.md`, `skills/ecc-map/SKILL.md` and `agents/gate-reviewer.md`. (2) From `skills/setup/` (`render.mjs`, `questions.json`, `SKILL.md`): where a project's domain rule is stored and whether it survives a setup re-run. (3) From the released 0.5.0 (`skills/autonomy/SKILL.md`, `docs/specs/2026-12-12-automation-design.md`): the `auto` column of design part 8 still holds, row by row; the guard asks at every level on a write to the config, the trust record and Claude settings; a subagent is judged as `merge`. (4) Whether `ecc:learn-eval` exists in the installed ECC. (5) Each phrase the M2 pin test names is still in `core.md` and `skills/autonomy/SKILL.md` after 0.5.0 reworded rules 9 and 16; a missing one is listed with the nearest wording that says the same. Done: five answers, each with its source; any answer that conflicts with the design (no headroom for rule 13, a domain rule that does not survive, a part 8 row that differs, a missing ECC name, a missing pinned phrase) is reported to the owner before M1.
 - [ ] Hook contract facts, written into the `## PostToolUse` section of `docs/specs/hook-contracts.md`, each observed in a real session or cited from the Claude Code docs with the source address and the read date, else marked unknown with what was tried: (a) whether PostToolUse fires for a Bash or PowerShell command that exits non-zero, or another event does (`PostToolUseFailure`), and whether that event can add context; (b) which input field, if any, tells a failed command from a passed one (exit code, `tool_response`); (c) `additionalContext` from a third PostToolUse group reaches the model when two other groups also match; (d) the input carries `agent_id` inside a subagent and not in the main session (the automation plan's fact (c) may already answer it). Done: four rows, none guessed. If (a) or (b) is "no" or unknown, the streak trigger is dropped: its cases are removed from the M2b tasks and the owner is told before M2b. If (c) is "no", the reminder moves to the SessionStart notice and that change goes to the owner as a design change.
@@ -152,6 +152,8 @@ Source of the piece: the owner's approved core design, `docs/specs/2026-12-09-co
 13. 2026-12-12, owner, LQ13 ECC: "A none of ECC's learning enabled, one `ecc-map` row to `ecc:learn-eval`."
 14. 2026-12-12, owner, LQ14 limits: "A title 80, lesson 300, evidence 300, 30 lessons."
 15. 2026-12-12, owner, LQ15 start: "A the learning loop starts after 0.5.0 is on `main`."
+16. 2026-12-12, owner: the design is approved, F1 to F4 as recommended.
+17. 2026-12-14, owner, context limits: "For planning orchestration use 400-600k token context window. Coding and execution agents context should not exceed 200-300k token context window." Written in `skills/context-keeper/SKILL.md`, ahead of M1.
 
 Planner decisions (2026-12-12, not the owner's):
 

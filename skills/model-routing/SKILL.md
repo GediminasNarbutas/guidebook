@@ -37,4 +37,4 @@ Escalate by respawning with the model overridden. Brief the new agent with what 
 ECC agents (language reviewers, `ecc:security-reviewer`, `ecc:e2e-runner`) add to the guidebook agents and never replace them. The main session spawns them, with the model overridden to opus for any review. Names and uses: `guidebook:ecc-map`.
 
 ## Briefing
-Every spawn follows the template in `guidebook:workflow`.
+Every spawn follows the template in `guidebook:workflow`. Context limits per role: `guidebook:context-keeper`, Compaction.
