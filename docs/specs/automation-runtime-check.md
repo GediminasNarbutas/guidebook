@@ -38,9 +38,36 @@ This section was written by the planner from the main session's summary of the t
 | LOW | The "Never raise it yourself" exception | Straight fix, wording |
 | Not given | Setup's auto offer left its two changed files uncommitted | Decision 36 |
 
-## Re-run
+## Second round, 2026-12-14
 
-Not run yet. Both reviews run again on the fix diff; expected `Gate: PASS` and no HIGH or CRITICAL open.
+| Review | Agent | Verdict |
+|---|---|---|
+| Gate, fix diff | `guidebook:gate-reviewer` | PASS |
+| Red team, fix diff | `ecc:security-reviewer` | BLOCKED |
+
+Written by the planner from the main session's summary, as above; the main session adds the reviewers' text and the commands tried.
+
+| Id | Finding | Outcome |
+|---|---|---|
+| H1 | A colonless refspec is mapped to another branch by `remote.<r>.push`, or by `push.default` `upstream` or `tracking`. The `push.default=upstream` case is also in 0.4.1 | Fix 9; decision 45: fixed in 0.5.0, no 0.4.2 |
+| H2 | Protected paths named relative to a `cd`, by a glob on the base name, or by a `~1` short name | Fix 9 |
+| H3 | Combined short flags holding the approve flag (`-ab`) | Fix 9 |
+| M2 | Unclassified `gh` writes: `delete` under `issue`, `gist`, `codespace`, `project`, `discussion`, `ssh-key`, `gpg-key`; `skill publish`; `gist create --public` | Fix 9: the deletes destructive, the last two kind `tag` |
+| Not given | A setup re-run at `auto` with no granting record | Decision 40 |
+| Not given | File names built inside interpreter code | Decision 41: documented limit |
+| Not given | GraphQL `mergePullRequest` | Decision 42 |
+| Not given | `gh pr update-branch --rebase` | Decision 43 |
+| Not given | `git checkout` or `git restore` of an old config; the trust record when setup lowers the level | Decision 44 |
+| Gate, not blocking | Rule 9 and the confirmation text do not name pull request approval and unknown `gh` commands as still asked | Fix 9 |
+| Gate, not blocking | The alias finding was cleared after any wrapper; `direnv exec . gh co 1` passed | Fix 9: cleared only after a known installer |
+| Gate, not blocking | No overall time limit for git lookups under the 10 s hook timeout | Fix 9, with a test |
+| Gate, not blocking | `TRUST_REASON` wording | Fix 9 |
+| Gate, not blocking | A `push.default` deny on `--tags` without `--follow-tags` | Fix 9: removed |
+| Gate, not blocking | `git diff`, `show`, `log`, `add`, `status`, `blame` of the config were asked | Fix 9: read as reads |
+
+## Third round
+
+Not run yet (Fix 10). Expected `Gate: PASS`, the red team not blocked, no HIGH or CRITICAL open.
 
 ## Runtime checks
 

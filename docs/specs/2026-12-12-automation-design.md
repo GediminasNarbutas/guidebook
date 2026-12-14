@@ -1,6 +1,6 @@
 # Guidebook full automation: design
 
-Status: approved by owner 2026-12-13 (decision 25) · piece 6 · release 0.5.0 · build plan `docs/plans/automation.plan.md` · revised 2026-12-13 after the M4 gate and red-team reviews (decisions 29 to 37; findings in `docs/specs/automation-runtime-check.md`) · from decisions 1 to 37 of that plan and contract facts (a) to (e) in `docs/specs/hook-contracts.md`, section PreToolUse
+Status: approved by owner 2026-12-13 (decision 25) · piece 6 · release 0.5.0 · build plan `docs/plans/automation.plan.md` · revised 2026-12-13 after the M4 gate and red-team reviews (decisions 29 to 37) and after the second round on 2026-12-14 (decisions 40 to 45; findings in `docs/specs/automation-runtime-check.md`) · from decisions 1 to 45 of that plan and contract facts (a) to (e) in `docs/specs/hook-contracts.md`, section PreToolUse
 
 A fourth autonomy level, `auto`, above `merge`. Cell words: allowed (the guard is silent), asked (the guard prints `ask`), blocked (the guard prints `deny`). The guard never prints `allow`.
 
@@ -26,7 +26,10 @@ A fourth autonomy level, `auto`, above `merge`. Cell words: allowed (the guard i
 | Open or update a pull request | asked | allowed | allowed | allowed | hook | Same |
 | Merge a pull request | asked | asked | allowed | allowed | hook; "only after green CI" is instruction plus server | Below `merge` the owner decides each merge (decision 8 for CI) |
 | Approve a pull request: `gh pr review --approve`, a `gh api` write on `pulls/<n>/reviews` with `event=APPROVE`, a GraphQL review mutation | asked | asked | asked | asked | hook | An approval is the review a merge may depend on; the agent never gives it unasked (decision 35). Stricter than 0.4.0 at `merge` |
-| Push with no refspec whose configured target is a mirror or a default branch | blocked | blocked | blocked | blocked | hook | The guard reads the effective push config locally (decision 30); unreadable is asked |
+| Push with no refspec, or with a colonless refspec, whose configured target is a mirror or a default branch (`remote.<r>.push`, `push.default` `upstream` or `tracking`) | blocked | blocked | blocked | blocked | hook | The guard reads the effective push config locally (decisions 30, 45); unreadable is asked, and so is a lookup past the overall time limit. `--tags` without `--follow-tags` is not judged by `push.default` |
+| `gh pr update-branch --rebase`; GraphQL `mergePullRequest`; `delete` under `gh issue`, `gist`, `codespace`, `project`, `discussion`, `ssh-key`, `gpg-key` | asked | asked | asked | asked | hook | A rebase rewrites the pull request branch on the remote (decision 43); a merge through the API as in decision 23 (decision 42); deletion on the remote (second round, M2) |
+| GraphQL `enablePullRequestAutoMerge` | asked | asked | allowed | allowed | hook | A merge step (decision 42) |
+| `gh skill publish`, `gh gist create --public` | asked | asked | asked | allowed | hook | Publishes outside the repository (second round, M2) |
 | `gh` with a first word that is not a built-in command (an alias or an extension) | asked | asked | asked | asked | hook | The guard cannot tell what it runs (decision 34) |
 | `gh repo deploy-key add`, `delete`; `gh ssh-key add`; `gh pr close --delete-branch` | asked | asked | asked | asked | hook | Push access or deletion on the remote (finding F9) |
 | `gh repo autolink create`, `gh label delete`, `gh cache delete`, `gh pr update-branch`, `gh pr lock` | asked | asked | asked | allowed | hook | Outward writes not classified before (finding F9) |
@@ -125,6 +128,9 @@ GraphQL mutation names, matched as whole words anywhere in a readable `query` fi
 | Any mutation whose name starts with `delete` | Deletion on the remote, as DELETE is for REST (decision 14) |
 | `archiveRepository`, `updateTeamsRepository` | Read-only repository; team access (decision 33) |
 | `addPullRequestReview`, `submitPullRequestReview` | May approve; the event is not judged (decision 35) |
+| `mergePullRequest` | A merge through the API, as the REST path (decision 42) |
+
+`enablePullRequestAutoMerge` is not on this list: it is kind `merge`, asked below `merge` (decision 42). In `gh pr review`, combined short flags that hold the approve flag (`-ab`) count as an approval.
 
 `gh repo edit` flags, with any value:
 
@@ -177,7 +183,7 @@ The path, flag and mutation names are written from the GitHub REST, GraphQL and 
 |---|---|
 | Path | `<git common dir>/guidebook/trust.json`, next to `approvals.json`. The common directory comes from `git rev-parse --git-common-dir`, run only when the config says a level above `ask` |
 | Shape | `{ "autonomy": "<granted level>" }` with exactly `push`, `merge` or `auto`, plus `"autoSubagents": true` when the owner grants it. Valid JSON, top level an object, exact values; anything else reads as no record. A config never reads higher than the granted level on this clone (decision 31) |
-| Who writes it | The main session with an edit tool: at setup's Write step for a questionnaire answer of `push` or `merge`, and at setup's last step after the owner chose "run fully automatic". The guard asks; the owner approves. The owner may write it by hand. In a `bypassPermissions` session the guard blocks that write and the config write, so setup prints the config line and the record's path and content and the owner writes both files (decision 26). `render.mjs` refuses to write it |
+| Who writes it | The main session with an edit tool: at setup's Write step for a questionnaire answer of `push` or `merge`, and at setup's last step after the owner chose "run fully automatic". The guard asks; the owner approves. The owner may write it by hand. In a `bypassPermissions` session the guard blocks that write and the config write, so setup prints the config line and the record's path and content and the owner writes both files (decision 26). A setup re-run in a project whose config says `auto` with no granting record shows the confirmation text and writes the record, with `autoSubagents` when the config has it (decision 40). `render.mjs` refuses to write it |
 | Who never writes it | A script, a subagent without the owner's approval of the prompt, any hook |
 | A fresh clone, a fork, another machine | No record: a committed `push`, `merge` or `auto` reads as `ask` |
 | A second clone on the same machine | No record: it is per clone, not per machine |
@@ -196,7 +202,11 @@ The hook sees Bash and PowerShell commands and the four edit tools (Edit, Write,
 | Rows marked hook in section 1 | Hook | Server branch protection |
 | Edit-tool call on `.guidebook/config.json`, the trust record, a file named `settings*.json` whose parent folder is `.claude` (project or user level), a file named `.claude.json`, or any file under a `.claude/plugins/` folder (decision 19) | Hook, asked at every level | Claude Code's own prompt |
 | A plain `node <script under .claude/plugins/> args`: one command, no redirect, no pipe into a writer, no argument naming another protected file (decision 27) | Hook, silent at every level | Claude Code's own prompt |
-| Shell command that names one of those files and is not a pure read. Checked on the tokenizer's words in both shells, with glob words expanded; a `.guidebook` argument to `git checkout`, `git restore`, `git apply` or `patch` counts as naming the config (decision 31); a redirect is found quote-aware (finding F10) | Hook, asked at every level | Same |
+| Shell command that names one of those files and is not a pure read. Checked on the tokenizer's words in both shells, with glob words expanded; a `.guidebook` argument to `git checkout`, `git restore`, `git apply` or `patch` counts as naming the config (decision 31); a redirect is found quote-aware (finding F10); a name relative to an earlier `cd`, a glob on the base name and a Windows `~1` short name count as naming the file (second round, H2) | Hook, asked at every level | Same |
+| `git diff`, `show`, `log`, `status`, `blame` and `add` naming the config | Hook, silent: they are reads of the work tree file the guard judges | |
+| A `gh` word that is not a built-in command, after a wrapper | Hook, asked; cleared only after a known installer (`brew`, `winget`, `apt`, `choco`, `scoop`, `npm`, `pip`) | |
+| A protected file whose name is built inside interpreter code (`node -e`, `python -c`) | Not seen (documented limit, decision 41) | Claude Code's own prompt |
+| `git checkout` or `git restore` of an older config | Hook, asked. If approved it can bring back only a level the trust record still grants, so setup lowers the record whenever it lowers the level (decision 44) | The trust record |
 | Pure read of those files | Hook, silent | |
 | Permission mode, hooks and settings changed any other way | Instruction (rule 16) | None in the hook |
 | New dependency | Instruction (rule 2) | None |
