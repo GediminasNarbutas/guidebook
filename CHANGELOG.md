@@ -6,6 +6,7 @@ Fixed:
 
 - Guard: in Bash, a plain `sed -i` on project files (literal `s`, `d` and `p` commands) no longer asks as if it ran the file it edits. A script that runs a program or writes another file, one the guard cannot read, and an edited file that the same command runs are still asked.
 - Guard: combined in-place flags such as `sed -Ei` are judged like `sed -i`.
+- Guard: `*`, `?`, `[` and similar characters in inline `node -e` or `python -c` code that only computes or reads a file are no longer read as shell wildcards. Code that can start a program, write a file or load another module is still asked.
 
 ## 0.5.0 - 2026-12-14
 

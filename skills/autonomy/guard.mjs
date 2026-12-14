@@ -1032,6 +1032,39 @@ const CODE_OPT = { python: /^-c$/, node: /^(-e|--eval|-p|--print)$/, deno: /^(-e
 const VAL_OPT = { python: /^-[WXQ]$/, node: /^(-r|--require|--import|--loader|-C|--conditions)$/, ruby: /^-[Ir]$/,
   php: /^-[dc]$/, perl: /^-[IM]$/, lua: /^-l$/ };
 
+// ---- inline node and python code that only computes or reads: * ? [ ] % ! { in it are not read as shell text.
+// Code is inert when nothing is left, beside the uses in ok, that can load, run, write or hide something. The list is
+// wide on purpose: a match only means the code is judged as before.
+const CODE_HIDES = String.raw`[$\x60]|\\[xuUN0-7\n]|\bgit|\bgh\b|guidebook|claude|trust\.json|exec|eval|spawn|fork|popen|system|write|append|import|\bos\b`;
+const INERT = {
+  node: {
+    ok: /\b(?:const|let|var)\s+fs\s*=\s*require\((['"])(?:node:)?fs\1\)|(?:\brequire\((['"])(?:node:)?fs\2\)|\bfs)\.(?:readFileSync|existsSync|readdirSync|statSync)\b|\bprocess\.argv\b/g,
+    bad: new RegExp(String.raw`${CODE_HIDES}|require|\bfs\b|process|Function|constructor|__|global|Reflect|module|child|unlink|\brm|rename|copy|mkdir|truncate|link|chmod|chown|fromCharCode|atob|Buffer|\b(?:vm|net|https?|http2|tls|dgram|cluster|repl|inspector|wasi|sqlite|fetch|dns|this)\b|WebSocket|EventSource|[Ww]orker|WebAssembly`),
+  },
+  python: {
+    ok: /\bimport (?:re|json|sys|math)(?:, ?(?:re|json|sys|math))*(?=\s*(?:;|\n|$))|\bopen\((['"])[^'"\\\n]*\1(?:, ?encoding=(['"])[\w-]+\2)?\)|\bsys\.(?:argv|stdin)\b/g,
+    bad: new RegExp(String.raw`${CODE_HIDES}|\bopen\b|__|compile|attr|globals|locals|vars|\bsys\b|modules|builtins|subprocess|shutil|pathlib|codecs|ctypes|breakpoint|chr\(|bltns|\benum\b|copyreg|functools|\._`),
+  },
+};
+const CODE_MAX = 10000; // characters
+const NO_FILE = /^(?:\/dev\/null|\$null)$/i;
+// nothing else in the command writes a file the code could load, and its text holds no blocked word (memoised on c)
+const writesNothing = (c) => (c.still ??= !dangerous(c.text, c.defaults()) && ['bash', 'ps'].every((mode) => tokenize(c.text, mode).commands
+  .every(({ words, targets }) => targets.every((t) => NO_FILE.test(t)) && !(words[0] && /^(?:dd|sed|ln)$/.test(exeName(words[0].v)))
+    && !(words[0] && WRITERS.test(exeName(words[0].v))))));
+// the segment word by word: node -e <code> or python -c <code>, all literal, no option
+// after it (node reads those too)
+function inertCode(c, ws, codeAt) {
+  if (codeAt !== 2 || !ws.every((w, k) => w.lit && (k < 3 || !w.v.startsWith('-'))) || !ws[2].q || ws[2].v.length > CODE_MAX) return false;
+  const kind = { node: 'node', python: 'python', python3: 'python', py: 'python' }[ws[0].v];
+  if (!kind || (c.resplit && ws[2].v.includes('"'))) return false;
+  const { ok, bad } = INERT[kind];
+  if (ws[2].v.normalize('NFKC') !== ws[2].v) return false; // python reads full-width letters as plain ones
+  const rest = ws[2].v.replace(ok, ' ');
+  const glued = rest.replace(/\\(?=[A-Za-z])/g, '').replace(/['"](?:\s*\+)?\s*['"]/g, ''); // 'ex' + 'ec' is exec
+  return !bad.test(rest) && !bad.test(glued) && writesNothing(c);
+}
+
 // null: no code runner here; { unsure }; { code: index } inline code word; { path: index } script path
 function runner(ws) {
   let r = -1;
@@ -1222,6 +1255,9 @@ function evalSegment(words, c, depth, weak, out) {
       }
       const f1 = out.length;
       if (j === codeAt || /\s/.test(w.v) || /[;|&`]|\$\(/.test(w.v)) evalString(w.v, c, depth + 1, w2, out);
+      if (j === codeAt && depth === 0 && out.slice(f1).some((f) => f.action === 'dynamic-command') && inertCode(c, words, codeAt)) {
+        for (let k = out.length - 1; k >= f1; k--) if (out[k].action === 'dynamic-command') out.splice(k, 1);
+      }
       // inline code with outward text that gave no outward finding of its own: other findings do not cover it
       if (j === codeAt && OUTWARD_TEXT.test(w.v) && /\b(git|gh)\b/i.test(c.text) && !out.slice(f1).some((f) => OUTWARD_KINDS.has(f.kind))) {
         out.push(F('unsure', 'unresolved-outward', 'This inline code has an outward git or gh step the guard cannot resolve'));
@@ -1279,6 +1315,7 @@ export function classify(command, opts = {}) {
   const c = {
     nodes: 0,
     // Windows PowerShell splits an argument again at its double quotes
+    resplit: opts.resplit === true,
     // the project folder, or null when the shell stands outside it or in .git
     root: projectPath(root, { lit: true, v: opts.cwd }) ? root : null,
     dir: typeof opts.cwd === 'string' && opts.cwd && !/\bGIT_(DIR|WORK_TREE)\b/i.test(command) && !CD_RE.test(command)
