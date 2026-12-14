@@ -166,10 +166,22 @@ test('autoOffer.confirmation names what auto does, blocks, asks and how to turn 
     'destructive actions', 'weakening branch protection or security settings', 'Claude settings and permissions',
     'new dependencies', 'missing secret',
     'this machine only', 'bypassPermissions', 'config line', 'trust record', 'by hand', 'setup prints', 'remove them',
-    'set autonomy to ask, push or merge', '.guidebook/config.json', 'delete the trust record', 'guard asks', 'you approve',
+    'set autonomy to ask, push or merge', '.guidebook/config.json', 'lower the trust record', 'delete the trust record', 'guard asks', 'you approve',
   ];
   for (const n of needles) assert.ok(text.toLowerCase().includes(n.toLowerCase()), `confirmation lacks "${n}"`);
   for (const t of [offer.prompt, text]) assert.ok(!/token|password|api key/i.test(t), t);
+});
+
+// decisions 31, 36 and 37
+test('setup grants push and merge in the trust record, on a re-run too, and commits what the auto offer changed', () => {
+  const read = (n) => fs.readFileSync(path.join(here, '..', n), 'utf8');
+  const skill = read('SKILL.md');
+  assert.match(skill, /`push` or `merge`.*re-run.*\[auto\.md\]\(auto\.md\)/);
+  const auto = read('auto.md');
+  for (const n of ['`push` or `merge`', 'trust record', '{ "autonomy": "<level>" }', 'do not ask the level again', 'bypassPermissions',
+    '`.guidebook/config.json` and `.guidebook/setup.json`', 'setup pull request', 'watch CI again', 'merged already', 'never commit the trust record']) {
+    assert.ok(auto.includes(n), `auto.md lacks "${n}"`);
+  }
 });
 
 test('ciWorkflow and releaseWorkflow are facts without a default', () => {
