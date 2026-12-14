@@ -178,7 +178,7 @@ A project-only lesson follows the same seven steps inside the project and lands 
 | The code, tool or practice it describes is gone | Retired at the next gate with a one-line decision citing `L<n>` |
 | Open for 90 days (LQ11) | The checker warns; the next gate proposes or retires it |
 
-In every case the lesson itself stays in the file, unchanged (LQ5). "Retired" and "closed" are states of the decisions log, not of the file.
+In each of these cases the lesson itself stays in the file, unchanged (LQ5; removal: see the storage rules). "Retired" and "closed" are states of the decisions log, not of the file.
 
 A rule that came from a lesson and proves wrong gets a new lesson with new evidence; removing the rule goes through the proposal of part 4.
 

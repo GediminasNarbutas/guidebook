@@ -124,3 +124,8 @@ L2 to L4 come from earlier HIGH findings and stay open.
 | | Wording: the README's Status line, the lesson reminder, "before the commit", a credential in git history, decision 35 | LOW | fixed |
 | Recheck, 2026-12-14, `0b87c36..b216b8d`, both reviewers: PASS, the HIGH confirmed closed by the engineer | Item 10 did not except the Status line; README and changelog did not say "as committed" | LOW | fixed |
 | | The gate reviewer is not told to confirm that a removed lesson really failed the check | LOW | accepted: the owner sees the finding before deciding |
+| Senior review of pull request 11, Fable, 2026-12-14: PASS | The skill did not say that the review brief names a removal decision | MEDIUM | fixed |
+| | The trims had dropped "the reminder prompts a look" | MEDIUM | fixed, restored |
+| | The pull request did not list the trims of the skill | MEDIUM | fixed, listed there |
+| | The design's "stays in the file" sentence did not point to the exception | LOW | fixed |
+| | The skill does not name the limit and the duplicate number as no reason to remove; "never text" is only in the README; item 10 also names a rewrite; decision 35 does not name its follow-up | LOW | accepted: the design holds the detail, the skill is at its cap |

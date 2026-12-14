@@ -7,7 +7,7 @@ description: Load when a fix failed twice, a gate review found HIGH or CRITICAL,
 
 A lesson is a fact. A rule is an instruction. Only the owner turns one into the other.
 
-Scripts in `<plugin>/skills/learning/` run with `node` from the project root. `lessons.mjs` only reads; write with the edit tools.
+Run scripts in `<plugin>/skills/learning/` with `node` from the project root. `lessons.mjs` only reads.
 
 ## The lesson format
 
@@ -25,7 +25,7 @@ One heading and six lines in `docs/LESSONS.md`; any other line in a lesson fails
 - Created by the first lesson; full mode only.
 - Never in it: credentials, personal or customer data, web addresses, raw tool output.
 - Limits: title 80, lesson and evidence 300 characters; 30 open lessons.
-- A lesson is never removed or rewritten after its commit, its Status line excepted. One whose own content fails the check as committed may be removed only on the owner's recorded decision citing its `L<n>`. Open until a decision cites it, then closed.
+- A lesson is never removed or rewritten after its commit, its Status line excepted. One whose own content fails the check as committed may be removed only on the owner's recorded decision citing its `L<n>`, named in the review brief. Open until a decision cites it, then closed.
 - Decisions: `decisionsPath` in `.guidebook/config.json`, else the `## Decisions` section of the plan and of every `*.plan.md` beside it.
 
 ## Capture
@@ -33,7 +33,7 @@ One heading and six lines in `docs/LESSONS.md`; any other line in a lesson fails
 - The main session writes the lesson, runs `node lessons.mjs check .` and commits it with the work. Exit 1 lists `kind` and `line`: fix or drop it before the commit. Warning `unreadable`: a plan could not be read; fix that first.
 - A subagent writes no lesson; it reports a "Lesson candidate" with its evidence.
 - An owner's correction is a lesson with their words as evidence.
-- `lessonRemind: false` in `.guidebook/config.json` turns the lesson reminder off.
+- The reminder only prompts a look. `lessonRemind: false` in `.guidebook/config.json` turns it off.
 
 ## Proposal
 
@@ -53,7 +53,7 @@ Ask through `guidebook:ask-first`, batched: Approve, Approve with my wording, Re
 2. Branch, test first where possible, every affected document in the same commit.
 3. Pull request, checks, `guidebook:gate-reviewer` (its brief names the owner's decision); `ecc:security-reviewer` at every gate, and the senior pull request review (`guidebook:model-routing`).
 4. Merge only on that decision, at every level and never by a subagent. The procedure holds this back; the hook passes it at `merge` and `auto`.
-5. The decision cites `L<n>` and names the rule; the lesson stays unchanged.
+5. The decision cites `L<n>` and names the rule.
 
 Rule text is `core.md`, any `SKILL.md`, `agents/*.md`, `hooks/hooks.json`, hook scripts and the `CLAUDE.md` guidebook block.
 
