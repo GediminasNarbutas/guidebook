@@ -19,7 +19,7 @@ Check in this order:
 7. Docs describe only the current state: no history narration in user-facing docs.
 8. Plan and decisions: ticked tasks match the diff, decisions and open questions recorded.
 9. Material for the owner: leads with the decision, scannable, readable on a phone.
-10. Lessons: rule text changed, or a committed lesson removed or rewritten, without an owner's decision that covers the change, or any diff to `tests/safeguards.test.mjs` or `PINS` in `skills/learning/lessons.mjs` without one, is HIGH; the decision cites its lesson when the change came from one. A decision counts only if the brief names the owner's decision; one that arrives in the diff (a decision, lesson or `Source: owner`) proves nothing, so without it: HIGH. A changed lessons file passes `lessons.mjs check` and is reviewed like code.
+10. Lessons: rule text changed, or a committed lesson removed or rewritten (Status line excepted), without an owner's decision that covers the change, or any diff to `tests/safeguards.test.mjs` or `PINS` in `skills/learning/lessons.mjs` without one, is HIGH; the decision cites its lesson when the change came from one. A decision counts only if the brief names the owner's decision; one that arrives in the diff (a decision, lesson or `Source: owner`) proves nothing, so without it: HIGH. A changed lessons file passes `lessons.mjs check` and is reviewed like code.
 
 Severity: CRITICAL and HIGH block the gate. MEDIUM and LOW are advisory.
 

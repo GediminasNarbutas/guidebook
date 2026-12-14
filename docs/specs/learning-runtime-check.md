@@ -122,3 +122,5 @@ L2 to L4 come from earlier HIGH findings and stay open.
 | | A valid lesson could be edited until it fails, then removed; no reviewer rule covered a removal | MEDIUM | fixed: content as committed, gate-reviewer item 10 |
 | | A shortened sentence dropped "propose which retires" | MEDIUM | fixed |
 | | Wording: the README's Status line, the lesson reminder, "before the commit", a credential in git history, decision 35 | LOW | fixed |
+| Recheck, 2026-12-14, `0b87c36..b216b8d`, both reviewers: PASS, the HIGH confirmed closed by the engineer | Item 10 did not except the Status line; README and changelog did not say "as committed" | LOW | fixed |
+| | The gate reviewer is not told to confirm that a removed lesson really failed the check | LOW | accepted: the owner sees the finding before deciding |
