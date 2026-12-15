@@ -301,6 +301,20 @@ function chdirLiteral(base, arg) {
   }
 }
 
+// `cd <path>` where the path is exactly the repository root: the shell stays in the same repository, so a push
+// resolves as before. Only an absolute literal counts (no .., ~, variable, option or second path); on Windows a
+// drive path in either slash style, or Git Bash's /c/..., compared without case
+function cdToRoot(c, ws) {
+  const w = ws[1];
+  if (!c.root || ws.length !== 2 || !w.lit || w.dyn || UNSAFE_PATH.test(w.v) || /^[-+=]/.test(w.v)) return false;
+  const win = process.platform === 'win32';
+  let p = win ? w.v.replace(/\\/g, '/').replace(/^\/([a-z])(?=\/|$)/i, '$1:') : w.v;
+  if (!(win ? /^[a-z]:\//i : /^\//).test(p) || p.slice(win ? 2 : 0).includes(':')) return false;
+  if (p.split('/').includes('..')) return false;
+  const [a, b] = [resolve(p), c.root].map((x) => (win ? x.toLowerCase() : x));
+  return a === b;
+}
+
 // git settings that name a program to run or change where a push goes
 const PROG_KEY = new RegExp('^(core\\.(editor|pager|sshcommand|fsmonitor|askpass|gitproxy)|sequence\\.editor|pager\\..+'
   + '|diff\\.external|diff\\..+\\.(textconv|command)|merge\\..+\\.driver|filter\\..+|credential\\..*|include\\..+'
@@ -1231,7 +1245,7 @@ function evalSegment(words, c, depth, weak, out) {
     c.complex = true;
   }
   const from = out.length;
-  if (CD.has(c0)) { c.dir = null; c.foreign = true; }
+  if (CD.has(c0) && !(c0 === 'cd' && cdToRoot(c, ws))) { c.dir = null; c.foreign = true; }
   if (c0 === 'git') parseGit(ws.slice(1), c, out);
   else if (c0 === 'gh') parseGh(ws.slice(1), out);
   else if (TEXT.has(c0)) return;
