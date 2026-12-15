@@ -1,6 +1,6 @@
 # Guidebook learning loop: build plan
 
-> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-12-learning-design.md` · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 33, main-session decisions 24 and 25 · in progress: 0.5.0 is on `main`, M4 checks done, M5 in progress: pull request 10 open
+> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-12-learning-design.md` · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 36, of 2026-12-15 as decision 37, main-session decisions 24 and 25 · 0.6.0 merged, tagged and installed 2026-12-14; open: see M5
 
 Goal: one skill, `guidebook:learning`, in one folder, `skills/learning/`, released as 0.6.0 after 0.4.0 (visibility) and 0.5.0 (automation). A project keeps a lessons file; a lesson becomes rule text only after the owner's recorded approval, through a pull request and the normal gate; tests pin the safeguards; one hook reminds the session to record lessons (decision 3). The plan builds the design and nothing more.
 
@@ -52,7 +52,7 @@ An agent never verifies its own output. Haiku touches no safeguard text, no test
 
 ## Open questions for the owner
 
-None. LQ1 to LQ15 are decisions 1 to 15. The design approval is decision 16. The answers of 2026-12-14 are decisions 17 to 23 and 26 to 33; decisions 24 and 25 are the main session's, confirmed by decision 28.
+None. LQ1 to LQ15 are decisions 1 to 15. The design approval is decision 16. The answers of 2026-12-14 are decisions 17 to 23 and 26 to 36, that of 2026-12-15 decision 37; decisions 24 and 25 are the main session's, confirmed by decision 28.
 
 ## Tasks
 
@@ -125,12 +125,14 @@ Roles: Opus (main session, `guidebook:gate-reviewer`, `ecc:security-reviewer`); 
 
 - [x] Version `0.6.0` in `.claude-plugin/plugin.json` and `package.json`; set the release date on the `## 0.6.0` heading in `CHANGELOG.md`. Done: `claude plugin validate .` and `npm test` pass.
 - [x] The two gate reviews (decision 27) on the diff added since `853374b`, in parallel: a mid to senior engineer on Opus through `guidebook:gate-reviewer`, a senior security expert on Opus through `ecc:security-reviewer`. HIGH and CRITICAL go through the failure loop, and the reviewer that found one checks the fix. Done: no HIGH or CRITICAL finding open; MEDIUM and LOW fixed or listed in the pull request.
-- [ ] Push the remaining commits and open a ready pull request to `main`; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.
+- [x] Push the remaining commits and open a ready pull request to `main`; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.
 - [x] The senior review (decision 27) of the whole pull request, the diff `origin/main...HEAD`, once it is open: a senior engineer on Fable (Opus if unavailable) through `guidebook:gate-reviewer` with `ecc:code-review`; it may read the pull request's description and CI results; its report goes to the main session, nothing is posted to GitHub. HIGH and CRITICAL go through the failure loop, and the reviewer checks the fix. Done: no HIGH or CRITICAL finding open; MEDIUM and LOW fixed or listed in the pull request.
-- [ ] Merge the pull request after the owner approves; watch CI on `main` to green.
-- [ ] Tag `guidebook--v0.6.0` on `main` and push the tag, only after CI is green on `main`.
-- [ ] Update `guidebook@guidebook` on the Windows PC and on the dev VM (`ssh user@devbox`); `claude plugin list` shows 0.6.0 on both; a new session lists `guidebook:learning` and its rule 13 names lessons.
-- [ ] After the merge, on `main`: publish or mark behind the pages of this plan and the harness map by the Publish procedure of `guidebook:visibility` (asks first).
+- [x] Merge the pull request after the owner approves; watch CI on `main` to green.
+- [x] Tag `guidebook--v0.6.0` on `main` and push the tag, only after CI is green on `main`.
+- [x] Update `guidebook@guidebook` on the Windows PC and on the dev VM (`ssh user@devbox`); `claude plugin list` shows 0.6.0 on both; a new session lists `guidebook:learning` and its rule 13 names lessons.
+- [ ] Merge pull request 11 (decisions 34 and 37, branch `docs/close-learning`) after the owner approves; reviews done (engineer, security, senior: no HIGH open). The guard fixes (pull request 13) are merged and `main` is merged in with both `## Unreleased` entries in `CHANGELOG.md`; the senior review of that merge found no HIGH. Watch CI on `main` to green.
+- [ ] After the merge, on `main`: publish the pages of this plan and the harness map by the Publish procedure of `guidebook:visibility` (decision 36). The harness map page in `.guidebook/artifacts.json` belongs to the claude.ai account that published it; another account cannot update it: ask the owner whether to publish from the first account or make new pages.
+- [ ] Release 0.6.1 (both pull requests) after the owner approves: version, changelog date, tag on green `main`, update both machines. Then the guard follow-up (decision 35) as its own change.
 
 Acceptance: CI green on the pull request and on `main`, both OS; tag `guidebook--v0.6.0` on the green commit; both machines report 0.6.0.
 Roles: Haiku (`guidebook:chore-runner`) for the version task; Opus main session for the rest; the owner approves merge, tag, release and each publish; push and pull request go unasked (decision 23).
@@ -172,6 +174,10 @@ Source of the piece: the owner's approved core design, `docs/specs/2026-12-09-co
 31. 2026-12-14, owner, rule changes: "Your decision is enough". Rule text needs the owner's recorded decision; it cites the lesson only when the change came from one.
 32. 2026-12-14, owner, senior review: "Once per pull request". Later commits get the two gate reviews on the added diff, and the senior checks only the fixes of its own HIGH or CRITICAL findings.
 33. 2026-12-14, owner, after the review of `b8eadba..821061d`: "approve these four changes". They are the CRLF fix in `tests/safeguards.test.mjs` (`5f339ec`), the `unreadable` sentence in `skills/learning/SKILL.md`, the reminder's "open and closed" count sentence (both `23a6f33`), and the gate reviewer's item 10: the owner's decision must cover the change under review.
+34. 2026-12-14, owner, a committed lesson the checker rejects (the skill said a lesson is never removed, so a hostile one had no way out): "Remove on my decision (Recommended)". A lesson the checker rejects may be removed, but only after your recorded decision. Its number is never reused and the text stays in git history.
+35. 2026-12-14, owner, guard follow-up found while fixing its false alarms: "Own change after 0.6.1".
+36. 2026-12-14, owner, pages: "Publish both". This plan and the harness map.
+37. 2026-12-15, owner, after the senior review of pull request 11: "Approve as decision 37". The trims that keep `skills/learning/SKILL.md` under 6,000 characters: "one line each", "in chat", "whatever the outcome", "never text" and step 5's "stays unchanged"; their meaning stays in the skill or the README.
 
 Planner decisions (2026-12-12, not the owner's):
 

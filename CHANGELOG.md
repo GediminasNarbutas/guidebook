@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A lesson whose content, as committed, the lessons checker rejects may be removed, but only after your recorded decision that cites it; its number is never reused and the text stays in git history. The gate reviewer reports a removal without that decision as HIGH.
+
 Fixed:
 
 - Guard: in Bash, a plain `sed -i` on project files (literal `s`, `d` and `p` commands) no longer asks as if it ran the file it edits, alone or beside commands that only read, `cd` in the project and `git add` or `commit`. With any other program in the same command it is still asked.

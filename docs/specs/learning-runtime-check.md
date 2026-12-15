@@ -115,5 +115,18 @@ L2 to L4 come from earlier HIGH findings and stay open.
 | | The `unreadable` sentence and the reminder's count sentence had no decision | LOW | fixed: decision 33 |
 | | Nothing said that a decision must cover the change under review | LOW | fixed (decision 33) |
 | | The learning design still said "a decision citing it" for the pin test | LOW | fixed |
-| Recheck, 2026-12-14, `821061d..c1174ab`, both gate reviewers: PASS, the HIGH confirmed closed by the security reviewer | The skill names no way out for a hostile lesson that is already committed: it may not be removed, and the check keeps failing on it | MEDIUM | open: needs the owner's decision, after 0.6.0 |
+| Recheck, 2026-12-14, `821061d..c1174ab`, both gate reviewers: PASS, the HIGH confirmed closed by the security reviewer | The skill names no way out for a hostile lesson that is already committed: it may not be removed, and the check keeps failing on it | MEDIUM | fixed, decision 34 |
 | | "Live" was defined as headless, though the new rows are interactive | LOW | fixed |
+| Reviews of decision 34's change, 2026-12-14, `55cbc6b..0b87c36`: security PASS, engineer BLOCKED on one HIGH | The design's goal L7 still said that a lesson always stays in the file | HIGH | fixed |
+| | Nothing made the removal decision cite `L<n>`, so `next` could give the number again (both reviewers) | MEDIUM | fixed |
+| | A valid lesson could be edited until it fails, then removed; no reviewer rule covered a removal | MEDIUM | fixed: content as committed, gate-reviewer item 10 |
+| | A shortened sentence dropped "propose which retires" | MEDIUM | fixed |
+| | Wording: the README's Status line, the lesson reminder, "before the commit", a credential in git history, decision 35 | LOW | fixed |
+| Recheck, 2026-12-14, `0b87c36..b216b8d`, both reviewers: PASS, the HIGH confirmed closed by the engineer | Item 10 did not except the Status line; README and changelog did not say "as committed" | LOW | fixed |
+| | The gate reviewer is not told to confirm that a removed lesson really failed the check | LOW | accepted: the owner sees the finding before deciding |
+| Senior review of pull request 11, Fable, 2026-12-14: PASS | The skill did not say that the review brief names a removal decision | MEDIUM | fixed |
+| | The trims had dropped "the reminder prompts a look" | MEDIUM | fixed, restored |
+| | The pull request did not list the trims of the skill | MEDIUM | fixed, listed there |
+| | The design's "stays in the file" sentence did not point to the exception | LOW | fixed |
+| | The skill does not name the limit and the duplicate number as no reason to remove; "never text" is only in the README; item 10 also names a rewrite; decision 35 does not name its follow-up | LOW | accepted: the design holds the detail, the skill is at its cap |
+| Recheck, 2026-12-14, `b216b8d..a49e3ed`, both gate reviewers: PASS | A trim had dropped "write with the edit tools" | LOW | fixed, restored |
