@@ -121,7 +121,7 @@ rows('an edited file that reaches a program another way', [
   "sed -i 's|a|b|' x.js; NODE_OPTIONS=--require=./x.js node y.js", "sed -i 's|a|b|' run.sh; LD_PRELOAD=./run.sh ls", "sed -i 's|a|b|' run.sh; PAGER=./run.sh man ls",
   "sed -i 's|a|b|' lib/x.py; PYTHONPATH=lib python y.py", "sed -i 's|a|b|' run.sh; cp run.sh /usr/local/bin/deploy; deploy",
   "sed -i 's/a/b/' x.md && grep --pre=./x.md a b", "sed -i 's/a/b/' x.md && sort --compress-program=./x.md b",
-  "sed -i 's|a|b|' x.js && node -rx.js y","sed -i 's|a|b|' package.json; npm test", "sed -i 's|a|b|' x.sh; git -c core.pager=./x.sh log",
+  "sed -i 's|a|b|' x.js && node -rx.js y", "sed -i 's|a|b|' package.json; npm test", "sed -i 's|a|b|' x.sh; git -c core.pager=./x.sh log",
   "sed -i 's|a|b|' x.sh; git commit -m \"$(./x.sh)\"", "sed -i 's|a|b|' x.sh; git commit -m \"$(cat <<'E'\na\nE\n./x.sh\nE\n)\"",
   "sed -i 's|a|b|' x.sh; GIT_EDITOR=./x.sh git commit", "sed -i 's|a|b|' x.sh; grep() { ./x.sh; }; grep a", "sed -i 's|a|b|' x.sh; echo <(./x.sh)",
 ], 'ask');

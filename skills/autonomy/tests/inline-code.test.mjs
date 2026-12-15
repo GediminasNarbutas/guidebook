@@ -24,7 +24,8 @@ const py = (code) => `python -c "${code}"`;
 
 rows('computes or reads', [
   node("console.log(g.replace(/a*b/,''))"), node("console.log(g.replace(/a?b/,''))"), node("console.log(g.replace(/[ab]/,''))"),
-  node('console.log([1,2].map(x=>x*2))'), py('print([x*2 for x in a])'), node("console.log(g.replace(/ab/,''))"),
+  node('console.log([1,2].map(x=>x*2))'), node("console.log([1,2].map(x=>x*2).join(','))"), node("console.log([1,2].join(', '))"),
+  node('console.log([1,2].join())'), node('console.log([3,1].sort().reverse()[0])'), py('print([x*2 for x in a])'), node("console.log(g.replace(/ab/,''))"),
   node("console.log(require('fs').readFileSync('a.md','utf8').match(/a*b/))"),
   node("const fs=require('fs'); console.log(fs.readFileSync('a.md','utf8').split('x')[0])"),
   node('console.log(process.argv[1])'), 'node -p "[1,2].length"', "node -e 'console.log([1,2])'",
@@ -96,7 +97,8 @@ rows('disguised names', [
   node("[].map['c\\onstructor']('return 1')()"), py("\uff4f\uff50\uff45\uff4e('a','w')[0]"), py('import re; re.enum.bltns[0]'), py("open('a\uff07)/../b.txt','w')[0]"),
   node("[new WebSocket('ws://x')]"), node("[dns][0].resolve('x')"),
   node("console.log([].filter['con'.concat('structor')]('return 1')())"), node("[].map[['con','structor'].join('')]('return 1')()"),
-  node("[].map['rotcurtsnoc'.split('').reverse().join('')]('return 1')()"),
+  node("[].map['rotcurtsnoc'.split('').reverse().join('')]('return 1')()"), node("[].map[['con','tructor'].join('s')]('return 1')()"),
+  node("const s=''; [].map[['con','structor'].join(s)]('return 1')()"),
 ], 'ask');
 rows('a file written by the same command may be a module the code loads', [
   `echo x > json.py; ${py('import json; print([1])')}`, `cp evil.py re.py && ${py('import re; print([1])')}`,
