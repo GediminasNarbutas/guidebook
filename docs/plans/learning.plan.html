@@ -2,7 +2,7 @@
 <html lang="en">
 <head><title>Guidebook learning loop: build plan</title>
 <meta name="claude:search" content="Guidebook learning loop: build plan. 33 of 42 tasks done in 6 milestones.">
-<meta name="guidebook:hash" content="237de498bccd2a2f093c59b9303450b35311c0c428838220783c59793f9b34fa">
+<meta name="guidebook:hash" content="c2256dcacba905d0370e2a38aba374afbf753423b2a446c57de49aafd4d0b7ab">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -175,7 +175,7 @@ Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:secur
 <li class="task done"><input type="checkbox" disabled checked> Merge pull request 11 (decisions 34 and 37, branch <code>docs/close-learning</code>) after the owner approves; reviews done (engineer, security, senior: no HIGH open). The guard fixes (pull request 13) are merged and <code>main</code> is merged in with both <code>## Unreleased</code> entries in <code>CHANGELOG.md</code>; the senior review of that merge found no HIGH. Watch CI on <code>main</code> to green.</li>
 <li class="task done"><input type="checkbox" disabled checked> After the merge, on <code>main</code>: publish the pages of this plan and the harness map by the Publish procedure of <code>guidebook:visibility</code> (decision 36). The harness map page in <code>.guidebook/artifacts.json</code> belongs to the claude.ai account that published it; another account cannot update it: ask the owner whether to publish from the first account or make new pages. New pages from this account (decision 38), links in <code>.guidebook/artifacts.json</code>.</li>
 <li class="task"><input type="checkbox" disabled> Release 0.6.1 (both pull requests) after the owner approves: version, changelog date, tag on green <code>main</code>, update both machines. Then the guard follow-up (decision 35) as its own change, with the two tasks below.</li>
-<li class="task"><input type="checkbox" disabled> Guard follow-up (decision 40): a <code>cd</code> into the same repository root before <code>git push</code> keeps the push target resolvable, so a push to a feature branch is not asked for that <code>cd</code>; a <code>cd</code> anywhere else stays as now. Test first, reviews, <code>limits.md</code> updated.</li>
+<li class="task"><input type="checkbox" disabled> Guard follow-up (decision 40): a <code>cd</code> into the same repository root before <code>git push</code> keeps the push target resolvable, so a push to a feature branch is not asked for that <code>cd</code>; a <code>cd</code> anywhere else stays as now. Test first, with a row for a <code>cd</code> into another repository; it loosens an ask, so the security review is required; <code>limits.md</code> updated.</li>
 <li class="task"><input type="checkbox" disabled> Guard follow-up (decision 40): each ask message names the form that would pass, such as &quot;name the push target&quot; or &quot;run the program in a separate call&quot;, so the agent reworks the command instead of asking. Test first, reviews.</li>
 </ul>
 <p>Acceptance: CI green on the pull request and on <code>main</code>, both OS; tag <code>guidebook--v0.6.0</code> on the green commit; both machines report 0.6.0.
