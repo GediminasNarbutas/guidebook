@@ -987,16 +987,17 @@ function plainShell(text, ps) {
 // every word is literal, except the message form as the value of git commit -m
 const plainWords = (ws) => ws.every((w, k) => w.lit
   || (w.v === '$m' && ws[0].v === 'git' && ws[1].v === 'commit' && /^-a?m$/.test(ws[k - 1].v)));
-// the text is plain shell without a blocked word, and every command passes test as both shells split it
+// the text is plain shell without a blocked word, and every command passes test as both shells split it;
+// never on macOS, whose sed reads the word after -i as a suffix and whose older bash may read the message form differently
 function everyCommand(c, test) {
+  if (process.platform === 'darwin') return false;
   const text = plainShell(c.text, c.resplit);
   return text !== null && ['bash', 'ps'].every((mode) => tokenize(text, mode).segments.every((ws) => plainWords(ws) && test(ws)))
     && !dangerous(c.text, c.defaults());
 }
-// the command edits files with a plain sed -i and beside that only reads, changes folder in the project or commits;
-// not on macOS, whose sed reads the word after -i as a suffix
+// the command edits files with a plain sed -i and beside that only reads, changes folder in the project or commits
 function onlyEditsText(c) {
-  if (!c.root || process.platform === 'darwin' || !/\bsed\b/.test(c.text)) return false;
+  if (!c.root || !/\bsed\b/.test(c.text)) return false;
   let edits = false;
   return everyCommand(c, (ws) => {
     const sed = plainSed(c, ws);
