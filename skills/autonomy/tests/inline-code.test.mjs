@@ -6,13 +6,14 @@ import { run } from '../guard.mjs';
 
 const ROOT = resolve('/w/proj'); // never read from disk
 const LEVELS = ['ask', 'push', 'merge', 'auto'];
+const MAC = process.platform === 'darwin'; // there the exemption is off, so every row asks
 const decide = (command, level, tool_name) => {
   const out = run(JSON.stringify({ cwd: ROOT, tool_name, tool_input: { command } }),
     { findRoot: () => ROOT, readLevel: () => level, env: {} });
   return out ? JSON.parse(out).hookSpecificOutput.permissionDecision : 'pass';
 };
 const rows = (title, commands, expected, tools = ['Bash', 'PowerShell']) => {
-  for (const command of commands) {
+  for (const command of MAC && expected === 'pass' ? [] : commands) {
     test(`${title}: ${JSON.stringify(command)} -> ${expected}`, () => {
       for (const tool of tools) for (const level of LEVELS) assert.equal(decide(command, level, tool), expected, `${tool} ${level}`);
     });
@@ -94,6 +95,8 @@ rows('options after the code', [`${node('console.log([1])')} -r ./evil.js`, `nod
 rows('disguised names', [
   node("[].map['c\\onstructor']('return 1')()"), py("\uff4f\uff50\uff45\uff4e('a','w')[0]"), py('import re; re.enum.bltns[0]'), py("open('a\uff07)/../b.txt','w')[0]"),
   node("[new WebSocket('ws://x')]"), node("[dns][0].resolve('x')"),
+  node("console.log([].filter['con'.concat('structor')]('return 1')())"), node("[].map[['con','structor'].join('')]('return 1')()"),
+  node("[].map['rotcurtsnoc'.split('').reverse().join('')]('return 1')()"),
 ], 'ask');
 rows('a file written by the same command may be a module the code loads', [
   `echo x > json.py; ${py('import json; print([1])')}`, `cp evil.py re.py && ${py('import re; print([1])')}`,

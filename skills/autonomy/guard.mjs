@@ -1066,7 +1066,7 @@ const CODE_HIDES = String.raw`[$\x60]|\\[xuUN0-7\n]|\bgit|\bgh\b|guidebook|claud
 const INERT = {
   node: {
     ok: /\b(?:const|let|var)\s+fs\s*=\s*require\((['"])(?:node:)?fs\1\)|(?:\brequire\((['"])(?:node:)?fs\2\)|\bfs)\.(?:readFileSync|existsSync|readdirSync|statSync)\b|\bprocess\.argv\b/g,
-    bad: new RegExp(String.raw`${CODE_HIDES}|require|\bfs\b|process|Function|constructor|__|global|Reflect|module|child|unlink|\brm|rename|copy|mkdir|truncate|link|chmod|chown|fromCharCode|setEngine|atob|Buffer|\b(?:vm|net|https?|http2|tls|dgram|cluster|repl|inspector|wasi|sqlite|fetch|dns|this)\b|WebSocket|EventSource|[Ww]orker|WebAssembly`),
+    bad: new RegExp(String.raw`${CODE_HIDES}|require|\bfs\b|process|Function|constructor|__|global|Reflect|module|child|unlink|\brm|rename|copy|mkdir|truncate|link|chmod|chown|fromCharCode|fromCodePoint|getOwnPropertyNames|concat|join|reverse|setEngine|atob|Buffer|\b(?:vm|net|https?|http2|tls|dgram|cluster|repl|inspector|wasi|sqlite|fetch|dns|this)\b|WebSocket|EventSource|[Ww]orker|WebAssembly`),
   },
   python: {
     ok: /\bimport (?:re|json|sys|math)(?:, ?(?:re|json|sys|math))*(?=\s*(?:;|\n|$))|\bopen\((['"])[\w./ :-]*\1(?:, ?encoding=(['"])[\w-]+\2)?\)|\bsys\.(?:argv|stdin)\b/g,
@@ -1213,7 +1213,7 @@ function evalSegment(words, c, depth, weak, out) {
   const c0 = exeName(ws[0].v);
   if (c.textEdit && depth === 0 && c0 === 'sed') return;
   // a file written in this same command and then run or handed to a program, a build tool reading a
-  // written or named file, or a text tool told to run a program (none of it when the command only edits text)
+  // written or named file (none of it when the command only edits text), or a text tool told to run a program
   const [sub, verb] = ws.slice(1).filter((w) => !w.v.startsWith('-')).map((w) => w.v.toLowerCase());
   const dataOnly = TEXT.has(c0) || Object.hasOwn(TEXT_ONLY, c0) || PS_TEXT_ONLY.has(c0) || WRITERS.test(c0)
     || (c0 === 'git' && DATA_GIT.has(sub))
@@ -1224,9 +1224,9 @@ function evalSegment(words, c, depth, weak, out) {
       || [...collectWrites(c)].some((t) => t === normPath(w.v) || t.startsWith(`${normPath(w.v)}/`))));
   if (!c.textEdit && ((ws[0].lit && writtenHere(c, ws[0].v)) || ghExt
     || (!dataOnly && ws.slice(1).some((w) => w.lit && writtenHere(c, w.v)))
-    || (MAKERS.has(c0) && (ws.some((w) => /^(-f|--file|--makefile|--justfile)/.test(w.v)) || collectWrites(c).size > 0))
+    || (MAKERS.has(c0) && (ws.some((w) => /^(-f|--file|--makefile|--justfile)/.test(w.v)) || collectWrites(c).size > 0)))
     || (c0 === 'sort' && ws.some((w) => /^--comp/.test(w.v)))
-    || ((c0 === 'rg' || c0 === 'grep') && ws.some((w) => /^--pr/.test(w.v))))) {
+    || ((c0 === 'rg' || c0 === 'grep') && ws.some((w) => /^--pr/.test(w.v)))) {
     out.push(F('unsure', 'stdin-code', 'This runs a program or file the guard cannot see'));
     c.complex = true;
   }
