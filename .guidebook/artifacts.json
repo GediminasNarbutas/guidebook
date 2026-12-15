@@ -1,10 +1,14 @@
 {
   "docs/plans/harness.plan.md": {
-    "slug": "5da4b226-9499-448f-97eb-5327ad3a8b9d",
-    "url": "https://claude.ai/artifact/CZgYZoyVL8Mf5xNU6WsFMW"
+    "slug": "e1a8540d-3b82-4e61-8868-4fdbd35000ae",
+    "url": "https://claude.ai/artifact/UsBNxSBP3VjGrDzfhr37VX"
   },
   "docs/plans/visibility.plan.md": {
     "slug": "808e2a38-d62f-49af-aecc-abdf1390f80c",
     "url": "https://claude.ai/artifact/Gsj2EZik3wzDMguCSs23vT"
+  },
+  "docs/plans/learning.plan.md": {
+    "slug": "2c9a6bc5-0b0e-4362-8381-48fa9cc59c59",
+    "url": "https://claude.ai/artifact/6WTDjRVjj7UpNXcTxG6BXE"
   }
 }

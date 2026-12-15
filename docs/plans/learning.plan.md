@@ -1,6 +1,6 @@
 # Guidebook learning loop: build plan
 
-> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-12-learning-design.md` · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 36, of 2026-12-15 as decision 37, main-session decisions 24 and 25 · 0.6.0 merged, tagged and installed 2026-12-14; open: see M5
+> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-12-learning-design.md` · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 36, of 2026-12-15 as decisions 37 and 38, main-session decisions 24 and 25 · 0.6.0 merged, tagged and installed 2026-12-14; open: see M5
 
 Goal: one skill, `guidebook:learning`, in one folder, `skills/learning/`, released as 0.6.0 after 0.4.0 (visibility) and 0.5.0 (automation). A project keeps a lessons file; a lesson becomes rule text only after the owner's recorded approval, through a pull request and the normal gate; tests pin the safeguards; one hook reminds the session to record lessons (decision 3). The plan builds the design and nothing more.
 
@@ -52,7 +52,7 @@ An agent never verifies its own output. Haiku touches no safeguard text, no test
 
 ## Open questions for the owner
 
-None. LQ1 to LQ15 are decisions 1 to 15. The design approval is decision 16. The answers of 2026-12-14 are decisions 17 to 23 and 26 to 36, that of 2026-12-15 decision 37; decisions 24 and 25 are the main session's, confirmed by decision 28.
+None. LQ1 to LQ15 are decisions 1 to 15. The design approval is decision 16. The answers of 2026-12-14 are decisions 17 to 23 and 26 to 36, those of 2026-12-15 decisions 37 and 38; decisions 24 and 25 are the main session's, confirmed by decision 28.
 
 ## Tasks
 
@@ -130,8 +130,8 @@ Roles: Opus (main session, `guidebook:gate-reviewer`, `ecc:security-reviewer`); 
 - [x] Merge the pull request after the owner approves; watch CI on `main` to green.
 - [x] Tag `guidebook--v0.6.0` on `main` and push the tag, only after CI is green on `main`.
 - [x] Update `guidebook@guidebook` on the Windows PC and on the dev VM (`ssh user@devbox`); `claude plugin list` shows 0.6.0 on both; a new session lists `guidebook:learning` and its rule 13 names lessons.
-- [ ] Merge pull request 11 (decisions 34 and 37, branch `docs/close-learning`) after the owner approves; reviews done (engineer, security, senior: no HIGH open). The guard fixes (pull request 13) are merged and `main` is merged in with both `## Unreleased` entries in `CHANGELOG.md`; the senior review of that merge found no HIGH. Watch CI on `main` to green.
-- [ ] After the merge, on `main`: publish the pages of this plan and the harness map by the Publish procedure of `guidebook:visibility` (decision 36). The harness map page in `.guidebook/artifacts.json` belongs to the claude.ai account that published it; another account cannot update it: ask the owner whether to publish from the first account or make new pages.
+- [x] Merge pull request 11 (decisions 34 and 37, branch `docs/close-learning`) after the owner approves; reviews done (engineer, security, senior: no HIGH open). The guard fixes (pull request 13) are merged and `main` is merged in with both `## Unreleased` entries in `CHANGELOG.md`; the senior review of that merge found no HIGH. Watch CI on `main` to green.
+- [x] After the merge, on `main`: publish the pages of this plan and the harness map by the Publish procedure of `guidebook:visibility` (decision 36). The harness map page in `.guidebook/artifacts.json` belongs to the claude.ai account that published it; another account cannot update it: ask the owner whether to publish from the first account or make new pages. New pages from this account (decision 38), links in `.guidebook/artifacts.json`.
 - [ ] Release 0.6.1 (both pull requests) after the owner approves: version, changelog date, tag on green `main`, update both machines. Then the guard follow-up (decision 35) as its own change.
 
 Acceptance: CI green on the pull request and on `main`, both OS; tag `guidebook--v0.6.0` on the green commit; both machines report 0.6.0.
@@ -178,6 +178,7 @@ Source of the piece: the owner's approved core design, `docs/specs/2026-12-09-co
 35. 2026-12-14, owner, guard follow-up found while fixing its false alarms: "Own change after 0.6.1".
 36. 2026-12-14, owner, pages: "Publish both". This plan and the harness map.
 37. 2026-12-15, owner, after the senior review of pull request 11: "Approve as decision 37". The trims that keep `skills/learning/SKILL.md` under 6,000 characters: "one line each", "in chat", "whatever the outcome", "never text" and step 5's "stays unchanged"; their meaning stays in the skill or the README.
+38. 2026-12-15, owner, pages from an account that cannot reach the old harness map page: "New pages from this account". Both pages are new and their links replace the old ones in `.guidebook/artifacts.json`.
 
 Planner decisions (2026-12-12, not the owner's):
 
