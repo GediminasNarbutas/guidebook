@@ -2,7 +2,7 @@
 <html lang="en">
 <head><title>Guidebook learning loop: build plan</title>
 <meta name="claude:search" content="Guidebook learning loop: build plan. 31 of 40 tasks done in 6 milestones.">
-<meta name="guidebook:hash" content="c4ef3bba35a59c1560a26a44a1e53cbc22150e513fdcf06c82d81881868f2cb2">
+<meta name="guidebook:hash" content="309ecfed3a14245110e57dab9621ffd2e7d2e7a56f6687699a0a21bb9ea4f6ec">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -173,7 +173,7 @@ Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:secur
 <li class="task done"><input type="checkbox" disabled checked> Tag <code>guidebook--v0.6.0</code> on <code>main</code> and push the tag, only after CI is green on <code>main</code>.</li>
 <li class="task done"><input type="checkbox" disabled checked> Update <code>guidebook@guidebook</code> on the Windows PC and on the dev VM (<code>ssh user@devbox</code>); <code>claude plugin list</code> shows 0.6.0 on both; a new session lists <code>guidebook:learning</code> and its rule 13 names lessons.</li>
 <li class="task"><input type="checkbox" disabled> Merge pull request 11 (decision 34, branch <code>docs/close-learning</code>) after the owner approves; reviews done (engineer, security, senior: no HIGH open), CI green at <code>e815255</code>. First the guard fixes on <code>claude/compassionate-yonath-cd9066</code> (its <code>HANDOVER.md</code>); whichever merges second merges <code>main</code> in and keeps both <code>## Unreleased</code> entries in <code>CHANGELOG.md</code>. Watch CI on <code>main</code> to green.</li>
-<li class="task"><input type="checkbox" disabled> After the merge, on <code>main</code>: publish the pages of this plan and the harness map by the Publish procedure of <code>guidebook:visibility</code> (decision 36).</li>
+<li class="task"><input type="checkbox" disabled> After the merge, on <code>main</code>: publish the pages of this plan and the harness map by the Publish procedure of <code>guidebook:visibility</code> (decision 36). The harness map page in <code>.guidebook/artifacts.json</code> belongs to the claude.ai account that published it; another account cannot update it: ask the owner whether to publish from the first account or make new pages.</li>
 <li class="task"><input type="checkbox" disabled> Release 0.6.1 (both pull requests) after the owner approves: version, changelog date, tag on green <code>main</code>, update both machines. Then the guard follow-up (decision 35) as its own change.</li>
 </ul>
 <p>Acceptance: CI green on the pull request and on <code>main</code>, both OS; tag <code>guidebook--v0.6.0</code> on the green commit; both machines report 0.6.0.

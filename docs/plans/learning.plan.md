@@ -131,7 +131,7 @@ Roles: Opus (main session, `guidebook:gate-reviewer`, `ecc:security-reviewer`); 
 - [x] Tag `guidebook--v0.6.0` on `main` and push the tag, only after CI is green on `main`.
 - [x] Update `guidebook@guidebook` on the Windows PC and on the dev VM (`ssh user@devbox`); `claude plugin list` shows 0.6.0 on both; a new session lists `guidebook:learning` and its rule 13 names lessons.
 - [ ] Merge pull request 11 (decision 34, branch `docs/close-learning`) after the owner approves; reviews done (engineer, security, senior: no HIGH open), CI green at `e815255`. First the guard fixes on `claude/compassionate-yonath-cd9066` (its `HANDOVER.md`); whichever merges second merges `main` in and keeps both `## Unreleased` entries in `CHANGELOG.md`. Watch CI on `main` to green.
-- [ ] After the merge, on `main`: publish the pages of this plan and the harness map by the Publish procedure of `guidebook:visibility` (decision 36).
+- [ ] After the merge, on `main`: publish the pages of this plan and the harness map by the Publish procedure of `guidebook:visibility` (decision 36). The harness map page in `.guidebook/artifacts.json` belongs to the claude.ai account that published it; another account cannot update it: ask the owner whether to publish from the first account or make new pages.
 - [ ] Release 0.6.1 (both pull requests) after the owner approves: version, changelog date, tag on green `main`, update both machines. Then the guard follow-up (decision 35) as its own change.
 
 Acceptance: CI green on the pull request and on `main`, both OS; tag `guidebook--v0.6.0` on the green commit; both machines report 0.6.0.
