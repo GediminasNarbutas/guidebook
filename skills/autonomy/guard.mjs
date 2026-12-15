@@ -961,30 +961,36 @@ const READS = new Set(['cat', 'diff', 'echo', 'egrep', 'fgrep', 'get-content', '
   'select-object', 'select-string', 'tail', 'true', 'wc']);
 const GIT_PLAIN = new Set(['add', 'commit', 'diff', 'log', 'show', 'status']);
 // git options that write a file or run a configured program
-const GIT_ACTS = /^--(?:ou|ext-d|textc)/;
+const GIT_ACTS = /^--(?:ou|ext|textc)/;
 const plainRead = (ws) => READS.has(ws[0].v.toLowerCase())
   || (ws[0].v === 'git' && ws[1] !== undefined && GIT_PLAIN.has(ws[1].v) && !ws.some((w) => GIT_ACTS.test(w.v)));
 // The shell syntax both exemptions accept, one piece at a time: plain characters, '...', "..." without $ or backtick,
 // && || | ; and newline, an output to the null device or another stream, and the message form "$(cat <<'EOF' ... )".
 // Anything else (${, $', #, &, <, a lone backslash, a glob, an odd space) could hide a command from the tokenizer
 const PLAIN_SHELL = new RegExp(String.raw`[\w \t\n./:=,@%+~^;-]+|'[^']*'|"(?:[^"$\x60\\]|\\[^\n])*"|&&|\|\|?`
-  + String.raw`|>&[12](?![\w./-])|> ?(?:\/dev\/null|\$null)(?![\w./-])`
+  + String.raw`|(?:>&[12]|> ?(?:\/dev\/null|\$null))(?=[ \t\n;|&]|$)`
   + String.raw`|(?<message>"\$\(cat <<'(\w+)'\n(?:(?!\2)[^\n]*\n)*\2\n[ \t]*\)")`, 'y');
-// the text with each message form as a plain word, or null when it holds any other syntax
-function plainShell(text) {
+// PowerShell also expands after a backslash, ends strings at curly quotes and reads --% and @' ... '@ raw
+const PS_ODD = /[$@\u2018-\u201f]|--%/;
+// the text with each message form as "$m", the only word left that is not literal, or null when it holds other syntax
+function plainShell(text, ps) {
+  if (ps && PS_ODD.test(text.replace(/> ?\$null/g, ''))) return null;
   let out = '';
   PLAIN_SHELL.lastIndex = 0;
   while (PLAIN_SHELL.lastIndex < text.length) {
     const m = PLAIN_SHELL.exec(text);
     if (!m) return null;
-    out += m.groups.message ? '"message"' : m[0];
+    out += m.groups.message ? '"$m"' : m[0];
   }
   return out;
 }
+// every word is literal, except the message form as the value of git commit -m
+const plainWords = (ws) => ws.every((w, k) => w.lit
+  || (w.v === '$m' && ws[0].v === 'git' && ws[1].v === 'commit' && /^-a?m$/.test(ws[k - 1].v)));
 // the text is plain shell without a blocked word, and every command passes test as both shells split it
 function everyCommand(c, test) {
-  const text = plainShell(c.text);
-  return text !== null && ['bash', 'ps'].every((mode) => tokenize(text, mode).segments.every(test))
+  const text = plainShell(c.text, c.resplit);
+  return text !== null && ['bash', 'ps'].every((mode) => tokenize(text, mode).segments.every((ws) => plainWords(ws) && test(ws)))
     && !dangerous(c.text, c.defaults());
 }
 // the command edits files with a plain sed -i and beside that only reads, changes folder in the project or commits;
@@ -1074,7 +1080,7 @@ function inertCode(c, ws) {
   if (!ws.every((w) => w.lit) || ws.slice(3).some((w) => w.v.startsWith('-'))) return false;
   const code = ws[2].v;
   if (code.length > CODE_MAX || code.normalize('NFKC') !== code) return false; // python reads full-width letters as plain ones
-  if (c.resplit && /["\u2018-\u201f]/.test(code)) return false; // PowerShell ends a string at curly quotes too
+  if (c.resplit && code.includes('"')) return false;
   const { ok, bad } = INERT[kind];
   const rest = code.replace(ok, ' ');
   const glued = rest.replace(/\\(?=[A-Za-z])/g, '').replace(/['"](?:\s*\+)?\s*['"]/g, ''); // 'ex' + 'ec' is exec

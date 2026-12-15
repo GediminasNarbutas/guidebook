@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { run } from '../guard.mjs';
+import { run, classify } from '../guard.mjs';
 
 const ROOT = realpathSync.native(mkdtempSync(join(tmpdir(), 'gb-sed-')));
 mkdirSync(join(ROOT, '.git'));
@@ -130,9 +130,16 @@ const HIDES = [
   `git commit -m "$(cat <<'EOF'\na\nEOF )" && echo "b\nEOF\n./run.sh\n)"`, `git commit -m "$(cat <<'EOF'\n(\nEOF)"; ./run.sh; echo "\nEOF\n)"`,
   `echo '"$(cat <<'EOF'\n'; ./run.sh; echo '\nEOF\n)"'`, "printf -v 'a[$(./run.sh)]' x", 'printf -v PATH bin; git status',
   'git diff --output=run.sh', 'git diff --ext-diff', 'git log --textconv', 'echo a\\\n; ./run.sh', 'echo a # b', 'echo a & ./run.sh', 'echo "$(./run.sh)"',
+  'git diff --ext', "cat run.sh > $null'.git/hooks/pre-commit'; git commit -m x", "cat run.sh >&1'x'", 'cat run.sh >&1,x', 'cat run.sh > /dev/null"x"',
   'echo `./run.sh`', 'echo "a\\" ; ./run.sh ; echo "b"',
 ];
 rows('syntax that can hide a command', HIDES.map((h) => `sed -i 's|a|b|' run.sh; ${h}`), 'ask');
+const heredoc = (text) => `"$(cat <<'EOF'\n${text}\nEOF\n)"`;
+rows('the message form counts only as a commit message', [
+  `sed -i 's/a/b/' ${heredoc('.git/config')}`, `sed -i 's/a/b/' ${heredoc('../other/x')}`, `sed -i ${heredoc('1e id')} x.md`,
+  `cd ${heredoc('.git')} && sed -i 's/a/b/' config`, `sed -i 's/a/b/' x.md; git diff ${heredoc('--output=re.py')}`,
+  `sed -i 's/a/b/' x.md; git ${heredoc('gc')}`, `sed -i 's/a/b/' x.md; echo ${heredoc('a')}`, `sed -i 's/a/b/' x.md; git log -m ${heredoc('--output=x')}`,
+], 'ask');
 rows('a control character or odd space splits words in one parser only', [
   "sed -i 's/a/b/;'\v'1e id' x.md", "sed -i 's/a/b/;'\f'1e id' x.md", "sed -i 's/a/b/;'\u00a0'1e id' x.md", "sed -i 's/a/b/;'\u200b'1e id' x.md",
 ], 'ask');
@@ -156,7 +163,8 @@ test('a long hostile script is read quickly', () => {
   for (const s of [`s/${'['.repeat(20000)}`, `s/${'[['.repeat(9000)}/x/`, `${'1d;'.repeat(9000)}e`, `/${'\\a'.repeat(9000)}`,
     `s/${'[^]a]'.repeat(18)}/x/w o`, `s/${'[^,]*,'.repeat(24)}/&x/;$a end`, `${`s/${'[^,]*,'.repeat(6)}/y/;`.repeat(5)}$a end`,
     `${'1 d;'.repeat(40)}e id`, `${'1 d;'.repeat(9000)}e id`, `1${' '.repeat(45000)}e`, `1${' '.repeat(1900)}e`, `${'1,2 ! d ; '.repeat(190)}e`]) {
-    assert.equal(decide(`sed -i '${s}' x.md`, 'auto'), 'ask');
+    // classify alone: run would also time the git processes it starts
+    assert.equal(classify(`sed -i '${s}' x.md`, { level: 'auto', cwd: ROOT, root: ROOT }).decision, 'ask');
   }
   assert.ok(Date.now() - start < 5000);
 });

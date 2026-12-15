@@ -76,6 +76,16 @@ rows('syntax that can hide a command', [
   "echo $'\\''; cp evil.py re.py; echo $'\\''", 'echo ${x:-$(cp evil.py re.py)}', 'echo $(cat evil.py > re.py)', 'git diff --output=re.py',
   'printf -v PATH .', 'cat evil.py > re.py',
 ].map((h) => `${h}; ${py('import re; print([1])')}`), 'ask');
+const heredoc = (text) => `"$(cat <<'EOF'\n${text}\nEOF\n)"`;
+rows('code in a heredoc is not inspected', [
+  `python -c ${heredoc("import os\nos.system('whoami')")}`, `python -c ${heredoc("open('a','w').write('x')")}`,
+  `node -e ${heredoc("require('child_process').execSync('whoami')")}`, `cd ${heredoc('evil')}; ${node('[1]')}`,
+], 'ask');
+rows('PowerShell quoting that can hide a command', [
+  'echo "\\$(cp evil.py re.py)"', "echo 'a\u2019; cp evil.py re.py; echo \u2018b'", "git status --% '\ncp evil.py re.py\ngit status --% '",
+  "echo @'\nit's\n'@\ncp evil.py re.py\necho @'\nit's\n'@",
+].map((h) => `${h}\n${py('import re; print([1])')}`), 'ask', ['PowerShell']);
+rows('PowerShell output to $null', [`${node('console.log([1])')} 2>$null`], 'pass', ['PowerShell']);
 rows('the read exception does not cover code between two strings', [
   py("import sys; print('open('+str(__import__(sys.argv[1]).system(sys.argv[2]))+')',[1])") + ' os whoami', node("[crypto][0].setEngine('./evil.dll')"),
 ], 'ask');
