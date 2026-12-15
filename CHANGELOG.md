@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 - 2026-12-15
 
 - A lesson whose content, as committed, the lessons checker rejects may be removed, but only after your recorded decision that cites it; its number is never reused and the text stays in git history. The gate reviewer reports a removal without that decision as HIGH.
 
