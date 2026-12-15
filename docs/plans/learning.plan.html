@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head><title>Guidebook learning loop: build plan</title>
-<meta name="claude:search" content="Guidebook learning loop: build plan. 31 of 40 tasks done in 6 milestones.">
-<meta name="guidebook:hash" content="58e83ea29bd94e833767dbfdfbf8bd023feee380701a04e1a048ac5907e55277">
+<meta name="claude:search" content="Guidebook learning loop: build plan. 33 of 40 tasks done in 6 milestones.">
+<meta name="guidebook:hash" content="0fe6ae9ae03ef1df9990fc448b68caaf958cf8b4816cae611b1e26fadc03a1dd">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -44,9 +44,9 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <body>
 <main>
 <h1 id="guidebook-learning-loop-build-plan">Guidebook learning loop: build plan</h1>
-<div class="plan-progress"><progress value="31" max="40">31 of 40</progress> <span>31 of 40 tasks done</span></div>
+<div class="plan-progress"><progress value="33" max="40">33 of 40</progress> <span>33 of 40 tasks done</span></div>
 <blockquote>
-<p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-12-learning-design.md</code> · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 36, of 2026-12-15 as decision 37, main-session decisions 24 and 25 · 0.6.0 merged, tagged and installed 2026-12-14; open: see M5</p>
+<p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-12-learning-design.md</code> · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 36, of 2026-12-15 as decisions 37 and 38, main-session decisions 24 and 25 · 0.6.0 merged, tagged and installed 2026-12-14; open: see M5</p>
 </blockquote>
 <p>Goal: one skill, <code>guidebook:learning</code>, in one folder, <code>skills/learning/</code>, released as 0.6.0 after 0.4.0 (visibility) and 0.5.0 (automation). A project keeps a lessons file; a lesson becomes rule text only after the owner&#39;s recorded approval, through a pull request and the normal gate; tests pin the safeguards; one hook reminds the session to record lessons (decision 3). The plan builds the design and nothing more.</p>
 <p>Constraints: Node ES modules, zero npm dependencies, Windows and Linux, <code>node --test</code>. <code>lessons.mjs</code> is read-only and pure; the clock is injected. <code>remind.mjs</code> only reminds: it never blocks, never prints a permission decision, never prints lesson text, makes no network call, always exits 0, and writes nothing. Tests live in <code>skills/learning/tests/</code> as <code>*.test.mjs</code>, files built in <code>os.tmpdir()</code>. No change to <code>skills/autonomy/guard.mjs</code>; nothing in this piece reads, writes or names the trust record of 0.5.0, and nothing but the owner&#39;s approved edit writes <code>.guidebook/config.json</code>. Done means: the named test file passes and <code>npm test</code> is green. Nothing in M1 to M5 starts before the M0 approval task is ticked. Base commit for the gate: <code>803613d01e1533d911e2dccc12f2680ee0486257</code>. The subagent context is at 2,997 of 3,000 characters (M0), so no rule tagged <code>all</code> may grow.</p>
@@ -88,7 +88,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 </tbody>
 </table></div>
 <h2 id="open-questions-for-the-owner">Open questions for the owner</h2>
-<p>None. LQ1 to LQ15 are decisions 1 to 15. The design approval is decision 16. The answers of 2026-12-14 are decisions 17 to 23 and 26 to 36, that of 2026-12-15 decision 37; decisions 24 and 25 are the main session&#39;s, confirmed by decision 28.</p>
+<p>None. LQ1 to LQ15 are decisions 1 to 15. The design approval is decision 16. The answers of 2026-12-14 are decisions 17 to 23 and 26 to 36, those of 2026-12-15 decisions 37 and 38; decisions 24 and 25 are the main session&#39;s, confirmed by decision 28.</p>
 <h2 id="tasks">Tasks</h2>
 <section class="milestone done">
 <h3 id="m0-approval-preconditions-facts">M0 Approval, preconditions, facts</h3>
@@ -163,7 +163,7 @@ Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:secur
 </section>
 <section class="milestone current">
 <h3 id="m5-release-and-install-push-and-pull-request-go-unasked-in-this-repository-decision-23-merge-tag-release-and-publish-ask-first">M5 Release and install (push and pull request go unasked in this repository, decision 23; merge, tag, release and publish ask first)</h3>
-<div class="ms-progress"><progress value="7" max="10">7 of 10</progress> <span>7 of 10 tasks done</span></div>
+<div class="ms-progress"><progress value="9" max="10">9 of 10</progress> <span>9 of 10 tasks done</span></div>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> Version <code>0.6.0</code> in <code>.claude-plugin/plugin.json</code> and <code>package.json</code>; set the release date on the <code>## 0.6.0</code> heading in <code>CHANGELOG.md</code>. Done: <code>claude plugin validate .</code> and <code>npm test</code> pass.</li>
 <li class="task done"><input type="checkbox" disabled checked> The two gate reviews (decision 27) on the diff added since <code>853374b</code>, in parallel: a mid to senior engineer on Opus through <code>guidebook:gate-reviewer</code>, a senior security expert on Opus through <code>ecc:security-reviewer</code>. HIGH and CRITICAL go through the failure loop, and the reviewer that found one checks the fix. Done: no HIGH or CRITICAL finding open; MEDIUM and LOW fixed or listed in the pull request.</li>
@@ -172,8 +172,8 @@ Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:secur
 <li class="task done"><input type="checkbox" disabled checked> Merge the pull request after the owner approves; watch CI on <code>main</code> to green.</li>
 <li class="task done"><input type="checkbox" disabled checked> Tag <code>guidebook--v0.6.0</code> on <code>main</code> and push the tag, only after CI is green on <code>main</code>.</li>
 <li class="task done"><input type="checkbox" disabled checked> Update <code>guidebook@guidebook</code> on the Windows PC and on the dev VM (<code>ssh user@devbox</code>); <code>claude plugin list</code> shows 0.6.0 on both; a new session lists <code>guidebook:learning</code> and its rule 13 names lessons.</li>
-<li class="task"><input type="checkbox" disabled> Merge pull request 11 (decisions 34 and 37, branch <code>docs/close-learning</code>) after the owner approves; reviews done (engineer, security, senior: no HIGH open). The guard fixes (pull request 13) are merged and <code>main</code> is merged in with both <code>## Unreleased</code> entries in <code>CHANGELOG.md</code>; the senior review of that merge found no HIGH. Watch CI on <code>main</code> to green.</li>
-<li class="task"><input type="checkbox" disabled> After the merge, on <code>main</code>: publish the pages of this plan and the harness map by the Publish procedure of <code>guidebook:visibility</code> (decision 36). The harness map page in <code>.guidebook/artifacts.json</code> belongs to the claude.ai account that published it; another account cannot update it: ask the owner whether to publish from the first account or make new pages.</li>
+<li class="task done"><input type="checkbox" disabled checked> Merge pull request 11 (decisions 34 and 37, branch <code>docs/close-learning</code>) after the owner approves; reviews done (engineer, security, senior: no HIGH open). The guard fixes (pull request 13) are merged and <code>main</code> is merged in with both <code>## Unreleased</code> entries in <code>CHANGELOG.md</code>; the senior review of that merge found no HIGH. Watch CI on <code>main</code> to green.</li>
+<li class="task done"><input type="checkbox" disabled checked> After the merge, on <code>main</code>: publish the pages of this plan and the harness map by the Publish procedure of <code>guidebook:visibility</code> (decision 36). The harness map page in <code>.guidebook/artifacts.json</code> belongs to the claude.ai account that published it; another account cannot update it: ask the owner whether to publish from the first account or make new pages. New pages from this account (decision 38), links in <code>.guidebook/artifacts.json</code>.</li>
 <li class="task"><input type="checkbox" disabled> Release 0.6.1 (both pull requests) after the owner approves: version, changelog date, tag on green <code>main</code>, update both machines. Then the guard follow-up (decision 35) as its own change.</li>
 </ul>
 <p>Acceptance: CI green on the pull request and on <code>main</code>, both OS; tag <code>guidebook--v0.6.0</code> on the green commit; both machines report 0.6.0.
@@ -219,6 +219,7 @@ Roles: Haiku (<code>guidebook:chore-runner</code>) for the version task; Opus ma
 <div class="card decision"><time>2026-12-14</time> owner, guard follow-up found while fixing its false alarms: &quot;Own change after 0.6.1&quot;.</div>
 <div class="card decision"><time>2026-12-14</time> owner, pages: &quot;Publish both&quot;. This plan and the harness map.</div>
 <div class="card decision"><time>2026-12-15</time> owner, after the senior review of pull request 11: &quot;Approve as decision 37&quot;. The trims that keep <code>skills/learning/SKILL.md</code> under 6,000 characters: &quot;one line each&quot;, &quot;in chat&quot;, &quot;whatever the outcome&quot;, &quot;never text&quot; and step 5&#39;s &quot;stays unchanged&quot;; their meaning stays in the skill or the README.</div>
+<div class="card decision"><time>2026-12-15</time> owner, pages from an account that cannot reach the old harness map page: &quot;New pages from this account&quot;. Both pages are new and their links replace the old ones in <code>.guidebook/artifacts.json</code>.</div>
 </div>
 <p>Planner decisions (2026-12-12, not the owner&#39;s):</p>
 <ul>
