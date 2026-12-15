@@ -1,4 +1,5 @@
 {
   "autonomy": "push",
-  "planPath": "docs/plans/learning.plan.md"
+  "planPath": "docs/plans/learning.plan.md",
+  "check": "npm test"
 }
