@@ -2,7 +2,7 @@
 <html lang="en">
 <head><title>Guidebook learning loop: build plan</title>
 <meta name="claude:search" content="Guidebook learning loop: build plan. 33 of 40 tasks done in 6 milestones.">
-<meta name="guidebook:hash" content="0fe6ae9ae03ef1df9990fc448b68caaf958cf8b4816cae611b1e26fadc03a1dd">
+<meta name="guidebook:hash" content="d34853f231a63e8056b1360d8b3b6bd01e005be65c352eb01beb7d05ca405306">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -46,7 +46,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <h1 id="guidebook-learning-loop-build-plan">Guidebook learning loop: build plan</h1>
 <div class="plan-progress"><progress value="33" max="40">33 of 40</progress> <span>33 of 40 tasks done</span></div>
 <blockquote>
-<p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-12-learning-design.md</code> · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 36, of 2026-12-15 as decisions 37 and 38, main-session decisions 24 and 25 · 0.6.0 merged, tagged and installed 2026-12-14; open: see M5</p>
+<p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-12-learning-design.md</code> · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 36, of 2026-12-15 as decisions 37 to 39, main-session decisions 24 and 25 · 0.6.0 merged, tagged and installed 2026-12-14; open: see M5</p>
 </blockquote>
 <p>Goal: one skill, <code>guidebook:learning</code>, in one folder, <code>skills/learning/</code>, released as 0.6.0 after 0.4.0 (visibility) and 0.5.0 (automation). A project keeps a lessons file; a lesson becomes rule text only after the owner&#39;s recorded approval, through a pull request and the normal gate; tests pin the safeguards; one hook reminds the session to record lessons (decision 3). The plan builds the design and nothing more.</p>
 <p>Constraints: Node ES modules, zero npm dependencies, Windows and Linux, <code>node --test</code>. <code>lessons.mjs</code> is read-only and pure; the clock is injected. <code>remind.mjs</code> only reminds: it never blocks, never prints a permission decision, never prints lesson text, makes no network call, always exits 0, and writes nothing. Tests live in <code>skills/learning/tests/</code> as <code>*.test.mjs</code>, files built in <code>os.tmpdir()</code>. No change to <code>skills/autonomy/guard.mjs</code>; nothing in this piece reads, writes or names the trust record of 0.5.0, and nothing but the owner&#39;s approved edit writes <code>.guidebook/config.json</code>. Done means: the named test file passes and <code>npm test</code> is green. Nothing in M1 to M5 starts before the M0 approval task is ticked. Base commit for the gate: <code>803613d01e1533d911e2dccc12f2680ee0486257</code>. The subagent context is at 2,997 of 3,000 characters (M0), so no rule tagged <code>all</code> may grow.</p>
@@ -88,7 +88,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 </tbody>
 </table></div>
 <h2 id="open-questions-for-the-owner">Open questions for the owner</h2>
-<p>None. LQ1 to LQ15 are decisions 1 to 15. The design approval is decision 16. The answers of 2026-12-14 are decisions 17 to 23 and 26 to 36, those of 2026-12-15 decisions 37 and 38; decisions 24 and 25 are the main session&#39;s, confirmed by decision 28.</p>
+<p>None. LQ1 to LQ15 are decisions 1 to 15. The design approval is decision 16. The answers of 2026-12-14 are decisions 17 to 23 and 26 to 36, those of 2026-12-15 decisions 37 to 39; decisions 24 and 25 are the main session&#39;s, confirmed by decision 28.</p>
 <h2 id="tasks">Tasks</h2>
 <section class="milestone done">
 <h3 id="m0-approval-preconditions-facts">M0 Approval, preconditions, facts</h3>
@@ -220,6 +220,7 @@ Roles: Haiku (<code>guidebook:chore-runner</code>) for the version task; Opus ma
 <div class="card decision"><time>2026-12-14</time> owner, pages: &quot;Publish both&quot;. This plan and the harness map.</div>
 <div class="card decision"><time>2026-12-15</time> owner, after the senior review of pull request 11: &quot;Approve as decision 37&quot;. The trims that keep <code>skills/learning/SKILL.md</code> under 6,000 characters: &quot;one line each&quot;, &quot;in chat&quot;, &quot;whatever the outcome&quot;, &quot;never text&quot; and step 5&#39;s &quot;stays unchanged&quot;; their meaning stays in the skill or the README.</div>
 <div class="card decision"><time>2026-12-15</time> owner, pages from an account that cannot reach the old harness map page: &quot;New pages from this account&quot;. Both pages are new and their links replace the old ones in <code>.guidebook/artifacts.json</code>.</div>
+<div class="card decision"><time>2026-12-15</time> owner, after the senior review of the setup run on this repository (pull request 12): &quot;Close, re-cut a small PR&quot;. Pull request 12 is closed and its branch deleted. Kept: <code>&quot;check&quot;: &quot;npm test&quot;</code> and a Dependabot schedule for GitHub Actions only. Left out: <code>CLAUDE.md</code> (&quot;Drop it&quot;), <code>SECURITY.md</code> and the release workflow (little gain while the repository has no outside users and no GitHub Releases). A &quot;this machine only&quot; setup mode, which writes nothing to the repository, is planned as its own change (&quot;Yes, plan it as its own change&quot;).</div>
 </div>
 <p>Planner decisions (2026-12-12, not the owner&#39;s):</p>
 <ul>
