@@ -98,7 +98,7 @@ rows('disguised names', [
   node("[new WebSocket('ws://x')]"), node("[dns][0].resolve('x')"),
   node("console.log([].filter['con'.concat('structor')]('return 1')())"), node("[].map[['con','structor'].join('')]('return 1')()"),
   node("[].map['rotcurtsnoc'.split('').reverse().join('')]('return 1')()"), node("[].map[['con','tructor'].join('s')]('return 1')()"),
-  node("const s=''; [].map[['con','structor'].join(s)]('return 1')()"),
+  node("const s=''; [].map[['con','structor'].join(s)]('return 1')()"), node("console.log([1,2].join('\\n'))"),
 ], 'ask');
 rows('a file written by the same command may be a module the code loads', [
   `echo x > json.py; ${py('import json; print([1])')}`, `cp evil.py re.py && ${py('import re; print([1])')}`,
