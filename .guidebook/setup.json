@@ -1,0 +1,39 @@
+{
+  "mode": "adopt",
+  "defaultBranch": "main",
+  "type": "guidebook development",
+  "useCase": "Claude Code plugin that takes a project from plan to green CI with milestones, checks and owner-set autonomy.",
+  "access": "public",
+  "repoVisibility": "public",
+  "domainRules": "No project, machine or personal names in committed text (use project-a, user@devbox).",
+  "devEnv": "local",
+  "targets": [
+    "linux",
+    "windows"
+  ],
+  "preset": "node",
+  "runtime": "26",
+  "cmdInstall": "",
+  "cmdLint": "",
+  "cmdTypecheck": "",
+  "cmdTest": "npm test",
+  "cmdE2e": "",
+  "cmdBuild": "",
+  "e2eInCi": "local",
+  "scans": [
+    "audit",
+    "dependabot",
+    "secrets",
+    "codeql",
+    "securityMilestone"
+  ],
+  "deployTarget": "Claude Code plugin marketplace, served from the GitHub repository",
+  "deployTrigger": "Tag guidebook--vX.Y.Z on main",
+  "deployRollback": "Reinstall the previous tagged version",
+  "healthEndpoint": "",
+  "mergeStyle": "merge",
+  "prePushHook": "yes",
+  "autonomy": "push",
+  "ciWorkflow": ".github/workflows/ci.yml",
+  "releaseWorkflow": "release.yml"
+}

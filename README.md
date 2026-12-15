@@ -151,6 +151,12 @@ A lesson is a short record of something that went wrong, with its evidence: a fi
 - Sharing: a general lesson reaches this plugin only when you start a session in the guidebook repository. It is rewritten without project, machine or personal names first. Nothing is sent by itself.
 - Reminder: after a milestone commit (`chore(m1): ...`) or a blocked one (`wip(m1): blocked ...`) a hook reminds the agent to record lessons. It prints a fixed text and a count, never lesson text. `lessonRemind: false` in `.guidebook/config.json` turns it off.
 
+## Develop
+
+- Tools: Node 26, npm
+- Check: `node scripts/check.mjs`
+- Release: push a `guidebook--vX.Y.Z` tag after CI is green. `CHANGELOG.md` needs a `## X.Y.Z` section first.
+
 ## Docs
 
 - Design: [docs/specs/2026-12-09-core-design.md](docs/specs/2026-12-09-core-design.md)

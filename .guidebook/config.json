@@ -1,4 +1,7 @@
 {
   "autonomy": "push",
-  "planPath": "docs/plans/learning.plan.md"
+  "planPath": "docs/plans/learning.plan.md",
+  "check": "node scripts/check.mjs",
+  "targets": ["linux", "windows"],
+  "access": "public"
 }

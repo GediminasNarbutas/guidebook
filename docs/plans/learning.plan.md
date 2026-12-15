@@ -135,6 +135,27 @@ Roles: Opus (main session, `guidebook:gate-reviewer`, `ecc:security-reviewer`); 
 Acceptance: CI green on the pull request and on `main`, both OS; tag `guidebook--v0.6.0` on the green commit; both machines report 0.6.0.
 Roles: Haiku (`guidebook:chore-runner`) for the version task; Opus main session for the rest; the owner approves merge, tag, release and each publish; push and pull request go unasked (decision 23).
 
+### M6 Setup (guidebook:setup, decision 34)
+
+- [x] Run `node scripts/check.mjs` and see it pass.
+- [x] Run `npm install --package-lock-only` and commit the lockfile.
+- [ ] Confirm `ci.yml` runs on pushes to the default branch; the release workflow requires a successful run for the tagged commit.
+- [x] Adapt `.github/workflows/release.yml` and the `## Develop` line of `README.md` to `guidebook--vX.Y.Z` tags (decision 34).
+- [ ] Add the missing jobs to the kept `ci.yml`: Secret scan (gitleaks), Dependency audit (`npm audit --audit-level=high`), CodeQL (`javascript-typescript`, `actions`); run the test step as `node scripts/check.mjs`.
+- [ ] Harden the GitHub repository: ruleset on the default branch, tag protection for `guidebook--v*`, and private vulnerability reporting where it applies.
+- [ ] Push the setup branch, open a pull request and watch CI to green.
+
+### M7 Deployment
+
+- [ ] Write and test the deployment to Claude Code plugin marketplace, served from the GitHub repository.
+- [ ] Set up the deployment trigger: Tag guidebook--vX.Y.Z on main.
+- [ ] Test the rollback: Reinstall the previous tagged version.
+
+### M8 Security
+
+- [ ] Turn on GitHub private vulnerability reporting.
+- [ ] Read the CodeQL, dependency audit and secret scan results and fix what they report.
+
 ## Decisions
 
 Source of the piece: the owner's approved core design, `docs/specs/2026-12-09-core-design.md` line 27: "Lessons file and approved rule evolution loop (piece 4)". Target version 0.6.0 comes from the brief to the planner. The answers below are the owner's, given 2026-12-12 and passed to the planner by the coordinating session; the quoted text is as it was passed on.
@@ -172,6 +193,7 @@ Source of the piece: the owner's approved core design, `docs/specs/2026-12-09-co
 31. 2026-12-14, owner, rule changes: "Your decision is enough". Rule text needs the owner's recorded decision; it cites the lesson only when the change came from one.
 32. 2026-12-14, owner, senior review: "Once per pull request". Later commits get the two gate reviews on the added diff, and the senior checks only the fixes of its own HIGH or CRITICAL findings.
 33. 2026-12-14, owner, after the review of `b8eadba..821061d`: "approve these four changes". They are the CRLF fix in `tests/safeguards.test.mjs` (`5f339ec`), the `unreadable` sentence in `skills/learning/SKILL.md`, the reminder's "open and closed" count sentence (both `23a6f33`), and the gate reviewer's item 10: the owner's decision must cover the change under review.
+34. 2026-12-15, owner, guidebook:setup answers (adopt mode): type: guidebook development; useCase: Claude Code plugin that takes a project from plan to green CI with milestones, checks and owner-set autonomy; access: public; repoVisibility: public; domainRules: No project, machine or personal names in committed text (use project-a, user@devbox); devEnv: local; targets: linux, windows; preset: node; runtime: 26; cmdTest: npm test; e2eInCi: local; scans: audit, dependabot, secrets, codeql, securityMilestone; deployTarget: Claude Code plugin marketplace, served from the GitHub repository; deployTrigger: Tag guidebook--vX.Y.Z on main; deployRollback: Reinstall the previous tagged version; mergeStyle: merge; prePushHook: yes; autonomy: push; ciWorkflow: `.github/workflows/ci.yml`; releaseWorkflow: none (setup creates `release.yml`). Setup milestones go into this plan as M6 to M8 ("stick to the original plan"); the generated release workflow is adapted to `guidebook--vX.Y.Z` tags ("Create, then adapt").
 
 Planner decisions (2026-12-12, not the owner's):
 
