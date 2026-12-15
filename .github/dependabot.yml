@@ -1,0 +1,13 @@
+# Weekly update pull request for the action versions ci.yml pins, grouped in one.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+    groups:
+      github-actions:
+        patterns:
+          - "*"

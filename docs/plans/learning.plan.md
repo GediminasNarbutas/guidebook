@@ -1,6 +1,6 @@
 # Guidebook learning loop: build plan
 
-> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-12-learning-design.md` · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 36, of 2026-12-15 as decisions 37 and 38, main-session decisions 24 and 25 · 0.6.0 merged, tagged and installed 2026-12-14; open: see M5
+> Plan artifact · ECC plan flow · source design `docs/specs/2026-12-12-learning-design.md` · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 36, of 2026-12-15 as decisions 37 to 39, main-session decisions 24 and 25 · 0.6.0 merged, tagged and installed 2026-12-14; open: see M5
 
 Goal: one skill, `guidebook:learning`, in one folder, `skills/learning/`, released as 0.6.0 after 0.4.0 (visibility) and 0.5.0 (automation). A project keeps a lessons file; a lesson becomes rule text only after the owner's recorded approval, through a pull request and the normal gate; tests pin the safeguards; one hook reminds the session to record lessons (decision 3). The plan builds the design and nothing more.
 
@@ -52,7 +52,7 @@ An agent never verifies its own output. Haiku touches no safeguard text, no test
 
 ## Open questions for the owner
 
-None. LQ1 to LQ15 are decisions 1 to 15. The design approval is decision 16. The answers of 2026-12-14 are decisions 17 to 23 and 26 to 36, those of 2026-12-15 decisions 37 and 38; decisions 24 and 25 are the main session's, confirmed by decision 28.
+None. LQ1 to LQ15 are decisions 1 to 15. The design approval is decision 16. The answers of 2026-12-14 are decisions 17 to 23 and 26 to 36, those of 2026-12-15 decisions 37 to 39; decisions 24 and 25 are the main session's, confirmed by decision 28.
 
 ## Tasks
 
@@ -179,6 +179,7 @@ Source of the piece: the owner's approved core design, `docs/specs/2026-12-09-co
 36. 2026-12-14, owner, pages: "Publish both". This plan and the harness map.
 37. 2026-12-15, owner, after the senior review of pull request 11: "Approve as decision 37". The trims that keep `skills/learning/SKILL.md` under 6,000 characters: "one line each", "in chat", "whatever the outcome", "never text" and step 5's "stays unchanged"; their meaning stays in the skill or the README.
 38. 2026-12-15, owner, pages from an account that cannot reach the old harness map page: "New pages from this account". Both pages are new and their links replace the old ones in `.guidebook/artifacts.json`.
+39. 2026-12-15, owner, after the senior review of the setup run on this repository (pull request 12): "Close, re-cut a small PR". Pull request 12 is closed and its branch deleted. Kept: `"check": "npm test"` and a Dependabot schedule for GitHub Actions only. Left out: `CLAUDE.md` ("Drop it"), `SECURITY.md` and the release workflow (little gain while the repository has no outside users and no GitHub Releases). A "this machine only" setup mode, which writes nothing to the repository, is planned as its own change ("Yes, plan it as its own change").
 
 Planner decisions (2026-12-12, not the owner's):
 
