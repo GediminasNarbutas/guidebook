@@ -37,7 +37,7 @@ Under `bypassPermissions` only the guard's own asks at `auto` are blocked: the o
 
 ## When the guard asks or denies
 
-- Asked: say what you will do and why; the owner decides in the prompt.
+- Asked: follow its "To let the guard check it" hint, else say what and why.
 - Denied: stop. Do not rephrase, split, wrap or script the command to get past the guard. Tell the owner what you wanted to do; they can run it.
 
 ## Before a tag or release

@@ -474,7 +474,8 @@ function parsePush(flags, pos, c, out) {
         `The remote-tracking branch '${r}/${branch}' does not exist here, so this may be the first push of the default branch; the guard cannot confirm the remote lacks it`));
     } else out.push(F('deny', 'default-branch-push', 'Pushing to the default branch'));
   };
-  const unsure = () => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve'));
+  const unsure = () => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve',
+    { hint: 'name the remote and branch (git push origin <branch>), in its own call, with no cd to another folder before it' }));
   // another repository the guard could not read (no literal -C, a cd, not a repository, a timeout, the call budget): any branch may be its default
   if (c.foreign && !resolved) unsure();
   const rt = retargeted(c.text || '');
@@ -1236,12 +1237,15 @@ function evalSegment(words, c, depth, weak, out) {
   const ghExt = c0 === 'gh' && /^ext(ension)?s?$/.test(sub || '') && ['install', 'create', 'upgrade'].includes(verb)
     && ws.slice(3).some((w) => !w.v.startsWith('-') && (!w.lit || /^(\.\.?|~)([\\/]|$)|^[\\/]|^[A-Za-z]:/.test(w.v)
       || [...collectWrites(c)].some((t) => t === normPath(w.v) || t.startsWith(`${normPath(w.v)}/`))));
-  if (!c.textEdit && ((ws[0].lit && writtenHere(c, ws[0].v)) || ghExt
+  // a file written here and then run: the same program in a call of its own is judged without the write
+  const ranWritten = !c.textEdit && ((ws[0].lit && writtenHere(c, ws[0].v)) || ghExt
     || (!dataOnly && ws.slice(1).some((w) => w.lit && writtenHere(c, w.v)))
-    || (MAKERS.has(c0) && (ws.some((w) => /^(-f|--file|--makefile|--justfile)/.test(w.v)) || collectWrites(c).size > 0)))
-    || (c0 === 'sort' && ws.some((w) => /^--comp/.test(w.v)))
-    || ((c0 === 'rg' || c0 === 'grep') && ws.some((w) => /^--pr/.test(w.v)))) {
-    out.push(F('unsure', 'stdin-code', 'This runs a program or file the guard cannot see'));
+    || (MAKERS.has(c0) && (ws.some((w) => /^(-f|--file|--makefile|--justfile)/.test(w.v)) || collectWrites(c).size > 0)));
+  const namesProgram = (c0 === 'sort' && ws.some((w) => /^--comp/.test(w.v)))
+    || ((c0 === 'rg' || c0 === 'grep') && ws.some((w) => /^--pr/.test(w.v)));
+  if (ranWritten || namesProgram) {
+    out.push(F('unsure', 'stdin-code', 'This runs a program or file the guard cannot see',
+      ranWritten && !namesProgram ? { hint: 'run the program in a separate call from the edit' } : {}));
     c.complex = true;
   }
   const from = out.length;
@@ -1333,7 +1337,10 @@ function decide(f, level) {
     else if (f.kind === 'destructive') reason = `${f.label} needs your approval at every autonomy level, as it can destroy something or weaken protection (${where}).`;
     else if (f.kind === 'approve') reason = `${f.label} needs your approval at every autonomy level, as a merge may depend on it (${where}).`;
     else if (f.kind === 'firstpush') reason = `${f.label}, so it needs your approval at every autonomy level (${where}).`;
-    else if (f.kind === 'unsure') reason = `${f.label}, so it needs your approval (${where}).`;
+    else if (f.kind === 'unsure') {
+      reason = `${f.label}, so it needs your approval (${where}).`;
+      if (f.hint) reason += ` To let the guard check it: ${f.hint}.`;
+    }
     else reason = `${f.label} needs your approval at ${where}.`;
   }
   if (f.weak && decision === 'deny') {
