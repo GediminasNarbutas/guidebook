@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head><title>Guidebook learning loop: build plan</title>
-<meta name="claude:search" content="Guidebook learning loop: build plan. 31 of 38 tasks done in 6 milestones.">
-<meta name="guidebook:hash" content="0dc64f97f23bfa8ecb18127042549ccd1b8f4428d71cb612a9baedb16a684be0">
+<meta name="claude:search" content="Guidebook learning loop: build plan. 31 of 40 tasks done in 6 milestones.">
+<meta name="guidebook:hash" content="c4ef3bba35a59c1560a26a44a1e53cbc22150e513fdcf06c82d81881868f2cb2">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -44,7 +44,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <body>
 <main>
 <h1 id="guidebook-learning-loop-build-plan">Guidebook learning loop: build plan</h1>
-<div class="plan-progress"><progress value="31" max="38">31 of 38</progress> <span>31 of 38 tasks done</span></div>
+<div class="plan-progress"><progress value="31" max="40">31 of 40</progress> <span>31 of 40 tasks done</span></div>
 <blockquote>
 <p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-12-learning-design.md</code> · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 36, main-session decisions 24 and 25 · 0.6.0 merged, tagged and installed 2026-12-14; open: the page publish</p>
 </blockquote>
@@ -163,7 +163,7 @@ Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:secur
 </section>
 <section class="milestone current">
 <h3 id="m5-release-and-install-push-and-pull-request-go-unasked-in-this-repository-decision-23-merge-tag-release-and-publish-ask-first">M5 Release and install (push and pull request go unasked in this repository, decision 23; merge, tag, release and publish ask first)</h3>
-<div class="ms-progress"><progress value="7" max="8">7 of 8</progress> <span>7 of 8 tasks done</span></div>
+<div class="ms-progress"><progress value="7" max="10">7 of 10</progress> <span>7 of 10 tasks done</span></div>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> Version <code>0.6.0</code> in <code>.claude-plugin/plugin.json</code> and <code>package.json</code>; set the release date on the <code>## 0.6.0</code> heading in <code>CHANGELOG.md</code>. Done: <code>claude plugin validate .</code> and <code>npm test</code> pass.</li>
 <li class="task done"><input type="checkbox" disabled checked> The two gate reviews (decision 27) on the diff added since <code>853374b</code>, in parallel: a mid to senior engineer on Opus through <code>guidebook:gate-reviewer</code>, a senior security expert on Opus through <code>ecc:security-reviewer</code>. HIGH and CRITICAL go through the failure loop, and the reviewer that found one checks the fix. Done: no HIGH or CRITICAL finding open; MEDIUM and LOW fixed or listed in the pull request.</li>
@@ -172,7 +172,9 @@ Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:secur
 <li class="task done"><input type="checkbox" disabled checked> Merge the pull request after the owner approves; watch CI on <code>main</code> to green.</li>
 <li class="task done"><input type="checkbox" disabled checked> Tag <code>guidebook--v0.6.0</code> on <code>main</code> and push the tag, only after CI is green on <code>main</code>.</li>
 <li class="task done"><input type="checkbox" disabled checked> Update <code>guidebook@guidebook</code> on the Windows PC and on the dev VM (<code>ssh user@devbox</code>); <code>claude plugin list</code> shows 0.6.0 on both; a new session lists <code>guidebook:learning</code> and its rule 13 names lessons.</li>
-<li class="task"><input type="checkbox" disabled> After the merge, on <code>main</code>: publish or mark behind the pages of this plan and the harness map by the Publish procedure of <code>guidebook:visibility</code> (asks first).</li>
+<li class="task"><input type="checkbox" disabled> Merge pull request 11 (decision 34, branch <code>docs/close-learning</code>) after the owner approves; reviews done (engineer, security, senior: no HIGH open), CI green at <code>e815255</code>. First the guard fixes on <code>claude/compassionate-yonath-cd9066</code> (its <code>HANDOVER.md</code>); whichever merges second merges <code>main</code> in and keeps both <code>## Unreleased</code> entries in <code>CHANGELOG.md</code>. Watch CI on <code>main</code> to green.</li>
+<li class="task"><input type="checkbox" disabled> After the merge, on <code>main</code>: publish the pages of this plan and the harness map by the Publish procedure of <code>guidebook:visibility</code> (decision 36).</li>
+<li class="task"><input type="checkbox" disabled> Release 0.6.1 (both pull requests) after the owner approves: version, changelog date, tag on green <code>main</code>, update both machines. Then the guard follow-up (decision 35) as its own change.</li>
 </ul>
 <p>Acceptance: CI green on the pull request and on <code>main</code>, both OS; tag <code>guidebook--v0.6.0</code> on the green commit; both machines report 0.6.0.
 Roles: Haiku (<code>guidebook:chore-runner</code>) for the version task; Opus main session for the rest; the owner approves merge, tag, release and each publish; push and pull request go unasked (decision 23).</p>
