@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head><title>Guidebook learning loop: build plan</title>
-<meta name="claude:search" content="Guidebook learning loop: build plan. 35 of 42 tasks done in 6 milestones.">
-<meta name="guidebook:hash" content="05d82c8f9685ed63e6fa5184912888bc0c92d034addbf44010f39190deab0e03">
+<meta name="claude:search" content="Guidebook learning loop: build plan. 33 of 42 tasks done in 6 milestones.">
+<meta name="guidebook:hash" content="1744b38e66073c3c4b87bc700e6dff8449f5b1058a1badf3e4244b8939b6418f">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -44,7 +44,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <body>
 <main>
 <h1 id="guidebook-learning-loop-build-plan">Guidebook learning loop: build plan</h1>
-<div class="plan-progress"><progress value="35" max="42">35 of 42</progress> <span>35 of 42 tasks done</span></div>
+<div class="plan-progress"><progress value="33" max="42">33 of 42</progress> <span>33 of 42 tasks done</span></div>
 <blockquote>
 <p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-12-learning-design.md</code> · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 36, of 2026-12-15 as decisions 37 to 40, main-session decisions 24 and 25 · 0.6.0 merged, tagged and installed 2026-12-14; open: see M5</p>
 </blockquote>
@@ -163,7 +163,7 @@ Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:secur
 </section>
 <section class="milestone current">
 <h3 id="m5-release-and-install-push-and-pull-request-go-unasked-in-this-repository-decision-23-merge-tag-release-and-publish-ask-first">M5 Release and install (push and pull request go unasked in this repository, decision 23; merge, tag, release and publish ask first)</h3>
-<div class="ms-progress"><progress value="11" max="12">11 of 12</progress> <span>11 of 12 tasks done</span></div>
+<div class="ms-progress"><progress value="9" max="12">9 of 12</progress> <span>9 of 12 tasks done</span></div>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> Version <code>0.6.0</code> in <code>.claude-plugin/plugin.json</code> and <code>package.json</code>; set the release date on the <code>## 0.6.0</code> heading in <code>CHANGELOG.md</code>. Done: <code>claude plugin validate .</code> and <code>npm test</code> pass.</li>
 <li class="task done"><input type="checkbox" disabled checked> The two gate reviews (decision 27) on the diff added since <code>853374b</code>, in parallel: a mid to senior engineer on Opus through <code>guidebook:gate-reviewer</code>, a senior security expert on Opus through <code>ecc:security-reviewer</code>. HIGH and CRITICAL go through the failure loop, and the reviewer that found one checks the fix. Done: no HIGH or CRITICAL finding open; MEDIUM and LOW fixed or listed in the pull request.</li>
@@ -175,9 +175,9 @@ Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:secur
 <li class="task done"><input type="checkbox" disabled checked> Merge pull request 11 (decisions 34 and 37, branch <code>docs/close-learning</code>) after the owner approves; reviews done (engineer, security, senior: no HIGH open). The guard fixes (pull request 13) are merged and <code>main</code> is merged in with both <code>## Unreleased</code> entries in <code>CHANGELOG.md</code>; the senior review of that merge found no HIGH. Watch CI on <code>main</code> to green.</li>
 <li class="task done"><input type="checkbox" disabled checked> After the merge, on <code>main</code>: publish the pages of this plan and the harness map by the Publish procedure of <code>guidebook:visibility</code> (decision 36). The harness map page in <code>.guidebook/artifacts.json</code> belongs to the claude.ai account that published it; another account cannot update it: ask the owner whether to publish from the first account or make new pages. New pages from this account (decision 38), links in <code>.guidebook/artifacts.json</code>.</li>
 <li class="task"><input type="checkbox" disabled> Release 0.6.1 (both pull requests) after the owner approves: version, changelog date, tag on green <code>main</code>, update both machines. Then the guard follow-up (decision 35) as its own change, with the two tasks below.</li>
-<li class="task done"><input type="checkbox" disabled checked> Guard follow-up (decision 40): a <code>cd</code> into the same repository root before <code>git push</code> keeps the push target resolvable, so a push to a feature branch is not asked for that <code>cd</code>; a <code>cd</code> anywhere else stays as now. Test first, with a row for a <code>cd</code> into another repository; it loosens an ask, so the security review is required; <code>limits.md</code> updated.</li>
-<li class="task done"><input type="checkbox" disabled checked> Guard follow-up (decision 40): each ask message names the form that would pass, such as &quot;name the push target&quot; or &quot;run the program in a separate call&quot;, so the agent reworks the command instead of asking. Test first, reviews.</li>
-<li>Hints are on four asks: a push with an unresolved target (name the remote and branch, or <code>git -C &lt;path&gt;</code> after a cd elsewhere or with <code>--git-dir</code>), a push built from a variable, and a program beside a plain <code>sed -i</code> edit (separate call). Each rewrite is proven to pass by a test, and the sed hint only when both calls classify as pass. The other asks have no passing rewrite: git config or <code>-c</code> retargeting, <code>subtree push</code>, <code>send-pack</code>, a branch switch to the default branch, <code>make -f</code>, <code>just --justfile</code>, <code>gh extension install</code>, a script written by redirect and then run, <code>sort --compress-program</code>, and any deny.</li>
+<li class="task"><input type="checkbox" disabled> Guard follow-up (decision 40): a <code>cd</code> into the same repository root before <code>git push</code> keeps the push target resolvable, so a push to a feature branch is not asked for that <code>cd</code>; a <code>cd</code> anywhere else stays as now. Test first, with a row for a <code>cd</code> into another repository; it loosens an ask, so the security review is required; <code>limits.md</code> updated.</li>
+<li class="task"><input type="checkbox" disabled> Guard follow-up (decision 40): each ask message names the form that would pass, such as &quot;name the push target&quot; or &quot;run the program in a separate call&quot;, so the agent reworks the command instead of asking. Test first, reviews.</li>
+<li>Hints are on three kinds of ask: a push with an unresolved target or an unnamed branch (<code>HEAD:</code>, <code>&lt;src&gt;:HEAD</code>, a detached <code>HEAD</code>) names the remote and branch, or <code>git -C &lt;path&gt; push origin &lt;branch&gt;</code> after a cd elsewhere or with <code>--git-dir</code>; a push built from a variable is written out, for a branch; and a program beside a plain <code>sed -i</code> edit runs in a separate call. A test proves each rewrite passes. No hint on purpose, though a rewrite exists, where it would remove the only prompt or promise a pass it cannot: at level <code>ask</code>, a nested push, a possible tag, a program that publishes, deploys or releases, a shell script, the edited file, and any deny. No passing rewrite exists for git config or <code>-c</code> retargeting, <code>subtree push</code>, <code>send-pack</code>, a switch to the default branch, <code>make -f</code>, <code>just --justfile</code>, <code>gh extension install</code>, a script written by redirect and then run, and <code>sort --compress-program</code>.</li>
 </ul>
 <p>Acceptance: CI green on the pull request and on <code>main</code>, both OS; tag <code>guidebook--v0.6.0</code> on the green commit; both machines report 0.6.0.
 Roles: Haiku (<code>guidebook:chore-runner</code>) for the version task; Opus main session for the rest; the owner approves merge, tag, release and each publish; push and pull request go unasked (decision 23).</p>

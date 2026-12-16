@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+Fixed:
+
+- Guard: a push to a feature branch is no longer asked for a `cd` into the repository root that starts the command (`cd <root> && git push origin <branch>`). The path is read from the raw text, ASCII only, exactly the root; any other `cd`, a second `cd`, a `cd` that is not first, and every PowerShell `cd` keep asking. A default-branch push, a force-push and a skipped check stay blocked, and a first push of the default branch behind that `cd` is denied.
+- Guard: an ask for a push with an unresolved target or an unnamed branch, a push built from a variable, or a program beside a plain `sed -i` edit ends with "A form that passes: ..." naming a rewrite that a test proves passes. No hint at level `ask`, for a nested push, for a program that ships or a shell script, or on a deny.
+
 ## 0.6.1 - 2026-12-15
 
 - A lesson whose content, as committed, the lessons checker rejects may be removed, but only after your recorded decision that cites it; its number is never reused and the text stays in git history. The gate reviewer reports a lesson removed or rewritten (its Status line excepted) without that decision as HIGH.
