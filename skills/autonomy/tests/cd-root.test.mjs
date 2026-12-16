@@ -100,7 +100,7 @@ rows('cd elsewhere', [
   `cd ${slashed}; cd ${other}; git push origin feat/x`,
   `cd ${other}; cd ${slashed}; git push origin feat/x`,
   `function cd { :; }; cd ${slashed} && git push origin feat/x`,
-], 'ask');
+], 'deny');
 
 rows('cd to the root, still blocked', [
   `cd ${slashed} && git push origin ${DEFAULT}`,
@@ -134,13 +134,15 @@ rows('cd to the root, a word the tokenizer cuts short', [
   `cd ${R}* && git push origin feat/x`,
   `cd ${R}% && git push origin feat/x`,
   `cd ${R}\\\\ && git push origin feat/x`,
-], 'ask');
-rows('cd to the root, not the first command', [
+], 'deny');
+rows('cd to the root, not the first command, in another program', [
   `ssh host "cd ${R} && git push origin feat/x"`,
   `docker exec c sh -c "cd ${R} && git push origin feat/x"`,
   `wsl sh -c "cd ${R} && git push origin feat/x"`,
   `bash -c "cd ${R} && git push origin feat/x"`,
   `bash -c 'cd ${R} && git push origin feat/x'`,
+], 'ask');
+rows('cd to the root, not the first command, unclear', [
   `(cd ${R} && git push origin feat/x)`,
   `{ cd ${R} && git push origin feat/x; }`,
   `mv ${R}/sub ${R}/sub2 && ln -s ${O} ${R}/sub && cd ${R} && git push origin feat/x`,
@@ -149,15 +151,16 @@ rows('cd to the root, not the first command', [
   `alias git=true; cd ${R} && git push origin feat/x`,
   `cd ${R} && cd ${R} && git push origin feat/x`,
   `cd ${R} && cd sub && git push origin feat/x`,
-], 'ask');
-rows('cd to the root, then another repository by -C', [`cd ${R} && git -C ../x push origin feat/x`], 'ask', join(ROOT, 'sub'));
-rows('cd to the root, then cd sub', [`cd ${R} && cd sub && git push origin feat/x`], 'ask', join(ROOT, 'sub'));
-test('cd to the root in PowerShell asks', { skip: skipGit }, () => {
-  assert.equal(decide(`cd ${R}; git push origin feat/x`, ROOT, 'merge', 'PowerShell'), 'ask');
+
+], 'deny');
+rows('cd to the root, then another repository by -C', [`cd ${R} && git -C ../x push origin feat/x`], 'deny', join(ROOT, 'sub'));
+rows('cd to the root, then cd sub', [`cd ${R} && cd sub && git push origin feat/x`], 'deny', join(ROOT, 'sub'));
+test('cd to the root in PowerShell is unclear, sent back', { skip: skipGit }, () => {
+  assert.equal(decide(`cd ${R}; git push origin feat/x`, ROOT, 'merge', 'PowerShell'), 'deny');
 });
 // the case and the /c/ form are Windows rules: elsewhere they name another folder
 const winOnly = [`cd ${R.toUpperCase()} && git push origin feat/x`, `cd ${win ? R.replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`) : `/c${R}`} && git push origin feat/x`];
-rows(win ? 'cd to the root, Windows forms' : 'cd to the root, a Windows form elsewhere', winOnly, win ? 'pass' : 'ask');
+rows(win ? 'cd to the root, Windows forms' : 'cd to the root, a Windows form elsewhere', winOnly, win ? 'pass' : 'deny');
 
 // a push of the default branch whose remote ref is missing is asked as a first push; behind a cd it stays blocked
 test('cd to the root before a first push of the default branch denies', { skip: skipGit }, () => {
