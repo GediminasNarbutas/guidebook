@@ -403,7 +403,7 @@ function parseGit(args, c, out) {
     out.push(F('unsure', 'unknown-target', 'A -c override changes where this push goes, so the guard cannot resolve the target'));
   }
   if (sub === 'push' && rest.some(isSplat)) out.push(F('unsure', 'splat', UNRESOLVED_ARGS));
-  if (sub === 'push' && rest.some((w) => !w.lit)) out.push(F('unsure', 'dynamic-command', UNRESOLVED_ARGS));
+  if (sub === 'push' && rest.some((w) => !w.lit)) out.push(F('unsure', 'dynamic-command', UNRESOLVED_ARGS, { hint: foreign ? HINT_C : HINT_DYN }));
   if (sub === 'subtree' && rest.some((w) => w.v.toLowerCase() === 'push')) {
     out.push(F('unsure', 'unknown-target', 'git subtree push has a target the guard cannot resolve'));
   }
@@ -433,6 +433,9 @@ function retargeted(text) {
   return null;
 }
 
+const HINT_C = 'write the whole command as git -C <path> push origin <branch>';
+const HINT_NAME = 'name the remote and branch (git push origin <branch>), in its own call';
+const HINT_DYN = 'write the remote and branch out, not a variable (git push origin <branch>), in its own call';
 function parsePush(flags, pos, c, out) {
   let force = false, tags = false, follow = false, mirror = false, all = false, del = false, repo = null;
   for (const f of flags) {
@@ -480,10 +483,11 @@ function parsePush(flags, pos, c, out) {
         `The remote-tracking branch '${r}/${branch}' does not exist here, so this may be the first push of the default branch; the guard cannot confirm the remote lacks it`));
     } else out.push(F('deny', 'default-branch-push', 'Pushing to the default branch'));
   };
-  const unsure = () => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve',
-    { hint: 'name the remote and branch (git push origin <branch>), in its own call, with no cd to another folder before it' }));
+  // hint: a rewrite that passes (the plain form names the remote and branch; in another repository git -C <path> must lead)
+  const unsure = (hint) => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve', hint ? { hint } : {}));
+  const named = c.foreign ? HINT_C : HINT_NAME;
   // another repository the guard could not read (no literal -C, a cd, not a repository, a timeout, the call budget): any branch may be its default
-  if (c.foreign && !resolved) unsure();
+  if (c.foreign && !resolved) unsure(target === null ? HINT_C : undefined);
   const rt = retargeted(c.text || '');
   if (rt === 'config' || (c.moved && (refs.length === 0 || refs.some((x) => /(^|:)(HEAD|@)$/.test(x.v))))) {
     out.push(F('unsure', 'retarget', 'An earlier part of this command changes where this push goes'));
@@ -561,7 +565,7 @@ function parsePush(flags, pos, c, out) {
   if (refs.length === 0) {
     followConfig();
     if ((tags && !follow) || all || mirror) return;
-    if (!usable) unsure();
+    if (!usable) unsure(named);
     else if (defaults.has(usable.toLowerCase())) defaultPush(usable, false);
     return;
   }
@@ -570,7 +574,7 @@ function parsePush(flags, pos, c, out) {
     if (r.v === 'tag' && refs[k + 1]) { out.push(F('tag', 'tag', 'Pushing a tag')); k++; continue; }
     let s = r.v;
     if (s.startsWith('+')) { out.push(F('deny', 'force-push', 'Force-pushing (+ refspec)')); s = s.slice(1); }
-    if (r.dyn) { unsure(); continue; }
+    if (r.dyn) { unsure(c.foreign ? HINT_C : HINT_DYN); continue; }
     let src = s, dst = s, deleting = del;
     const ci = s.indexOf(':');
     if (ci >= 0) { src = s.slice(0, ci); dst = s.slice(ci + 1); if (src === '') deleting = true; }
@@ -1027,6 +1031,33 @@ function onlyEditsText(c) {
     return plainRead(ws) || (ws[0].v === 'cd' && ws.length === 2 && projectPath(c.root, ws[1]));
   }) && edits;
 }
+// A sed -i edit that passes on its own beside a program that passes on its own, in a command with no git or gh text: the
+// hint to run them in separate calls is shown only when both calls, as the agent would write them, classify as pass
+const shq = (v) => (/^[\w./:=+@%,-]+$/.test(v) ? v : v.includes("'") ? null : `'${v}'`);
+function separateCalls(c) {
+  if (c.sep !== undefined) return c.sep;
+  c.sep = false;
+  if (!c.root || /\b(git|gh)\b/i.test(c.text) || !/\bsed\b/.test(c.text)) return false;
+  const text = plainShell(c.text, c.resplit);
+  if (text === null) return false;
+  const edit = [];
+  const prog = [];
+  let edits = false;
+  for (const ws of tokenize(text, 'bash').segments) {
+    if (!plainWords(ws)) return false;
+    const sed = plainSed(c, ws);
+    if (sed) { edits ||= sed.inPlace; edit.push(ws); } else if (plainRead(ws)) edit.push(ws);
+    else if (ws.some((w) => writtenHere(c, w.v))) return false; // a program that is the edited file
+    else prog.push(ws);
+  }
+  if (!edits || !prog.length) return false;
+  const calls = [edit, prog].map((list) => {
+    const words = list.map((ws) => ws.map((w) => shq(w.v)));
+    return words.some((ws) => ws.includes(null)) ? null : words.map((ws) => ws.join(' ')).join(' && ');
+  });
+  c.sep = calls.every((cmd) => cmd !== null && classify(cmd, c.opts).decision === 'pass');
+  return c.sep;
+}
 // commands that only read a path as data: a written path handed to them is not a run
 const DATA_GIT = new Set(['add', 'diff', 'apply', 'commit']);
 const MAKERS = new Set(['make', 'gmake', 'just', 'ninja', 'task']);
@@ -1252,7 +1283,7 @@ function evalSegment(words, c, depth, weak, out) {
     || ((c0 === 'rg' || c0 === 'grep') && ws.some((w) => /^--pr/.test(w.v)));
   if (ranWritten || namesProgram) {
     out.push(F('unsure', 'stdin-code', 'This runs a program or file the guard cannot see',
-      ranWritten && !namesProgram ? { hint: 'run the program in a separate call from the edit' } : {}));
+      ranWritten && !namesProgram && separateCalls(c) ? { hint: 'run the program in a separate call from the edit' } : {}));
     c.complex = true;
   }
   const from = out.length;
@@ -1349,7 +1380,7 @@ function decide(f, level) {
     else if (f.kind === 'firstpush') reason = `${f.label}, so it needs your approval at every autonomy level (${where}).`;
     else if (f.kind === 'unsure') {
       reason = `${f.label}, so it needs your approval (${where}).`;
-      if (f.hint) reason += ` To let the guard check it: ${f.hint}.`;
+      if (f.hint) reason += ` A form that passes: ${f.hint}.`;
     }
     else reason = `${f.label} needs your approval at ${where}.`;
   }
@@ -1369,6 +1400,7 @@ export function classify(command, opts = {}) {
   const rhRaw = opts.remoteHasBranch;
   const root = typeof opts.root === 'string' && typeof opts.cwd === 'string' && !opts.resplit ? resolve(opts.root) : null;
   const c = {
+    opts,
     nodes: 0,
     // Windows PowerShell splits an argument again at its double quotes
     resplit: opts.resplit === true,
