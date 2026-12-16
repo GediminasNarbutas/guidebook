@@ -301,18 +301,24 @@ function chdirLiteral(base, arg) {
   }
 }
 
-// `cd <path>` where the path is exactly the repository root: the shell stays in the same repository, so a push
-// resolves as before. Only an absolute literal counts (no .., ~, variable, option or second path); on Windows a
-// drive path in either slash style, or Git Bash's /c/..., compared without case
-function cdToRoot(c, ws) {
-  const w = ws[1];
-  if (!c.root || ws.length !== 2 || !w.lit || w.dyn || UNSAFE_PATH.test(w.v) || /^[-+=]/.test(w.v)) return false;
+// A command that starts with `cd <path> &&` (or ;) where the path is exactly the repository root: the shell stays in the same
+// repository, so a push resolves as before. Decided on the raw text, not on tokens (the tokenizer ends a word at
+// an unquoted } or CR, bash does not): the path is bare or quoted and made only of the ASCII characters below, a
+// backslash only inside quotes and before a plain character. No .., ~, variable, glob or option. On Windows a drive
+// path in either slash style or Git Bash's /c/..., compared without case. Returns the path as written, or null
+const CD_CHARS = String.raw`[A-Za-z0-9_./:+@,=-]`;
+const CD_QUOTED = String.raw`(?:${CD_CHARS}| |\\[A-Za-z0-9_. -])+`;
+const CD_FIRST = new RegExp(String.raw`^[ \t]*cd[ \t]+(?:(${CD_CHARS}+)|"(${CD_QUOTED})"|'(${CD_QUOTED})')[ \t]*(?:&&|;)`);
+function rootCdPath(text, root) {
+  const m = root ? CD_FIRST.exec(text) : null;
+  const raw = m && (m[1] ?? m[2] ?? m[3]);
+  if (!raw || /^[-+=]/.test(raw)) return null;
   const win = process.platform === 'win32';
-  let p = win ? w.v.replace(/\\/g, '/').replace(/^\/([a-z])(?=\/|$)/i, '$1:') : w.v;
-  if (!(win ? /^[a-z]:\//i : /^\//).test(p) || p.slice(win ? 2 : 0).includes(':')) return false;
-  if (p.split('/').includes('..')) return false;
-  const [a, b] = [resolve(p), c.root].map((x) => (win ? x.toLowerCase() : x));
-  return a === b;
+  const p = win ? raw.replace(/\\/g, '/').replace(/^\/([a-z])(?=\/|$)/i, '$1:') : raw;
+  if (!(win ? /^[a-z]:\//i : /^\//).test(p) || p.slice(win ? 2 : 0).includes(':')) return null;
+  if (p.split('/').includes('..')) return null;
+  const [x, y] = [resolve(p), root].map((v) => (win ? v.toLowerCase() : v));
+  return x === y ? raw : null;
 }
 
 // git settings that name a program to run or change where a push goes
@@ -469,7 +475,7 @@ function parsePush(flags, pos, c, out) {
 
   const defaultPush = (branch, deleting, r = remote || 'origin') => {
     if (deleting) { out.push(F('deny', 'default-branch-delete', 'Deleting the default branch')); return; }
-    if (resolved && c.remoteHas(r, branch, target) === false) {
+    if (resolved && !c.rootCdUsed && c.remoteHas(r, branch, target) === false) {
       out.push(F('firstpush', 'first-push',
         `The remote-tracking branch '${r}/${branch}' does not exist here, so this may be the first push of the default branch; the guard cannot confirm the remote lacks it`));
     } else out.push(F('deny', 'default-branch-push', 'Pushing to the default branch'));
@@ -827,7 +833,8 @@ function evalString(str, c, depth, weak, out) {
   }
   for (const mode of ['bash', 'ps']) {
     const { segments, subs } = tokenize(str, mode);
-    for (const seg of segments) evalSegment(seg, c, depth, weak, out);
+    segments.forEach((seg, k) => { c.atStart = depth === 0 && k === 0; evalSegment(seg, c, depth, weak, out); });
+    c.atStart = false;
     for (const s of subs) evalString(s, c, depth + 1, weak, out);
   }
 }
@@ -1249,7 +1256,10 @@ function evalSegment(words, c, depth, weak, out) {
     c.complex = true;
   }
   const from = out.length;
-  if (CD.has(c0) && !(c0 === 'cd' && cdToRoot(c, ws))) { c.dir = null; c.foreign = true; }
+  // the first command of the whole text, as written there: the one cd that leaves the repository as it is
+  const rootCd = depth === 0 && c.atStart && c.rootCd && ws[0].v === 'cd' && ws.length === 2 && ws[1].v === c.rootCd;
+  if (rootCd) c.rootCdUsed = true;
+  if (CD.has(c0) && !rootCd) { c.dir = null; c.foreign = true; }
   if (c0 === 'git') parseGit(ws.slice(1), c, out);
   else if (c0 === 'gh') parseGh(ws.slice(1), out);
   else if (TEXT.has(c0)) return;
@@ -1399,6 +1409,7 @@ export function classify(command, opts = {}) {
   const out = [];
   const text = String(command);
   c.text = text;
+  c.rootCd = rootCdPath(text, c.root);
   // no git or gh text and nothing fed on stdin: a script path built at run time is not a concern
   c.quiet = !/\b(git|gh)\b/i.test(text) && !/[|<]/.test(text.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '_'));
   collectWrites(c);

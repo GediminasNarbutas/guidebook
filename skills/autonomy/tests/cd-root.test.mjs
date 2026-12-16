@@ -16,7 +16,7 @@ const git = (cwd, ...args) => {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
   assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
 };
-function repo(branch) {
+function repo(branch, track = true) {
   const bare = tmp('gb-cdr-bare-');
   git(bare, 'init', '-q', '--bare', '-b', 'main');
   const dir = tmp('gb-cdr-');
@@ -28,22 +28,23 @@ function repo(branch) {
   git(dir, 'add', '.');
   git(dir, 'commit', '-q', '-m', 'init');
   git(dir, 'remote', 'add', 'origin', bare);
-  git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  if (track) git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
   git(dir, 'checkout', '-q', '-b', branch);
   mkdirSync(join(dir, 'sub'));
   return dir;
 }
 const ROOT = skipGit ? '' : repo('feat/x');
 const OTHER = skipGit ? '' : repo('feat/y');
+const FRESH = skipGit ? '' : repo('feat/z', false); // no remote-tracking ref of the default branch
 const win = process.platform === 'win32';
 const fwd = (p) => p.replace(/\\/g, '/');
 const slashed = fwd(ROOT);
 const other = fwd(OTHER);
 const DEFAULT = 'ma' + 'in'; // the default branch, spelled apart so a shell hook reading this file does not mistake it for a push
 
-const decide = (command, cwd = ROOT, level = 'merge') => {
-  const out = run(JSON.stringify({ cwd, tool_name: 'Bash', tool_input: { command } }),
-    { findRoot: () => ROOT, readLevel: () => level, env: {} });
+const decide = (command, cwd = ROOT, level = 'merge', tool = 'Bash', root = ROOT) => {
+  const out = run(JSON.stringify({ cwd, tool_name: tool, tool_input: { command } }),
+    { findRoot: () => root, readLevel: () => level, env: {} });
   return out ? JSON.parse(out).hookSpecificOutput.permissionDecision : 'pass';
 };
 const rows = (title, commands, expected, cwd) => {
@@ -116,3 +117,53 @@ rows('cd to the root, still blocked', [
   `cd ${slashed} && git commit --no-verify -m x && git push origin feat/x`,
   `cd ${slashed} && git -c core.hooksPath=/dev/null push origin feat/x`,
 ], 'deny');
+
+const R = slashed;
+const O = other;
+// the tokenizer ends a word at an unquoted } or CR, bash does not: the raw text decides
+rows('cd to the root, a word the tokenizer cuts short', [
+  `cd ${R}}/../other && git push origin feat/x`,
+  `cd "${R}"}/../other && git push origin feat/x`,
+  `cd ${R}\r/../other && git push origin feat/x`,
+  `cd ${R}}x && git push origin feat/x`,
+  `cd ${R}\u00a0 && git push origin feat/x`,
+  `cd ${R}\u212a && git push origin feat/x`,
+  `cd ${R}{,} && git push origin feat/x`,
+  `cd ${R}\u0001 && git push origin feat/x`,
+  `cd ${R}\u00e9 && git push origin feat/x`,
+  `cd ${R}* && git push origin feat/x`,
+  `cd ${R}% && git push origin feat/x`,
+  `cd ${R}\\\\ && git push origin feat/x`,
+], 'ask');
+rows('cd to the root, not the first command', [
+  `ssh host "cd ${R} && git push origin feat/x"`,
+  `docker exec c sh -c "cd ${R} && git push origin feat/x"`,
+  `wsl sh -c "cd ${R} && git push origin feat/x"`,
+  `bash -c "cd ${R} && git push origin feat/x"`,
+  `bash -c 'cd ${R} && git push origin feat/x'`,
+  `(cd ${R} && git push origin feat/x)`,
+  `{ cd ${R} && git push origin feat/x; }`,
+  `mv ${R}/sub ${R}/sub2 && ln -s ${O} ${R}/sub && cd ${R} && git push origin feat/x`,
+  `mount --bind ${O} ${R}/sub && cd ${R} && git push origin feat/x`,
+  `echo hi && cd ${R} && git push origin feat/x`,
+  `alias git=true; cd ${R} && git push origin feat/x`,
+  `cd ${R} && cd ${R} && git push origin feat/x`,
+  `cd ${R} && cd sub && git push origin feat/x`,
+], 'ask');
+rows('cd to the root, then another repository by -C', [`cd ${R} && git -C ../x push origin feat/x`], 'ask', join(ROOT, 'sub'));
+rows('cd to the root, then cd sub', [`cd ${R} && cd sub && git push origin feat/x`], 'ask', join(ROOT, 'sub'));
+test('cd to the root in PowerShell asks', { skip: skipGit }, () => {
+  assert.equal(decide(`cd ${R}; git push origin feat/x`, ROOT, 'merge', 'PowerShell'), 'ask');
+});
+// the case and the /c/ form are Windows rules: elsewhere they name another folder
+const winOnly = [`cd ${R.toUpperCase()} && git push origin feat/x`, `cd ${R.replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`)} && git push origin feat/x`];
+rows(win ? 'cd to the root, Windows forms' : 'cd to the root, a Windows form elsewhere', winOnly, win ? 'pass' : 'ask');
+
+// a push of the default branch whose remote ref is missing is asked as a first push; behind a cd it stays blocked
+test('cd to the root before a first push of the default branch denies', { skip: skipGit }, () => {
+  const F = fwd(FRESH);
+  assert.equal(decide(`git push -u origin ${DEFAULT}`, FRESH, 'merge', 'Bash', FRESH), 'ask');
+  for (const c of [`cd ${F} && git push -u origin ${DEFAULT}`, `cd ${F}; git push origin HEAD:${DEFAULT}`]) {
+    assert.equal(decide(c, FRESH, 'merge', 'Bash', FRESH), 'deny', c);
+  }
+});
