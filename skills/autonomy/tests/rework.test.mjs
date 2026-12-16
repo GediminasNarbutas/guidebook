@@ -56,8 +56,40 @@ const answer = (command, root = ROOT, level = 'merge', mode) => {
 const decision = (command, root, level) => answer(command, root, level).permissionDecision;
 const asPush = { ask: 'ask', push: 'pass', merge: 'pass' }; // a clear push to a feature branch, by level
 
-// the command is sent back at every level, the rework text named; the rework then gets its own decision
-function rework(command, root, text, rewritten, expected = asPush, rewrittenRoot = root) {
+// the pieces of the ORIGINAL push: the folder of a cd or --git-dir, the flags, the remote and the refspec
+function piecesOf(command) {
+  const cd = command.match(/^cd (\S+) && /);
+  const gd = command.match(/--git-dir=(\S+?)\/\.git /);
+  const words = command.slice(command.indexOf(' push ') + 6).trim().split(/\s+/).filter(Boolean);
+  const flags = words.filter((w) => w.startsWith('-'));
+  const plain = words.filter((w) => !w.startsWith('-'));
+  const refspec = plain[1] || '';
+  const ci = refspec.indexOf(':');
+  return { path: cd ? cd[1] : gd ? gd[1] : null, flags, remote: plain[0], refspec, src: ci < 0 ? refspec : refspec.slice(0, ci), dst: ci < 0 ? refspec : refspec.slice(ci + 1) };
+}
+// the rewrite the reason asks for: its first backticked template, filled from the original push, with the branch the agent picks
+function rewriteFrom(command, reason, branch, dyn) {
+  const p = piecesOf(command);
+  const template = (reason.match(/`([^`]+)`/) || [])[1];
+  if (!template) return { text: command.split(dyn).join(branch), p, form: null }; // the variable form: only the word changes
+  const filled = template
+    .replace('<path>', p.path ?? '')
+    .replace('<flags>', p.flags.join(' '))
+    .replace('<remote>', p.remote)
+    .replace('<src>:refs/heads/<branch>', `${p.src}:refs/heads/${branch}`)
+    .replace('HEAD:refs/heads/<branch>', `HEAD:refs/heads/${branch}`)
+    .replace('<branch>', dyn ? p.refspec.split(dyn).join(branch) : p.refspec)
+    .replace(/ +/g, ' ');
+  // a form in this repository replaces only the push: the rest of the command stays
+  const text = template.startsWith('git -C') ? filled : command.slice(0, command.indexOf('git ')) + filled;
+  return { text, p, form: filled };
+}
+
+// The command is sent back at every level with the form named. The rewrite built from that form keeps the push's flags,
+// remote, source and destination (the agent only fills in a branch where there was none), is not sent back again, and
+// gets its own decision.
+function rework(command, root, { text, branch = 'feat/x', dyn, rewritten: given, expected = asPush, rewrittenRoot = root } = {}) {
+  let reason = '';
   for (const level of ALL) {
     const a = answer(command, root, level);
     assert.equal(a.permissionDecision, 'deny', `${level}: ${command}`);
@@ -65,10 +97,24 @@ function rework(command, root, text, rewritten, expected = asPush, rewrittenRoot
     assert.match(a.permissionDecisionReason, text, command);
     assert.match(a.permissionDecisionReason, /judged by the normal rules/, command);
     assert.doesNotMatch(a.permissionDecisionReason, BLOCKED, command);
+    reason = a.permissionDecisionReason;
+  }
+  const { text: rewritten, p, form } = given ? { text: given, p: null, form: null } : rewriteFrom(command, reason, branch, dyn);
+  if (form) {
+    const q = piecesOf(rewritten);
+    assert.deepEqual(q.flags, p.flags, `flags: ${rewritten}`);
+    assert.equal(q.remote, p.remote, `remote: ${rewritten}`);
+    if (!/HEAD:refs|<src>/.test(reason)) assert.equal(q.refspec, dyn ? p.refspec.split(dyn).join(branch) : p.refspec, `refspec: ${rewritten}`);
+    else {
+      if (/<src>:refs/.test(reason)) assert.equal(q.src, p.src, `source: ${rewritten}`);
+      else assert.equal(q.src, 'HEAD', `source: ${rewritten}`);
+      assert.equal(q.dst, `refs/heads/${branch}`, `destination: ${rewritten}`);
+    }
+    if (p.path) assert.equal(rewritten.startsWith(`git -C ${p.path} push `), true, rewritten);
   }
   for (const level of LEVELS) assert.equal(decision(rewritten, rewrittenRoot, level), expected[level], `${level}: ${rewritten}`);
-  // the named form is never sent back again
   for (const level of ALL) assert.doesNotMatch(answer(rewritten, rewrittenRoot, level).permissionDecisionReason, UNCLEAR, `${level}: ${rewritten}`);
+  return rewritten;
 }
 // no rework: the ask is as on main, at every level
 const staysAsk = (command, root = ROOT) => {
@@ -78,41 +124,69 @@ const staysAsk = (command, root = ROOT) => {
     assert.doesNotMatch(a.permissionDecisionReason, UNCLEAR, command);
   }
 };
+// the three rows the reviews found: it asks at the given levels, as on main
+const asks = (command, root = ROOT, levels = ALL) => {
+  for (const level of levels) {
+    const a = answer(command, root, level);
+    assert.equal(a.permissionDecision, 'ask', `${level}: ${command}`);
+    assert.doesNotMatch(a.permissionDecisionReason, UNCLEAR, `${level}: ${command}`);
+  }
+};
+
+const FORM_AT = /with forward slashes in the path and nothing else in the command; keep the same flags, remote and source:destination/;
+const FORM_IN = /rewriting only the push and keeping the rest of the command; keep the same flags, remote and source:destination/;
 
 test('a push after a cd elsewhere is sent back to be written as git -C <path>', { skip: skipGit }, () => {
   const other = fwd(OTHER);
-  rework(`cd ${other} && git push origin feat/y`, ROOT, /git -C <path> push origin <branch>/, `git -C ${other} push origin feat/y`);
+  rework(`cd ${other} && git push origin feat/y`, ROOT, { text: FORM_AT, branch: 'feat/y' });
+  rework(`cd ${other} && git push -u upstream feat/y`, ROOT, { text: /git -C <path> push <flags> <remote> <branch>/, branch: 'feat/y' });
+  rework(`cd ${other} && git push upstream feat/y`, ROOT, { text: FORM_AT, branch: 'feat/y' });
   assert.equal(decision(`git -C ${other} push origin ${DEFAULT}`, ROOT, 'merge'), 'deny');
   assert.match(answer(`git -C ${other} push origin ${DEFAULT}`).permissionDecisionReason, BLOCKED);
 });
 
 test('a push with --git-dir is sent back to be written as git -C <path>', { skip: skipGit }, () => {
-  rework(`git --git-dir=${fwd(OTHER)}/.git push origin feat/y`, ROOT, /git -C <path> push origin <branch>/, `git -C ${fwd(OTHER)} push origin feat/y`);
+  rework(`git --git-dir=${fwd(OTHER)}/.git push origin feat/y`, ROOT, { text: FORM_AT, branch: 'feat/y' });
 });
 
-test('a push with no branch to resolve is sent back to name the remote and branch', { skip: skipGit }, () => {
-  rework('git push origin HEAD:', ROOT, /name the remote and branch \(git push origin <branch>\), in its own call/, 'git push origin feat/x');
-  rework('git push origin feat/x:HEAD', ROOT, /name the remote and branch \(git push origin <branch>\), in its own call/, 'git push origin feat/x');
+test('a push with a named source and no destination branch keeps the source', { skip: skipGit }, () => {
+  const src = /<src>:refs\/heads\/<branch>/;
+  rework('git push upstream feat/x:HEAD', ROOT, { text: src });
+  rework('git push -u origin feat/x:', ROOT, { text: src });
+  rework(`cd ${fwd(OTHER)} && git push origin feat/y:HEAD`, ROOT, { text: src, branch: 'feat/y' });
+  rework(`cd ${fwd(OTHER)} && git push origin feat/a:feat/b`, ROOT, { text: /git -C <path> push <flags> <remote> <branch>/, branch: 'feat/b' });
 });
 
-test('a push from a detached HEAD is sent back to name the branch with HEAD as the source', { skip: skipGit }, () => {
-  const text = /git push origin HEAD:refs\/heads\/<branch>/;
-  rework('git push', DETACHED, text, 'git push origin HEAD:refs/heads/feat/d');
-  rework('git push origin HEAD', DETACHED, text, 'git push origin HEAD:refs/heads/feat/d');
-  // the rework to the default branch is a plain block
+test('a push with no branch, or HEAD as the source, names HEAD:refs/heads/<branch>', { skip: skipGit }, () => {
+  const head = /HEAD:refs\/heads\/<branch>/;
+  rework('git push origin HEAD:', ROOT, { text: head });
+  rework('git push origin', DETACHED, { text: head, branch: 'feat/d' });
+  rework('git push origin HEAD', DETACHED, { text: head, branch: 'feat/d' });
+  rework('git push -u origin HEAD', DETACHED, { text: head, branch: 'feat/d' });
+  const o = fwd(OTHER);
+  rework(`cd ${o} && git push origin HEAD`, ROOT, { text: head, branch: 'feat/y' });
+  rework(`cd ${o} && git push origin`, ROOT, { text: head, branch: 'feat/y' });
+  rework(`git --git-dir=${o}/.git push origin HEAD`, ROOT, { text: head, branch: 'feat/y' });
+  // the rewrite to the default branch is a plain block
   assert.equal(decision(`git push origin HEAD:refs/heads/${DEFAULT}`, DETACHED, 'merge'), 'deny');
   assert.match(answer(`git push origin HEAD:refs/heads/${DEFAULT}`, DETACHED).permissionDecisionReason, BLOCKED);
 });
 
-test('a push built from a variable is sent back to be written out, with the other flags', { skip: skipGit }, () => {
-  const text = /write the remote and branch out without the variable or special character, keeping your other flags/;
-  rework('git push origin "$B"', ROOT, text, 'git push origin feat/x');
-  rework('git push -u origin "$B"', ROOT, text, 'git push -u origin feat/x');
+test('a push built from a variable is sent back with the branch written out, never a secret', { skip: skipGit }, () => {
+  const text = /write the branch name out instead of the variable or special character, keeping the rest of the command; never write out a secret/;
+  rework('git push origin "$B"', ROOT, { text, dyn: '"$B"' });
+  rework('git push -u origin "$B"', ROOT, { text, dyn: '"$B"' });
+  rework('npm test && git push origin "$B"', ROOT, { text, dyn: '"$B"' });
+  rework('git push origin feat/a%', ROOT, { text, dyn: 'feat/a%' });
+  rework('git push origin HEAD^{commit}', ROOT, { text, dyn: 'HEAD^{commit}' });
+  // the remote is not mentioned: it is never a variable here
+  assert.doesNotMatch(answer('git push origin "$B"').permissionDecisionReason, /remote/);
+  rework(`cd ${fwd(OTHER)} && git push origin "$B"`, ROOT, { text: /written out instead of the variable or special character; never write out a secret/, dyn: '"$B"', branch: 'feat/y' });
   assert.equal(decision(`git push origin ${DEFAULT}`, ROOT, 'merge'), 'deny');
 });
 
 test('a push of a word that may be a tag is sent back; the rework asks below auto', { skip: skipGit }, () => {
-  rework('git push origin "v$V"', ROOT, /write the remote and branch out/, 'git push origin v1.2.3', { ask: 'ask', push: 'ask', merge: 'ask' });
+  rework('git push origin "v$V"', ROOT, { text: /write the branch name out/, branch: 'v1.2.3', dyn: '"v$V"', expected: { ask: 'ask', push: 'ask', merge: 'ask' } });
   assert.equal(decision('git push origin v1.2.3', ROOT, 'auto'), 'pass');
 });
 
@@ -120,11 +194,11 @@ const CHECKS = ['npm test', 'npm run test', 'npm run lint', 'npm run build', 'np
   'pytest', 'cargo test', 'go test'];
 test('a sed edit beside a local check is sent back to run them as two calls', { skip: MAC }, () => {
   for (const program of CHECKS) {
-    rework(`sed -i 's/a/b/' x.md && ${program}`, ROOT, /run the program in a call of its own, apart from the edit/,
-      "sed -i 's/a/b/' x.md", { ask: 'pass', push: 'pass', merge: 'pass' });
+    rework(`sed -i 's/a/b/' x.md && ${program}`, ROOT, { text: /run the program in a call of its own, apart from the edit/,
+      rewritten: "sed -i 's/a/b/' x.md", expected: { ask: 'pass', push: 'pass', merge: 'pass' } });
     for (const level of LEVELS) assert.equal(decision(program, ROOT, level), 'pass', `${level}: ${program}`);
   }
-  rework("sed -i 's/a/b/' x.md; npm test; pytest", ROOT, /apart from the edit/, "sed -i 's/a/b/' x.md", { ask: 'pass', push: 'pass', merge: 'pass' });
+  rework("sed -i 's/a/b/' x.md; npm test; pytest", ROOT, { text: /apart from the edit/, rewritten: "sed -i 's/a/b/' x.md", expected: { ask: 'pass', push: 'pass', merge: 'pass' } });
 });
 
 test('an unclear push without a clear form stays an ask', { skip: skipGit }, () => {
@@ -332,25 +406,6 @@ test('a node file whose path names a release step, or a setup file, is not split
   }
 });
 
-test('a push in another repository with no branch or with HEAD names HEAD:refs/heads/<branch>', { skip: skipGit }, () => {
-  const o = fwd(OTHER);
-  const text = /git -C <path> push origin HEAD:refs\/heads\/<branch>/;
-  rework(`cd ${o} && git push`, ROOT, text, `git -C ${o} push origin HEAD:refs/heads/feat/y`);
-  rework(`cd ${o} && git push origin HEAD`, ROOT, text, `git -C ${o} push origin HEAD:refs/heads/feat/y`);
-  rework(`git --git-dir=${o}/.git push`, ROOT, text, `git -C ${o} push origin HEAD:refs/heads/feat/y`);
-});
-
-test('the cd message says forward slashes and nothing else in the command', { skip: skipGit }, () => {
-  rework(`cd ${fwd(OTHER)} && git push origin feat/y`, ROOT, /forward slashes in the path and nothing else in the command/, `git -C ${fwd(OTHER)} push origin feat/y`);
-});
-
-test('the text for a variable says variable or special character', { skip: skipGit }, () => {
-  const text = /without the variable or special character/;
-  rework('git push origin "$B"', ROOT, text, 'git push origin feat/x');
-  rework('git push origin feat/a%', ROOT, text, 'git push origin feat/x');
-  rework('git push origin HEAD^{commit}', ROOT, text, 'git push origin feat/x');
-});
-
 test('the block for a command the guard cannot resolve reads as always blocked, not unclear', { skip: skipGit }, () => {
   for (const command of [`a=git; $a push ${FORCE} origin feat/x`, `$(echo git) push origin ${DEFAULT}`]) {
     for (const level of ALL) {
@@ -361,4 +416,87 @@ test('the block for a command the guard cannot resolve reads as always blocked, 
       assert.doesNotMatch(a.permissionDecisionReason, UNCLEAR, command);
     }
   }
+});
+
+// ---- round six: only a short list of known-safe shapes is sent back; everything else asks, as on main
+test('shapes that are not on the list are asked: a flag, a remote or a URL that could change what the push does', { skip: skipGit }, () => {
+  const o = fwd(OTHER);
+  const url = '"https://x:$T@example.invalid/r.git"';
+  for (const command of [
+    `git push --repo=origin ${url} feat/x`,
+    `git push --repo origin ${url} feat/x`,
+    `git push --rep=origin ${url} feat/x`,
+    `git push --repo=origin ${url}`,
+    `git push --repo="$R" feat/x`,
+    'git push origin --push-opt "k=$V" feat/x',
+    'git push origin --receive "$V" feat/x',
+    'git push origin --exe "$V" feat/x',
+    'git push origin --receive-pack "$V" feat/x',
+    'git -c http.extraHeader="A: $T" push origin "$B"',
+    `cd ${o} && git -c http.extraHeader="A: $T" push origin "$B"`,
+    `git push origin ${url}`,
+    `git push ${url} "$B"`,
+    `cd ../o && git push --dry-run origin feat/y`,
+    `cd ../o && git push -n origin feat/y`,
+    `cd ${o} && git push --dry-run origin feat/y`,
+    `cd ${o} && git push -n origin feat/y`,
+    `cd ${o} && git push --tags`,
+    `cd ${o} && npm test && git push origin feat/y`,
+    `cd ../o && npm test && git push origin feat/y`,
+    `cd ${o} && git push`,
+    'git push --dry-run origin "$B"',
+    'git push --follow-tags origin "$B"',
+    'git push --tags origin "$B"',
+    'git push -o "ci.variable=K=$V" origin "$B"',
+    'git push origin "$B=x"',
+    'git push origin "$B@h"',
+    'git push . "$B"',
+    'git push ../r "$B"',
+    'git push "$R" "$B"',
+    'git push git@example.invalid:o/r.git "$B"',
+  ]) asks(command);
+  asks('git push --dry-run', DETACHED);
+  asks('git push', DETACHED);
+  asks('git push --dry-run origin', DETACHED);
+});
+
+test('a tag, a release or a merge beside an unclear push: the owner decides, so it is not sent back', { skip: skipGit }, () => {
+  asks('git tag v1 && git push origin "$B"', ROOT, LEVELS);
+  asks('git tag v1; git push origin "$B"', ROOT, ['push']);
+  asks('gh release create v1 && git push origin "$B"', ROOT, LEVELS);
+  asks('gh pr merge 5 && git push origin "$B"', ROOT, ['ask', 'push']);
+  // a clear push beside it does not stop the send-back
+  for (const level of ALL) {
+    const a = answer('git push origin feat/x && git push origin "$B"', ROOT, level);
+    assert.equal(a.permissionDecision, 'deny', level);
+    assert.match(a.permissionDecisionReason, UNCLEAR, level);
+  }
+});
+
+test('a send-back never hides a guarded file: it asks, also under bypassPermissions', { skip: skipGit }, () => {
+  const o = fwd(OTHER);
+  for (const file of ['.guidebook/config.json', '.claude/settings.json']) {
+    for (const command of [`echo x > ${file}; git push origin "$B"`, `cd ${o} && echo x > ${file}; git push origin feat/y`]) {
+      asks(command);
+      const plain = answer(`echo x > ${file}`, ROOT, 'merge', 'bypassPermissions');
+      for (const level of ALL) {
+        const a = answer(command, ROOT, level, 'bypassPermissions');
+        assert.equal(a.permissionDecision, plain.permissionDecision, `${level}: ${command}`);
+        assert.equal(a.permissionDecisionReason, plain.permissionDecisionReason, `${level}: ${command}`);
+        assert.doesNotMatch(a.permissionDecisionReason, UNCLEAR, command);
+      }
+    }
+  }
+});
+
+test('a sed script is not tested as a file: a setup name in it does not stop the split', { skip: MAC }, () => {
+  rework("sed -i 's/a/Makefile/' x.md && npm test", ROOT, { text: /apart from the edit/, rewritten: "sed -i 's/a/Makefile/' x.md", expected: { ask: 'pass', push: 'pass', merge: 'pass' } });
+});
+
+test('more setup files, and a trailing dot or space in any part of a name, keep the ask', { skip: MAC }, () => {
+  for (const edited of ['jest.setup.js', 'jest.setup.ts', 'vitest.workspace.ts', 'tsconfig.json', 'tsconfig.build.json', '.env', '.env.local',
+    'GNUmakefile', 'turbo.json', 'npm-shrinkwrap.json', 'pnpm-workspace.yaml', '.husky/pre-push', 'node_modules/x/index.js']) {
+    staysAsk(`sed -i 's/a/b/' ${edited} && npm test`);
+  }
+  if (WIN) for (const edited of ['sub./package.json', 'sub /package.json', 'sub./.env', 'sub../tsconfig.json']) staysAsk(`sed -i 's/a/b/' "${edited}" && npm test`);
 });

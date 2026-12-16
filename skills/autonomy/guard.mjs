@@ -406,11 +406,9 @@ function parseGit(args, c, out) {
     out.push(F('unsure', 'unknown-target', 'A -c override changes where this push goes, so the guard cannot resolve the target'));
   }
   if (sub === 'push' && rest.some(isSplat)) out.push(F('unsure', 'splat', UNRESOLVED_ARGS));
-  // a variable is reworked only in a branch argument: in the remote, a URL or an option value it may hold a secret
-  const refStart = flags.some((x) => x.long && pref(x.name, 'repo', 3)) ? 0 : 1;
-  const refsOnly = rest.filter((w) => !w.lit).every((w) => pos.slice(refStart).includes(w));
+  const rwOK = sub === 'push' && reworkable(args.slice(0, i), flags, pos, rest, foreign && !dashC, dashC, c);
   if (sub === 'push' && rest.some((w) => !w.lit)) {
-    out.push(F('unsure', 'dynamic-command', UNRESOLVED_ARGS, { rework: dashC || !refsOnly ? undefined : foreign ? REWORK_C : REWORK_DYN }));
+    out.push(F('unsure', 'dynamic-command', UNRESOLVED_ARGS, rwOK ? { rework: foreign ? REWORK_VAR_C : REWORK_VAR } : {}));
   }
   if (sub === 'subtree' && rest.some((w) => w.v.toLowerCase() === 'push')) {
     out.push(F('unsure', 'unknown-target', 'git subtree push has a target the guard cannot resolve'));
@@ -418,7 +416,7 @@ function parseGit(args, c, out) {
   if (sub === 'send-pack') out.push(F('unsure', 'unknown-target', 'git send-pack has a target the guard cannot resolve'));
 
   if (movesHead(sub, rest, c.defaults())) c.moved = true;
-  if (sub === 'push') parsePush(flags, pos, { ...c, foreign, dir, dashC, refsOnly }, out);
+  if (sub === 'push') parsePush(flags, pos, { ...c, foreign, dir, rwOK }, out);
   else if (sub === 'tag') parseTag(flags, pos, out);
   else if (sub === 'config') {
     const key = pos.find((w) => /^core\.hookspath$/i.test(w.v));
@@ -442,11 +440,32 @@ function retargeted(text) {
 }
 
 // What an unclear push is sent back with: a clear form of the same command. The reworked command is judged by the normal rules
-const REWORK_C = 'write the whole command as git -C <path> push origin <branch>, with forward slashes in the path and nothing else in the command';
-const REWORK_C_HEAD = 'write the whole command as git -C <path> push origin HEAD:refs/heads/<branch>, with forward slashes in the path and nothing else in the command';
-const REWORK_NAME = 'name the remote and branch (git push origin <branch>), in its own call';
-const REWORK_DETACHED = 'name the remote and branch with HEAD as the source (git push origin HEAD:refs/heads/<branch>), in its own call';
-const REWORK_DYN = 'write the remote and branch out without the variable or special character, keeping your other flags (git push <flags> origin <branch>), in its own call';
+// Only a short list of known-safe shapes is sent back (see reworkable); the form keeps the push's own flags, remote and refspec.
+const KEEP = 'keep the same flags, remote and source:destination';
+const AT_ROOT = 'with forward slashes in the path and nothing else in the command';
+const TAILS = { BRANCH: '<branch>', HEAD: 'HEAD:refs/heads/<branch>', SRC: '<src>:refs/heads/<branch>' };
+const reworkIn = (tail) => `write the push as \`git push <flags> <remote> ${TAILS[tail]}\`, rewriting only the push and keeping the rest of the command; ${KEEP}`;
+const reworkAt = (tail) => `write the whole command as \`git -C <path> push <flags> <remote> ${TAILS[tail]}\`, ${AT_ROOT}; ${KEEP}`;
+const REWORK_VAR = 'write the branch name out instead of the variable or special character, keeping the rest of the command; never write out a secret';
+const REWORK_VAR_C = `write the whole command as \`git -C <path> push <flags> <remote> <branch>\`, ${AT_ROOT}, with the branch name written out instead of the variable or special character; never write out a secret`;
+const PUSH_FLAGS = new Set(['u', 'set-upstream', 'q', 'quiet', 'v', 'verbose']);
+const REMOTE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
+// Does this push have a shape that is safe to send back? Everything else asks, as without the rework.
+function reworkable(before, flags, pos, rest, elsewhere, dashC, c) {
+  if (dashC) return false;
+  if (before.some((w) => !w.lit || w.v === '-c' || /^--config-env/i.test(w.v))) return false;
+  // exactly these flags: any other (--repo in any spelling, an abbreviation, -o, --dry-run, --tags ...) changes what the push does
+  if (!flags.every((f) => f.value === null && PUSH_FLAGS.has(f.name) && (f.long ? f.name.length > 1 : f.name.length === 1))) return false;
+  // the first plain argument is the remote: a literal, plain name
+  if (!pos[0] || !pos[0].lit || !REMOTE_NAME.test(pos[0].v)) return false;
+  // a variable only in a later argument, and one that holds no URL, user or assignment
+  if (!rest.filter((w) => !w.lit).every((w) => pos.slice(1).includes(w) && !/:\/\/|@|=/.test(w.v))) return false;
+  if (!elsewhere) return true;
+  // another repository (a cd, --git-dir): the text is cds and this push, nothing else
+  const text = c.text || '';
+  if (c.resplit || /[\x60(){}<>]|\$\(/.test(text)) return false; // no group, substitution, redirect or PowerShell
+  return tokenize(text, 'bash').segments.filter((ws) => !ws[0] || ws[0].v !== 'cd').length === 1;
+}
 function parsePush(flags, pos, c, out) {
   let force = false, tags = false, follow = false, mirror = false, all = false, del = false, repo = null;
   for (const f of flags) {
@@ -494,15 +513,22 @@ function parsePush(flags, pos, c, out) {
         `The remote-tracking branch '${r}/${branch}' does not exist here, so this may be the first push of the default branch; the guard cannot confirm the remote lacks it`));
     } else out.push(F('deny', 'default-branch-push', 'Pushing to the default branch'));
   };
-  // rework: a clear form of this push (in another repository git -C <path> must lead); none when there is no clear form
-  // never when the push already leads with git -C (the form is itself) or a variable sits outside a branch argument
-  const unsure = (rework) => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve',
-    rework && !c.dashC && c.refsOnly !== false ? { rework } : {}));
-  const noBranch = refs.length === 0 || refs.some((x) => /(^|:)(HEAD|@)$/.test(x.v) || x.v.endsWith(':'));
-  const named = c.foreign ? REWORK_C_HEAD : REWORK_NAME;
-  const headless = c.foreign ? REWORK_C_HEAD : REWORK_DETACHED; // no current branch: a name alone would push another commit
+  // rework: the clear form of this push, only for a shape reworkable() accepts (in another repository git -C <path> must lead)
+  const unsure = (tail) => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve',
+    tail && c.rwOK ? { rework: (c.foreign ? reworkAt : reworkIn)(tail) } : {}));
+  // which tail names the destination: HEAD, or no branch, with HEAD as the source; <src>:HEAD or <src>: with a named source
+  const tailOf = (x) => {
+    const w = x.v.replace(/^\+/, '');
+    const ci = w.indexOf(':');
+    const src = ci < 0 ? w : w.slice(0, ci);
+    const noSrc = src === '' || src === 'HEAD' || src === '@';
+    if (ci < 0) return noSrc ? 'HEAD' : 'BRANCH';
+    const dst = w.slice(ci + 1);
+    return dst === '' || dst === 'HEAD' || dst === '@' ? (noSrc ? 'HEAD' : 'SRC') : 'BRANCH';
+  };
+  const firstTail = refs.length === 0 ? 'HEAD' : (refs.map(tailOf).find((t) => t !== 'BRANCH') || 'BRANCH');
   // another repository the guard could not read (no literal -C, a cd, not a repository, a timeout, the call budget): any branch may be its default
-  if (c.foreign && !resolved) unsure(target === null && !c.plain ? (noBranch ? REWORK_C_HEAD : REWORK_C) : undefined);
+  if (c.foreign && !resolved) unsure(target === null && !c.plain ? firstTail : undefined);
   const rt = retargeted(c.text || '');
   if (rt === 'config' || (c.moved && (refs.length === 0 || refs.some((x) => /(^|:)(HEAD|@)$/.test(x.v))))) {
     out.push(F('unsure', 'retarget', 'An earlier part of this command changes where this push goes'));
@@ -580,7 +606,7 @@ function parsePush(flags, pos, c, out) {
   if (refs.length === 0) {
     followConfig();
     if ((tags && !follow) || all || mirror) return;
-    if (!usable) unsure(headless);
+    if (!usable) unsure('HEAD');
     else if (defaults.has(usable.toLowerCase())) defaultPush(usable, false);
     return;
   }
@@ -589,11 +615,11 @@ function parsePush(flags, pos, c, out) {
     if (r.v === 'tag' && refs[k + 1]) { out.push(F('tag', 'tag', 'Pushing a tag')); k++; continue; }
     let s = r.v;
     if (s.startsWith('+')) { out.push(F('deny', 'force-push', 'Force-pushing (+ refspec)')); s = s.slice(1); }
-    if (r.dyn) { unsure(c.foreign ? REWORK_C : REWORK_DYN); continue; }
+    if (r.dyn) { out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve', c.rwOK ? { rework: c.foreign ? REWORK_VAR_C : REWORK_VAR } : {})); continue; }
     let src = s, dst = s, deleting = del;
     const ci = s.indexOf(':');
     if (ci >= 0) { src = s.slice(0, ci); dst = s.slice(ci + 1); if (src === '') deleting = true; }
-    if (dst === '') { unsure(named); continue; }
+    if (dst === '') { unsure(tailOf(r)); continue; }
     // the destination decides what is a tag (without a colon it is the source)
     const tagged = () => out.push(F('tag', 'tag', 'Creating, deleting or pushing a tag'));
     if (/^refs\/tags\//i.test(dst) || (ci < 0 && /^v?\d+\.\d+/.test(s))) { tagged(); continue; }
@@ -602,8 +628,8 @@ function parsePush(flags, pos, c, out) {
     if (ci < 0 && !deleting) mappedPush(s);
     if (dst.includes('*')) { out.push(F('deny', 'default-branch-push', 'Pushing a wildcard refspec (it includes the default branch)')); continue; }
     let branch = dst.replace(/^(?:refs\/)?heads\//i, ''); // git reads heads/x as refs/heads/x
-    if (dst === 'HEAD' && ci >= 0) { unsure(named); continue; } // <src>:HEAD
-    if (dst === 'HEAD') { if (!usable) { unsure(headless); continue; } branch = usable; }
+    if (dst === 'HEAD' && ci >= 0) { unsure(tailOf(r)); continue; } // <src>:HEAD
+    if (dst === 'HEAD') { if (!usable) { unsure(tailOf(r)); continue; } branch = usable; }
     else if (/^refs\/(?!heads\/)/i.test(dst)) continue; // other namespaces, e.g. refs/for/main
     branch = branch.replace(/(?:[~^]\d*)+$/, ''); // main~0, main^0
     if (defaults.has(branch.toLowerCase())) defaultPush(branch, deleting);
@@ -999,7 +1025,7 @@ function plainSed(c, ws) {
   if (!scripts.length) scripts.push(...files.splice(0, 1));
   const plain = scripts.length && files.length && scripts.every((w) => w.lit && w.v.length <= SED_MAX && SED_SCRIPT.test(w.v))
     && files.every((w) => projectPath(c.root, w));
-  return plain ? { inPlace } : null;
+  return plain ? { inPlace, files: files.map((w) => w.v) } : null;
 }
 // Commands that run nothing and load nothing, whatever file they get. Only beside these is a sed -i a text edit and
 // inline code inert: anything else could run the edited file or change what the code loads. Not printf: -v sets a variable
@@ -1056,7 +1082,8 @@ function onlyEditsText(c) {
 // env, time or sudo, no option that loads a file) and is not the edited file under any spelling (resolved against the
 // working folder). Not on macOS, where the edit asks on its own
 // files that a check reads as its own setup: editing one is how a check is made to run something else
-const SETUP = /(?:^|\/)(?:package(?:-lock)?\.json|cargo\.(?:toml|lock)|go\.(?:mod|sum)|pytest\.ini|pyproject\.toml|setup\.(?:cfg|py)|tox\.ini|conftest\.py|makefile|build\.rs|[^/]*\.config\.[^/]*|\.[\w-]*rc(?:\.[^/]*)?)$|(?:^|\/)\.cargo\//i;
+// a file a check loads or is configured by: editing it beside the check changes what the check runs
+const SETUP = /(?:^|\/)(?:package(?:-lock)?\.json|npm-shrinkwrap\.json|pnpm-workspace\.yaml|turbo\.json|tsconfig[^/]*\.json|cargo\.(?:toml|lock)|go\.(?:mod|sum)|pytest\.ini|pyproject\.toml|setup\.(?:cfg|py)|tox\.ini|conftest\.py|(?:gnu)?makefile|build\.rs|jest\.setup\.[^/]*|vitest\.workspace\.[^/]*|\.env[^/]*|[^/]*\.config\.[^/]*|\.[\w-]*rc(?:\.[^/]*)?)$|(?:^|\/)(?:\.cargo|\.husky|node_modules)\//i;
 const SHIPPY = /publish|deploy|release|push|upload|ship/i; // a program path that names a release step
 const CHECKS = /^(?:npm test|npm run (?:test|lint|build|check)|node --test|node [\w.][\w./-]*\.(?:mjs|cjs|js)|pytest|cargo test|go test(?: \.\/\.\.\.)?)$/;
 function separateCalls(c) {
@@ -1069,7 +1096,8 @@ function separateCalls(c) {
   const win = process.platform === 'win32';
   const at = (p) => {
     const q = resolve(c.cwd, win ? p.replace(/\\/g, '/').replace(/^\/([a-z])(?=\/)/i, '$1:') : p);
-    return win ? q.toLowerCase().replace(/[. ]+$/, '') : q; // Windows ignores trailing dots and spaces in a name
+    // Windows ignores trailing dots and spaces in every part of a name
+    return win ? q.toLowerCase().split(/[\\/]/).map((seg) => seg.replace(/[. ]+$/, '')).join('\\') : q;
   };
   const noExt = (p) => p.replace(/\.[^./\\]+$/, '');
   const prog = [];
@@ -1078,7 +1106,7 @@ function separateCalls(c) {
   for (const ws of tokenize(text, 'bash').segments) {
     if (!plainWords(ws)) return false;
     const sed = plainSed(c, ws);
-    if (sed) { edits ||= sed.inPlace; edited.push(...ws.slice(1).flatMap((w) => [at(w.v), noExt(at(w.v))])); } else if (!plainRead(ws)) prog.push(ws);
+    if (sed) { edits ||= sed.inPlace; edited.push(...sed.files.flatMap((v) => [at(v), noExt(at(v))])); } else if (!plainRead(ws)) prog.push(ws);
   }
   c.sep = edits && prog.length > 0 && !edited.some((p) => SETUP.test(p.replace(/\\/g, '/'))) && prog.every((ws) => CHECKS.test(ws.map((w) => w.v).join(' '))
     && !ws.some((w) => writtenHere(c, w.v) || SHIPPY.test(w.v) || edited.includes(at(w.v)) || edited.includes(noExt(at(w.v)))));
@@ -1502,8 +1530,8 @@ export function classify(command, opts = {}) {
     out.push(F('unsure', 'unresolved-outward', 'This command has an outward git or gh step the guard cannot resolve'));
   }
   // a rework is for a command whose only problem is its form: when something else in it needs the owner, it asks as before
-  const needsOwner = out.some((f) => (f.kind === 'unsure' && !f.rework) || ['destructive', 'approve', 'firstpush'].includes(f.kind)
-    || (f.kind === 'deny' && f.weak));
+  // (a plain push finding is the push itself, or a clear push beside it: the rework still stands)
+  const needsOwner = out.some((f) => f.kind !== 'push' && !f.rework && decide(f, level).decision === 'ask');
   if (needsOwner) dropRework(out, 0);
   let best = { decision: 'pass', action: null, reason: null };
   for (const f of out) {
@@ -1904,7 +1932,8 @@ export function run(raw, deps = {}) {
     const base = existsSync(join(root, '.git')) ? root : null;
     const judge = (at) => (deps.classify || classify)(command, { level: at, cwd, root: base, resplit: tool === 'PowerShell', ...gitContext(root, clock) });
     const res = judge(level);
-    if (res.decision === 'deny') return format('deny', res.reason);
+    // a send-back must not hide a guarded file: that is asked, as without the rework
+    if (res.decision === 'deny' && !(guarded && res.rework)) return format('deny', res.reason);
     if (guarded) return ask(guarded);
     if (clock.late && /\b(git|gh)(\.exe)?\b/i.test(command)) {
       return ask('Looking up the repository took too long, so the guard cannot tell what this does and it needs your approval.');

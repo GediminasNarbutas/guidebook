@@ -202,10 +202,10 @@ const ROWS = [
   [REWORK, 'git push origin $BRANCH', {}, 'unresolvable target'],
   [REWORK, 'git push origin $(git branch --show-current)'],
   [REWORK, 'git push origin $env:BR'],
-  [REWORK, 'git push', { current: null }, 'target unknown'],
+  [ASKALL, 'git push', { current: null }, 'target unknown'],
   [REWORK, 'git push origin HEAD', { current: null }],
-  [REWORK, 'git push', { current: 'HEAD' }, 'detached HEAD'],
-  [REWORK, 'cd ../other && git push', {}, 'cd: current branch is not ours'],
+  [ASKALL, 'git push', { current: 'HEAD' }, 'detached HEAD'],
+  [ASKALL, 'cd ../other && git push', {}, 'cd: current branch is not ours'],
   [ASKALL, 'git -C ../other push'],
   [REWORK, 'git --git-dir=../o/.git push origin HEAD'],
 

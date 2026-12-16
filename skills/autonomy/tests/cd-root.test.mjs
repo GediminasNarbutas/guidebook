@@ -87,20 +87,23 @@ rows('cd elsewhere', [
   'cd - && git push origin feat/x',
   'cd ~ && git push origin feat/x',
   'cd $HOME && git push origin feat/x',
-  `ROOT=${slashed}; cd $ROOT && git push origin feat/x`,
-  `cd "$(pwd)" && git push origin feat/x`,
   `cd ${slashed}x && git push origin feat/x`,
   'cd .. && git push origin feat/x',
   'cd . && git push origin feat/x',
   `cd -P ${slashed} && git push origin feat/x`,
-  `pushd ${slashed} && git push origin feat/x`,
-  `builtin cd ${slashed} && git push origin feat/x`,
-  `command cd ${slashed} && git push origin feat/x`,
   `cd ${slashed} ${slashed}/sub && git push origin feat/x`,
   `cd ${slashed}; cd ${other}; git push origin feat/x`,
   `cd ${other}; cd ${slashed}; git push origin feat/x`,
 ], 'deny');
 // something else in the command needs the owner, so it is not sent back: it asks, as without the rework
+// a cd that is not a plain cd (a variable, a substitution, pushd, builtin, command) is not a shape that is sent back: it asks
+rows('cd elsewhere, not a plain cd', [
+  `ROOT=${slashed}; cd $ROOT && git push origin feat/x`,
+  'cd "$(pwd)" && git push origin feat/x',
+  `pushd ${slashed} && git push origin feat/x`,
+  `builtin cd ${slashed} && git push origin feat/x`,
+  `command cd ${slashed} && git push origin feat/x`,
+], 'ask');
 rows('cd elsewhere beside a redefined cd', [`function cd { :; }; cd ${slashed} && git push origin feat/x`], 'ask');
 
 rows('cd to the root, still blocked', [
@@ -123,19 +126,21 @@ const R = slashed;
 const O = other;
 // the tokenizer ends a word at an unquoted } or CR, bash does not: the raw text decides
 rows('cd to the root, a word the tokenizer cuts short', [
-  `cd ${R}}/../other && git push origin feat/x`,
-  `cd "${R}"}/../other && git push origin feat/x`,
-  `cd ${R}\r/../other && git push origin feat/x`,
-  `cd ${R}}x && git push origin feat/x`,
   `cd ${R}\u00a0 && git push origin feat/x`,
   `cd ${R}\u212a && git push origin feat/x`,
-  `cd ${R}{,} && git push origin feat/x`,
   `cd ${R}\u0001 && git push origin feat/x`,
   `cd ${R}\u00e9 && git push origin feat/x`,
   `cd ${R}* && git push origin feat/x`,
   `cd ${R}% && git push origin feat/x`,
   `cd ${R}\\\\ && git push origin feat/x`,
 ], 'deny');
+rows('cd to the root, a word the tokenizer cuts short, asks', [
+  `cd ${R}}/../other && git push origin feat/x`,
+  `cd "${R}"}/../other && git push origin feat/x`,
+  `cd ${R}\r/../other && git push origin feat/x`,
+  `cd ${R}}x && git push origin feat/x`,
+  `cd ${R}{,} && git push origin feat/x`,
+], 'ask');
 rows('cd to the root, not the first command, in another program', [
   `ssh host "cd ${R} && git push origin feat/x"`,
   `docker exec c sh -c "cd ${R} && git push origin feat/x"`,
@@ -144,21 +149,24 @@ rows('cd to the root, not the first command, in another program', [
   `bash -c 'cd ${R} && git push origin feat/x'`,
 ], 'ask');
 rows('cd to the root, not the first command, unclear', [
+  `cd ${R} && cd ${R} && git push origin feat/x`,
+  `cd ${R} && cd sub && git push origin feat/x`,
+
+], 'deny');
+// in another repository every other command in the text must be a cd: a group or another program asks
+rows('cd to the root, not the first command, another program or a group', [
   `(cd ${R} && git push origin feat/x)`,
   `{ cd ${R} && git push origin feat/x; }`,
   `mv ${R}/sub ${R}/sub2 && ln -s ${O} ${R}/sub && cd ${R} && git push origin feat/x`,
   `mount --bind ${O} ${R}/sub && cd ${R} && git push origin feat/x`,
   `echo hi && cd ${R} && git push origin feat/x`,
-  `cd ${R} && cd ${R} && git push origin feat/x`,
-  `cd ${R} && cd sub && git push origin feat/x`,
-
-], 'deny');
+], 'ask');
 rows('cd to the root beside an alias for git', [`alias git=true; cd ${R} && git push origin feat/x`], 'ask');
 // a push that already leads with git -C is its own clear form: it asks, not sent back
 rows('cd to the root, then another repository by -C', [`cd ${R} && git -C ../x push origin feat/x`], 'ask', join(ROOT, 'sub'));
 rows('cd to the root, then cd sub', [`cd ${R} && cd sub && git push origin feat/x`], 'deny', join(ROOT, 'sub'));
-test('cd to the root in PowerShell is unclear, sent back', { skip: skipGit }, () => {
-  assert.equal(decide(`cd ${R}; git push origin feat/x`, ROOT, 'merge', 'PowerShell'), 'deny');
+test('cd to the root in PowerShell asks: PowerShell is not a shape that is sent back', { skip: skipGit }, () => {
+  assert.equal(decide(`cd ${R}; git push origin feat/x`, ROOT, 'merge', 'PowerShell'), 'ask');
 });
 // the case and the /c/ form are Windows rules: elsewhere they name another folder
 const winOnly = [`cd ${R.toUpperCase()} && git push origin feat/x`, `cd ${win ? R.replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`) : `/c${R}`} && git push origin feat/x`];
