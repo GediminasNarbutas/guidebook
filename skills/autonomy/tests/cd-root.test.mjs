@@ -85,25 +85,25 @@ rows('cd elsewhere', [
   `cd ${slashed}/sub/.. && git push origin feat/x`,
   `cd ${other} && git push origin feat/y`,
   'cd - && git push origin feat/x',
-  'cd ~ && git push origin feat/x',
-  'cd $HOME && git push origin feat/x',
   `cd ${slashed}x && git push origin feat/x`,
   'cd .. && git push origin feat/x',
   'cd . && git push origin feat/x',
-  `cd -P ${slashed} && git push origin feat/x`,
-  `cd ${slashed} ${slashed}/sub && git push origin feat/x`,
   `cd ${slashed}; cd ${other}; git push origin feat/x`,
   `cd ${other}; cd ${slashed}; git push origin feat/x`,
 ], 'deny');
-// something else in the command needs the owner, so it is not sent back: it asks, as without the rework
 // a cd that is not a plain cd (a variable, a substitution, pushd, builtin, command) is not a shape that is sent back: it asks
 rows('cd elsewhere, not a plain cd', [
+  'cd ~ && git push origin feat/x',
+  'cd $HOME && git push origin feat/x',
+  `cd -P ${slashed} && git push origin feat/x`,
+  `cd ${slashed} ${slashed}/sub && git push origin feat/x`,
   `ROOT=${slashed}; cd $ROOT && git push origin feat/x`,
   'cd "$(pwd)" && git push origin feat/x',
   `pushd ${slashed} && git push origin feat/x`,
   `builtin cd ${slashed} && git push origin feat/x`,
   `command cd ${slashed} && git push origin feat/x`,
 ], 'ask');
+// something else in the command needs the owner, so it is not sent back: it asks, as without the rework
 rows('cd elsewhere beside a redefined cd', [`function cd { :; }; cd ${slashed} && git push origin feat/x`], 'ask');
 
 rows('cd to the root, still blocked', [
@@ -124,8 +124,9 @@ rows('cd to the root, still blocked', [
 
 const R = slashed;
 const O = other;
-// the tokenizer ends a word at an unquoted } or CR, bash does not: the raw text decides
-rows('cd to the root, a word the tokenizer cuts short', [
+// the tokenizer ends a word at an unquoted } or CR, bash does not: the raw text decides. A path outside the literal list is
+// not a shape that is sent back either: all of these ask, as without the rework
+rows('cd to the root, a word outside the literal path list, asks', [
   `cd ${R}\u00a0 && git push origin feat/x`,
   `cd ${R}\u212a && git push origin feat/x`,
   `cd ${R}\u0001 && git push origin feat/x`,
@@ -133,7 +134,7 @@ rows('cd to the root, a word the tokenizer cuts short', [
   `cd ${R}* && git push origin feat/x`,
   `cd ${R}% && git push origin feat/x`,
   `cd ${R}\\\\ && git push origin feat/x`,
-], 'deny');
+], 'ask');
 rows('cd to the root, a word the tokenizer cuts short, asks', [
   `cd ${R}}/../other && git push origin feat/x`,
   `cd "${R}"}/../other && git push origin feat/x`,

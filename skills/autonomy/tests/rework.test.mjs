@@ -57,15 +57,25 @@ const decision = (command, root, level) => answer(command, root, level).permissi
 const asPush = { ask: 'ask', push: 'pass', merge: 'pass' }; // a clear push to a feature branch, by level
 
 // the pieces of the ORIGINAL push: the folder of a cd or --git-dir, the flags, the remote and the refspec
+// Only the shapes this file builds are read; any other shape is an error, never a partial reading.
+const CD = /^cd (?:"([^"\s]+)"|([^\s;&"]+)) ?(?:&&|;|\n)\s*/;
+const SHAPE = /^git (?:--git-dir[= ](\S+)\/\.git |-C (\S+) )?push((?: -\S+)*) (\S+)(?: (\S+))?$/;
 function piecesOf(command) {
-  const cd = command.match(/^cd (\S+) && /);
-  const gd = command.match(/--git-dir=(\S+?)\/\.git /);
-  const words = command.slice(command.indexOf(' push ') + 6).trim().split(/\s+/).filter(Boolean);
-  const flags = words.filter((w) => w.startsWith('-'));
-  const plain = words.filter((w) => !w.startsWith('-'));
-  const refspec = plain[1] || '';
+  let rest = command.replace(/^npm test && /, '');
+  let cd = null;
+  for (let m = CD.exec(rest); m; m = CD.exec(rest)) { cd = m[1] ?? m[2]; rest = rest.slice(m[0].length); }
+  const m = SHAPE.exec(rest);
+  if (!m) throw new Error(`piecesOf does not know this command shape: ${command}`);
+  const [, gd, dashC, flagText, remote, refspec = ''] = m;
   const ci = refspec.indexOf(':');
-  return { path: cd ? cd[1] : gd ? gd[1] : null, flags, remote: plain[0], refspec, src: ci < 0 ? refspec : refspec.slice(0, ci), dst: ci < 0 ? refspec : refspec.slice(ci + 1) };
+  return {
+    path: cd ?? gd ?? dashC ?? null,
+    flags: flagText.trim() ? flagText.trim().split(' ') : [],
+    remote,
+    refspec,
+    src: ci < 0 ? refspec : refspec.slice(0, ci),
+    dst: ci < 0 ? refspec : refspec.slice(ci + 1),
+  };
 }
 // the rewrite the reason asks for: its first backticked template, filled from the original push, with the branch the agent picks
 function rewriteFrom(command, reason, branch, dyn) {
@@ -173,7 +183,7 @@ test('a push with no branch, or HEAD as the source, names HEAD:refs/heads/<branc
 });
 
 test('a push built from a variable is sent back with the branch written out, never a secret', { skip: skipGit }, () => {
-  const text = /write the branch name out instead of the variable or special character, keeping the rest of the command; never write out a secret/;
+  const text = /write the branch name out instead of the variable or special character, replacing only the variable and keeping the rest of the push and of the command as it is; never write out a secret/;
   rework('git push origin "$B"', ROOT, { text, dyn: '"$B"' });
   rework('git push -u origin "$B"', ROOT, { text, dyn: '"$B"' });
   rework('npm test && git push origin "$B"', ROOT, { text, dyn: '"$B"' });
@@ -181,7 +191,12 @@ test('a push built from a variable is sent back with the branch written out, nev
   rework('git push origin HEAD^{commit}', ROOT, { text, dyn: 'HEAD^{commit}' });
   // the remote is not mentioned: it is never a variable here
   assert.doesNotMatch(answer('git push origin "$B"').permissionDecisionReason, /remote/);
-  rework(`cd ${fwd(OTHER)} && git push origin "$B"`, ROOT, { text: /written out instead of the variable or special character; never write out a secret/, dyn: '"$B"', branch: 'feat/y' });
+  // only the variable is replaced: the source and the quotes stay
+  assert.equal(rework('git push origin "feat/x:$B"', ROOT, { text, dyn: '$B' }), 'git push origin "feat/x:feat/x"');
+  assert.equal(rework('git push -u upstream "feat/x:$B"', ROOT, { text, dyn: '$B' }), 'git push -u upstream "feat/x:feat/x"');
+  // in another repository a variable asks
+  asks(`cd ${fwd(OTHER)} && git push origin "$B"`);
+  asks(`git --git-dir=${fwd(OTHER)}/.git push origin "$B"`);
   assert.equal(decision(`git push origin ${DEFAULT}`, ROOT, 'merge'), 'deny');
 });
 
@@ -499,4 +514,87 @@ test('more setup files, and a trailing dot or space in any part of a name, keep 
     staysAsk(`sed -i 's/a/b/' ${edited} && npm test`);
   }
   if (WIN) for (const edited of ['sub./package.json', 'sub /package.json', 'sub./.env', 'sub../tsconfig.json']) staysAsk(`sed -i 's/a/b/' "${edited}" && npm test`);
+  for (const edited of ['.pnp.cjs', 'rust-toolchain', 'rust-toolchain.toml', 'x.setup.js', 'app.setup.ts']) staysAsk(`sed -i 's/a/b/' ${edited} && npm test`);
+});
+
+// ---- round seven: exact shapes only
+test('another repository: only cds and the push, nothing around it, are sent back', { skip: skipGit }, () => {
+  const o = fwd(OTHER);
+  for (const command of [
+    '../o || git push origin feature/x',
+    '../o | git push origin feature/x',
+    '../o & git push origin feature/x',
+    `${o} || git push origin feat/y`,
+    `${o} | git push origin feat/y`,
+    `${o} & git push origin feat/y`,
+  ]) asks(`cd ${command}`);
+  for (const command of [
+    'GIT_WORK_TREE=../o git push origin feature/x',
+    'git --work-tree=../o push origin feature/x',
+    'cd ../o && GIT_NAMESPACE=n git push origin feat/x',
+    'cd ../o && git --namespace=n push origin feat/x',
+    'cd ../o && X=1 git push origin feat/x',
+    'cd ../o && git push origin "feat/x:$B"',
+    'cd ../o && git push origin feat/x feat/z',
+    `cd ${o} && GIT_NAMESPACE=n git push origin feat/y`,
+    `cd ${o} && git --namespace=n push origin feat/y`,
+    `cd ${o} && X=1 git push origin feat/y`,
+    `cd ${o} && git push origin "feat/y:$B"`,
+    `cd ${o} && git push origin feat/y feat/z`,
+    `cd ${o} && git push origin feat/y || echo no`,
+    `cd ${o} && git push origin feat/y | tail -1`,
+    `cd ${o} && git push origin feat/y &`,
+    `cd ${o} && git push origin feat/y; echo done`,
+    `cd ${o} && git push origin feat/y > /dev/null`,
+    `git --git-dir=${o}/.git --work-tree=${o} push origin feat/y`,
+    `git --git-dir=${o}/.git push origin feat/y feat/z`,
+    `git --git-dir=${o}/.git push origin feat/y || echo no`,
+    `GIT_DIR=${o}/.git git push origin feat/y`,
+    `cd ${o} && cd ${o} && git push origin :`,
+  ]) asks(command);
+  // one or more cds, each ending in &&, ; or a newline, then the push: sent back
+  rework(`cd ${o} && cd ${o} && git push origin feat/y`, ROOT, { text: FORM_AT, branch: 'feat/y' });
+  rework(`cd ${o}; git push -u origin feat/y`, ROOT, { text: FORM_AT, branch: 'feat/y' });
+  rework(`cd ${o}\ngit push origin feat/y`, ROOT, { text: FORM_AT, branch: 'feat/y' });
+  rework(`cd "${o}" && git push upstream feat/y:HEAD`, ROOT, { text: /<src>:refs\/heads\/<branch>/, branch: 'feat/y' });
+  rework(`git --git-dir ${o}/.git push origin feat/y`, ROOT, { text: FORM_AT, branch: 'feat/y' });
+});
+
+test('this repository: no assignment, no option, no loop, one refspec; a variable beside an unresolved destination asks', { skip: skipGit }, () => {
+  for (const command of [
+    'git push origin feat/a:feat/b feat/c:HEAD',
+    'git push origin :',
+    'git push origin feat/a "$B"',
+    'git push origin "$B" "$C"',
+    'for b in a b; do git push origin "$b"; done',
+    'while true; do git push origin "$B"; done',
+    'until false; do git push origin "$B"; done',
+    'X=1 git push origin "$B"',
+    'X=1; git push origin "$B"',
+    'git -C . push origin "$B"',
+    'git --namespace=n push origin "$B"',
+    'git push origin "$A:HEAD"',
+    'git push origin "$A:"',
+    'git push origin "$A:@"',
+  ]) asks(command);
+  asks('git push origin HEAD feat/z', DETACHED);
+  asks('git push origin :', DETACHED);
+});
+
+test('under bypassPermissions a dropped send-back is not brought back by the check at auto', { skip: skipGit }, () => {
+  for (const command of ['git tag v1 && git push origin "$B"', 'gh pr merge 5 && git push origin "$B"']) {
+    for (const level of ['ask', 'push']) {
+      const a = answer(command, ROOT, level, 'bypassPermissions');
+      assert.equal(a.permissionDecision, 'deny', `${level}: ${command}`);
+      assert.match(a.permissionDecisionReason, /may not show a prompt/, `${level}: ${command}`);
+      assert.doesNotMatch(a.permissionDecisionReason, UNCLEAR, `${level}: ${command}`);
+      // the same text, without bypass, is the plain ask
+      asks(command, ROOT, [level]);
+    }
+  }
+});
+
+test('piecesOf refuses a command shape it does not know', () => {
+  assert.throws(() => piecesOf('git push origin a b'), /does not know/);
+  assert.throws(() => piecesOf('echo x && git push origin a'), /does not know/);
 });
