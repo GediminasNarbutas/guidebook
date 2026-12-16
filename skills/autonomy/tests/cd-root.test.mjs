@@ -99,8 +99,9 @@ rows('cd elsewhere', [
   `cd ${slashed} ${slashed}/sub && git push origin feat/x`,
   `cd ${slashed}; cd ${other}; git push origin feat/x`,
   `cd ${other}; cd ${slashed}; git push origin feat/x`,
-  `function cd { :; }; cd ${slashed} && git push origin feat/x`,
 ], 'deny');
+// something else in the command needs the owner, so it is not sent back: it asks, as without the rework
+rows('cd elsewhere beside a redefined cd', [`function cd { :; }; cd ${slashed} && git push origin feat/x`], 'ask');
 
 rows('cd to the root, still blocked', [
   `cd ${slashed} && git push origin ${DEFAULT}`,
@@ -148,12 +149,13 @@ rows('cd to the root, not the first command, unclear', [
   `mv ${R}/sub ${R}/sub2 && ln -s ${O} ${R}/sub && cd ${R} && git push origin feat/x`,
   `mount --bind ${O} ${R}/sub && cd ${R} && git push origin feat/x`,
   `echo hi && cd ${R} && git push origin feat/x`,
-  `alias git=true; cd ${R} && git push origin feat/x`,
   `cd ${R} && cd ${R} && git push origin feat/x`,
   `cd ${R} && cd sub && git push origin feat/x`,
 
 ], 'deny');
-rows('cd to the root, then another repository by -C', [`cd ${R} && git -C ../x push origin feat/x`], 'deny', join(ROOT, 'sub'));
+rows('cd to the root beside an alias for git', [`alias git=true; cd ${R} && git push origin feat/x`], 'ask');
+// a push that already leads with git -C is its own clear form: it asks, not sent back
+rows('cd to the root, then another repository by -C', [`cd ${R} && git -C ../x push origin feat/x`], 'ask', join(ROOT, 'sub'));
 rows('cd to the root, then cd sub', [`cd ${R} && cd sub && git push origin feat/x`], 'deny', join(ROOT, 'sub'));
 test('cd to the root in PowerShell is unclear, sent back', { skip: skipGit }, () => {
   assert.equal(decide(`cd ${R}; git push origin feat/x`, ROOT, 'merge', 'PowerShell'), 'deny');

@@ -16,6 +16,7 @@ import { SAFE_GIT_ARGS } from '../setup/detect.mjs';
 
 const LEVELS = ['ask', 'push', 'merge', 'auto'];
 const RANK = { pass: 0, ask: 1, deny: 2 };
+const REWORK_DISCOUNT = 0.5; // a rework deny outranks an ask and yields to a real block
 const MAX_LEN = 50000;
 const MAX_DEPTH = 5;
 const MAX_NODES = 3000;
@@ -356,6 +357,7 @@ function parseGit(args, c, out) {
   let foreign = c.foreign;
   let dir = c.dir;
   let pushTarget = false;
+  let dashC = false; // the command already leads with git -C: its named form is itself
   while (i < args.length) {
     const t = args[i].v;
     if (isSplat(args[i])) { out.push(F('unsure', 'splat', UNRESOLVED_ARGS)); return; }
@@ -372,6 +374,7 @@ function parseGit(args, c, out) {
     }
     if (t === '-C') {
       foreign = true;
+      dashC = true;
       dir = dir && c.plain && args[i + 1] ? chdirLiteral(dir, args[i + 1]) : null;
       i += 2; continue;
     }
@@ -403,14 +406,19 @@ function parseGit(args, c, out) {
     out.push(F('unsure', 'unknown-target', 'A -c override changes where this push goes, so the guard cannot resolve the target'));
   }
   if (sub === 'push' && rest.some(isSplat)) out.push(F('unsure', 'splat', UNRESOLVED_ARGS));
-  if (sub === 'push' && rest.some((w) => !w.lit)) out.push(F('unsure', 'dynamic-command', UNRESOLVED_ARGS, { rework: foreign ? REWORK_C : REWORK_DYN }));
+  // a variable is reworked only in a branch argument: in the remote, a URL or an option value it may hold a secret
+  const refStart = flags.some((x) => x.long && pref(x.name, 'repo', 3)) ? 0 : 1;
+  const refsOnly = rest.filter((w) => !w.lit).every((w) => pos.slice(refStart).includes(w));
+  if (sub === 'push' && rest.some((w) => !w.lit)) {
+    out.push(F('unsure', 'dynamic-command', UNRESOLVED_ARGS, { rework: dashC || !refsOnly ? undefined : foreign ? REWORK_C : REWORK_DYN }));
+  }
   if (sub === 'subtree' && rest.some((w) => w.v.toLowerCase() === 'push')) {
     out.push(F('unsure', 'unknown-target', 'git subtree push has a target the guard cannot resolve'));
   }
   if (sub === 'send-pack') out.push(F('unsure', 'unknown-target', 'git send-pack has a target the guard cannot resolve'));
 
   if (movesHead(sub, rest, c.defaults())) c.moved = true;
-  if (sub === 'push') parsePush(flags, pos, { ...c, foreign, dir }, out);
+  if (sub === 'push') parsePush(flags, pos, { ...c, foreign, dir, dashC, refsOnly }, out);
   else if (sub === 'tag') parseTag(flags, pos, out);
   else if (sub === 'config') {
     const key = pos.find((w) => /^core\.hookspath$/i.test(w.v));
@@ -434,10 +442,11 @@ function retargeted(text) {
 }
 
 // What an unclear push is sent back with: a clear form of the same command. The reworked command is judged by the normal rules
-const REWORK_C = 'write the whole command as git -C <path> push origin <branch>';
+const REWORK_C = 'write the whole command as git -C <path> push origin <branch>, with forward slashes in the path and nothing else in the command';
+const REWORK_C_HEAD = 'write the whole command as git -C <path> push origin HEAD:refs/heads/<branch>, with forward slashes in the path and nothing else in the command';
 const REWORK_NAME = 'name the remote and branch (git push origin <branch>), in its own call';
 const REWORK_DETACHED = 'name the remote and branch with HEAD as the source (git push origin HEAD:refs/heads/<branch>), in its own call';
-const REWORK_DYN = 'write the remote and branch out instead of the variable, keeping your other flags (git push <flags> origin <branch>), in its own call';
+const REWORK_DYN = 'write the remote and branch out without the variable or special character, keeping your other flags (git push <flags> origin <branch>), in its own call';
 function parsePush(flags, pos, c, out) {
   let force = false, tags = false, follow = false, mirror = false, all = false, del = false, repo = null;
   for (const f of flags) {
@@ -486,11 +495,14 @@ function parsePush(flags, pos, c, out) {
     } else out.push(F('deny', 'default-branch-push', 'Pushing to the default branch'));
   };
   // rework: a clear form of this push (in another repository git -C <path> must lead); none when there is no clear form
-  const unsure = (rework) => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve', rework ? { rework } : {}));
-  const named = c.foreign ? REWORK_C : REWORK_NAME;
-  const headless = c.foreign ? REWORK_C : REWORK_DETACHED; // no current branch: a name alone would push another commit
+  // never when the push already leads with git -C (the form is itself) or a variable sits outside a branch argument
+  const unsure = (rework) => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve',
+    rework && !c.dashC && c.refsOnly !== false ? { rework } : {}));
+  const noBranch = refs.length === 0 || refs.some((x) => /(^|:)(HEAD|@)$/.test(x.v) || x.v.endsWith(':'));
+  const named = c.foreign ? REWORK_C_HEAD : REWORK_NAME;
+  const headless = c.foreign ? REWORK_C_HEAD : REWORK_DETACHED; // no current branch: a name alone would push another commit
   // another repository the guard could not read (no literal -C, a cd, not a repository, a timeout, the call budget): any branch may be its default
-  if (c.foreign && !resolved) unsure(target === null && !c.plain ? REWORK_C : undefined);
+  if (c.foreign && !resolved) unsure(target === null && !c.plain ? (noBranch ? REWORK_C_HEAD : REWORK_C) : undefined);
   const rt = retargeted(c.text || '');
   if (rt === 'config' || (c.moved && (refs.length === 0 || refs.some((x) => /(^|:)(HEAD|@)$/.test(x.v))))) {
     out.push(F('unsure', 'retarget', 'An earlier part of this command changes where this push goes'));
@@ -1044,30 +1056,32 @@ function onlyEditsText(c) {
 // env, time or sudo, no option that loads a file) and is not the edited file under any spelling (resolved against the
 // working folder). Not on macOS, where the edit asks on its own
 // files that a check reads as its own setup: editing one is how a check is made to run something else
-const SETUP = /(?:^|\/)(?:package(?:-lock)?\.json|\.npmrc|cargo\.(?:toml|lock)|go\.(?:mod|sum)|pytest\.ini|pyproject\.toml|setup\.(?:cfg|py)|tox\.ini|conftest\.py|makefile)$/i;
+const SETUP = /(?:^|\/)(?:package(?:-lock)?\.json|cargo\.(?:toml|lock)|go\.(?:mod|sum)|pytest\.ini|pyproject\.toml|setup\.(?:cfg|py)|tox\.ini|conftest\.py|makefile|build\.rs|[^/]*\.config\.[^/]*|\.[\w-]*rc(?:\.[^/]*)?)$|(?:^|\/)\.cargo\//i;
+const SHIPPY = /publish|deploy|release|push|upload|ship/i; // a program path that names a release step
 const CHECKS = /^(?:npm test|npm run (?:test|lint|build|check)|node --test|node [\w.][\w./-]*\.(?:mjs|cjs|js)|pytest|cargo test|go test(?: \.\/\.\.\.)?)$/;
 function separateCalls(c) {
   if (c.sep !== undefined) return c.sep;
   c.sep = false;
-  if (!c.root || typeof c.opts.cwd !== 'string' || process.platform === 'darwin' || CD_RE.test(c.text)
+  if (!c.root || c.cwd === null || process.platform === 'darwin' || CD_RE.test(c.text)
     || /\b(git|gh)\b/i.test(c.text) || !/\bsed\b/.test(c.text)) return false;
   const text = plainShell(c.text, c.resplit);
   if (text === null) return false;
   const win = process.platform === 'win32';
   const at = (p) => {
-    const q = resolve(c.opts.cwd, win ? p.replace(/\\/g, '/').replace(/^\/([a-z])(?=\/)/i, '$1:') : p);
-    return win ? q.toLowerCase() : q;
+    const q = resolve(c.cwd, win ? p.replace(/\\/g, '/').replace(/^\/([a-z])(?=\/)/i, '$1:') : p);
+    return win ? q.toLowerCase().replace(/[. ]+$/, '') : q; // Windows ignores trailing dots and spaces in a name
   };
+  const noExt = (p) => p.replace(/\.[^./\\]+$/, '');
   const prog = [];
   const edited = [];
   let edits = false;
   for (const ws of tokenize(text, 'bash').segments) {
     if (!plainWords(ws)) return false;
     const sed = plainSed(c, ws);
-    if (sed) { edits ||= sed.inPlace; edited.push(...ws.slice(1).map((w) => at(w.v))); } else if (!plainRead(ws)) prog.push(ws);
+    if (sed) { edits ||= sed.inPlace; edited.push(...ws.slice(1).flatMap((w) => [at(w.v), noExt(at(w.v))])); } else if (!plainRead(ws)) prog.push(ws);
   }
   c.sep = edits && prog.length > 0 && !edited.some((p) => SETUP.test(p.replace(/\\/g, '/'))) && prog.every((ws) => CHECKS.test(ws.map((w) => w.v).join(' '))
-    && !ws.some((w) => writtenHere(c, w.v) || edited.includes(at(w.v))));
+    && !ws.some((w) => writtenHere(c, w.v) || SHIPPY.test(w.v) || edited.includes(at(w.v)) || edited.includes(noExt(at(w.v)))));
   return c.sep;
 }
 // commands that only read a path as data: a written path handed to them is not a run
@@ -1287,7 +1301,8 @@ function evalSegment(words, c, depth, weak, out) {
   const ghExt = c0 === 'gh' && /^ext(ension)?s?$/.test(sub || '') && ['install', 'create', 'upgrade'].includes(verb)
     && ws.slice(3).some((w) => !w.v.startsWith('-') && (!w.lit || /^(\.\.?|~)([\\/]|$)|^[\\/]|^[A-Za-z]:/.test(w.v)
       || [...collectWrites(c)].some((t) => t === normPath(w.v) || t.startsWith(`${normPath(w.v)}/`))));
-  // a file written here and then run: the same program in a call of its own is judged without the write
+  // a file written in this command and then run or handed to a program, or a build tool told to read a file: the guard
+  // cannot see what the file holds (a plain sed edit beside a local check is sent back to be split, see separateCalls)
   const ranWritten = !c.textEdit && ((ws[0].lit && writtenHere(c, ws[0].v)) || ghExt
     || (!dataOnly && ws.slice(1).some((w) => w.lit && writtenHere(c, w.v)))
     || (MAKERS.has(c0) && (ws.some((w) => /^(-f|--file|--makefile|--justfile)/.test(w.v)) || collectWrites(c).size > 0)));
@@ -1387,7 +1402,9 @@ function decide(f, level) {
   if (rework) {
     reason = `${f.label}, so the guard cannot tell what this command will do. This command is unclear, not always blocked: it is sent back unrun. Rework it: ${f.rework}. The reworked command is then judged by the normal rules and may still ask the owner or be blocked.`;
   } else if (decision === 'deny') {
-    reason = `${f.label} is always blocked by guidebook at every autonomy level; if you intend it, run it yourself.`;
+    reason = f.label.startsWith('Always blocked:')
+      ? `${f.label}; if you intend it, run it yourself.`
+      : `${f.label} is always blocked by guidebook at every autonomy level; if you intend it, run it yourself.`;
   } else if (decision === 'ask') {
     if (f.kind === 'deny') {
       reason = `${f.label} was found inside a quoted or wrapped string and is normally always blocked, so it needs your approval instead (${where}).`;
@@ -1396,9 +1413,7 @@ function decide(f, level) {
     else if (f.kind === 'destructive') reason = `${f.label} needs your approval at every autonomy level, as it can destroy something or weaken protection (${where}).`;
     else if (f.kind === 'approve') reason = `${f.label} needs your approval at every autonomy level, as a merge may depend on it (${where}).`;
     else if (f.kind === 'firstpush') reason = `${f.label}, so it needs your approval at every autonomy level (${where}).`;
-    else if (f.kind === 'unsure') {
-      reason = `${f.label}, so it needs your approval (${where}).`;
-    }
+    else if (f.kind === 'unsure') reason = `${f.label}, so it needs your approval (${where}).`;
     else reason = `${f.label} needs your approval at ${where}.`;
   }
   if (f.weak && decision === 'deny') {
@@ -1417,7 +1432,7 @@ export function classify(command, opts = {}) {
   const rhRaw = opts.remoteHasBranch;
   const root = typeof opts.root === 'string' && typeof opts.cwd === 'string' && !opts.resplit ? resolve(opts.root) : null;
   const c = {
-    opts,
+    cwd: typeof opts.cwd === 'string' ? opts.cwd : null,
     nodes: 0,
     // Windows PowerShell splits an argument again at its double quotes
     resplit: opts.resplit === true,
@@ -1481,17 +1496,21 @@ export function classify(command, opts = {}) {
   const retarget = out.some((f) => f.action === 'retarget')
     && new RegExp(`\\b(${names})\\b|\\bmirror\\b|\\+refs\\/|\\s\\+\\S`, 'i').test(text);
   if (retarget || (unresolved && dangerous(text, c.defaults())) || (complex && gitText && dangerous(scan, c.defaults()))) {
-    out.push(F('deny', 'unresolved-dangerous', 'A command the guard cannot resolve, carrying a force-push, default-branch push or skipped checks,'));
+    out.push(F('deny', 'unresolved-dangerous', 'Always blocked: a command the guard cannot resolve, carrying a force-push, default-branch push or skipped checks'));
   } else if (complex && gitText && OUTWARD_TEXT.test(scan)
     && !out.some((f) => ['push', 'merge', 'approve', 'tag', 'firstpush', 'deny'].includes(f.kind))) {
     out.push(F('unsure', 'unresolved-outward', 'This command has an outward git or gh step the guard cannot resolve'));
   }
+  // a rework is for a command whose only problem is its form: when something else in it needs the owner, it asks as before
+  const needsOwner = out.some((f) => (f.kind === 'unsure' && !f.rework) || ['destructive', 'approve', 'firstpush'].includes(f.kind)
+    || (f.kind === 'deny' && f.weak));
+  if (needsOwner) dropRework(out, 0);
   let best = { decision: 'pass', action: null, reason: null };
   for (const f of out) {
     const d = decide(f, level);
     // among equal asks, the destructive one gives the reason
     // a real block is shown before a rework request
-    const rank = (x) => RANK[x.decision] - (x.rework ? 0.5 : 0);
+    const rank = (x) => RANK[x.decision] - (x.rework ? REWORK_DISCOUNT : 0);
     if (rank(d) > rank(best) || (f.kind === 'destructive' && d.decision === best.decision)) best = d;
   }
   return best;

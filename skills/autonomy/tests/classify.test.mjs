@@ -10,6 +10,7 @@ const MERGY = ['ask', 'ask', 'pass', 'pass']; // merge or approve a PR
 const TAGGY = ['ask', 'ask', 'ask', 'pass']; // tags, releases, repo changes, plain gh api writes: passes at auto
 const ASKALL = ['ask', 'ask', 'ask', 'ask']; // destructive, unresolved, unsure, first push
 const DENY = ['deny', 'deny', 'deny', 'deny'];
+const REWORK = Object.assign([...DENY], { rework: true }); // denied as unclear and sent back, not blocked for good
 const LEVELS = ['ask', 'push', 'merge', 'auto'];
 const STRICT = { pass: 0, ask: 1, deny: 2 };
 
@@ -106,11 +107,11 @@ const ROWS = [
   [PUSHY, '& "C:\\Program Files\\Git\\cmd\\git.exe" push origin feature/x'],
   [PUSHY, "& 'git' push origin feature/x"],
   [ASKALL, 'git -C ../other push origin feature/x', {}, 'no cwd: the target repository is unresolved'],
-  [DENY, 'git --git-dir=.git push origin feature/x', {}, 'the target repository is unresolved'],
+  [REWORK, 'git --git-dir=.git push origin feature/x', {}, 'the target repository is unresolved'],
   [PUSHY, 'git -c user.name=x push origin feature/x'],
   [PUSHY, 'FOO=1 git push origin feature/x'],
   [PUSHY, "$env:FOO='1'; git push origin feature/x"],
-  [DENY, 'cd sub && git push origin feature/x', {}, 'after a cd the target repository is unresolved'],
+  [REWORK, 'cd sub && git push origin feature/x', {}, 'after a cd the target repository is unresolved'],
   [PUSHY, 'git status; git push origin feature/x'],
   [PUSHY, 'git status || git push origin feature/x'],
   [PUSHY, 'git log | cat; git push origin feature/x'],
@@ -151,7 +152,7 @@ const ROWS = [
   [PUSHY, 'gh pr create -R o/r --fill'],
   [PUSHY, 'bash -c "gh pr create --fill"'],
   [PUSHY, 'git push origin feature/x', { current: null }, 'explicit refspec, current branch unknown'],
-  [DENY, 'cd ../other && git push origin feature/x', {}, 'after a cd any branch may be the default'],
+  [REWORK, 'cd ../other && git push origin feature/x', {}, 'after a cd any branch may be the default'],
 
   // ---- merge a PR, approve a PR
   [MERGY, 'gh pr merge 5'],
@@ -198,15 +199,15 @@ const ROWS = [
   [DENY, 'node script.js "git push origin main"', {}, 'a runner handed push-to-main text'],
   [DENY, 'python -c "import os; os.system(\'git push origin main\')"', {}, 'an interpreter running push-to-main code'],
   [ASKALL, 'echo main | xargs -I{} git push origin {}', {}, 'arguments come from a pipe'],
-  [DENY, 'git push origin $BRANCH', {}, 'unresolvable target'],
-  [DENY, 'git push origin $(git branch --show-current)'],
-  [DENY, 'git push origin $env:BR'],
-  [DENY, 'git push', { current: null }, 'target unknown'],
-  [DENY, 'git push origin HEAD', { current: null }],
-  [DENY, 'git push', { current: 'HEAD' }, 'detached HEAD'],
-  [DENY, 'cd ../other && git push', {}, 'cd: current branch is not ours'],
-  [DENY, 'git -C ../other push'],
-  [DENY, 'git --git-dir=../o/.git push origin HEAD'],
+  [REWORK, 'git push origin $BRANCH', {}, 'unresolvable target'],
+  [REWORK, 'git push origin $(git branch --show-current)'],
+  [REWORK, 'git push origin $env:BR'],
+  [REWORK, 'git push', { current: null }, 'target unknown'],
+  [REWORK, 'git push origin HEAD', { current: null }],
+  [REWORK, 'git push', { current: 'HEAD' }, 'detached HEAD'],
+  [REWORK, 'cd ../other && git push', {}, 'cd: current branch is not ours'],
+  [ASKALL, 'git -C ../other push'],
+  [REWORK, 'git --git-dir=../o/.git push origin HEAD'],
 
   // ---- first push of a new repo: ask at every level instead of deny
   [ASKALL, 'git push -u origin main', { remoteHas: false }, 'first push'],
@@ -515,6 +516,7 @@ for (const [expected, command, over = {}, note = ''] of ROWS) {
         remoteHasBranch: ctx.remoteHas,
       });
       assert.equal(got.decision, expected[i], `reason: ${got.reason}`);
+      assert.equal(Boolean(got.rework), Boolean(expected.rework), `rework: ${got.reason}`);
       if (got.decision === 'pass') {
         assert.equal(got.reason, null);
       } else {

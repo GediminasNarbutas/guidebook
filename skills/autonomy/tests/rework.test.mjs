@@ -67,6 +67,8 @@ function rework(command, root, text, rewritten, expected = asPush, rewrittenRoot
     assert.doesNotMatch(a.permissionDecisionReason, BLOCKED, command);
   }
   for (const level of LEVELS) assert.equal(decision(rewritten, rewrittenRoot, level), expected[level], `${level}: ${rewritten}`);
+  // the named form is never sent back again
+  for (const level of ALL) assert.doesNotMatch(answer(rewritten, rewrittenRoot, level).permissionDecisionReason, UNCLEAR, `${level}: ${rewritten}`);
 }
 // no rework: the ask is as on main, at every level
 const staysAsk = (command, root = ROOT) => {
@@ -103,7 +105,7 @@ test('a push from a detached HEAD is sent back to name the branch with HEAD as t
 });
 
 test('a push built from a variable is sent back to be written out, with the other flags', { skip: skipGit }, () => {
-  const text = /write the remote and branch out instead of the variable, keeping your other flags/;
+  const text = /write the remote and branch out without the variable or special character, keeping your other flags/;
   rework('git push origin "$B"', ROOT, text, 'git push origin feat/x');
   rework('git push -u origin "$B"', ROOT, text, 'git push -u origin feat/x');
   assert.equal(decision(`git push origin ${DEFAULT}`, ROOT, 'merge'), 'deny');
@@ -239,6 +241,123 @@ test('outside a repository there is no form to rework into: the ask stays', () =
     for (const level of ALL) {
       const a = answer(command, bare, level);
       assert.equal(a.permissionDecision, 'ask', `${level}: ${command}`);
+      assert.doesNotMatch(a.permissionDecisionReason, UNCLEAR, command);
+    }
+  }
+});
+
+// ---- round five
+const WIN = process.platform === 'win32';
+test('a push that already leads with git -C is never sent back to itself: it asks', { skip: skipGit }, () => {
+  const o = `${fwd(OTHER)}-missing`;
+  const back = o.replace(/\//g, '\\');
+  for (const command of [
+    `git -C "${back}" push origin feat/y`,
+    `git -C '${back}' push origin feat/y`,
+    `git -C ${back} push origin feat/y`,
+    `git -C "${o}" push origin feat/y`,
+    `git -C '${o}' push origin feat/y`,
+    `git -C ${o} push origin 'feat/#12-x'`,
+    `git -C ${o} push origin "feat/y"`,
+    `git -C ${o} push --push-option=ci.skip origin feat/y`,
+    `git -C ${o} push origin feat/y 2>&1`,
+    `git -C ${o} push origin feat/y | tail -3`,
+    `git -C ${o} push origin feat/y && echo ok`,
+    `git -C ${o} push origin "$B"`,
+    `git -C ${o} push`,
+    `git -C ${o} push origin HEAD`,
+  ]) staysAsk(command);
+});
+
+test('a variable in the remote, a URL or an option value is never reworked: it asks, also after a cd elsewhere', { skip: skipGit }, () => {
+  const o = fwd(OTHER);
+  for (const command of [
+    'git push "https://x-access-token:$TOKEN@github.com/o/r.git" feat/x',
+    'git push -o "ci.variable=K=$V" origin feat/x',
+    'git push --push-option="ci.variable=K=$V" origin feat/x',
+    'git push "$R" feat/x',
+    'git push --repo="$R" feat/x',
+    `cd ${o} && git push "https://x-access-token:$TOKEN@github.com/o/r.git" feat/y`,
+    `cd ${o} && git push -o "ci.variable=K=$V" origin feat/y`,
+  ]) staysAsk(command);
+});
+
+test('nothing else in the command may need the owner: then it asks, as on main', { skip: skipGit }, () => {
+  const o = fwd(OTHER);
+  for (const command of [
+    'git config remote.origin.pushurl x && git push origin "$B"',
+    `git config remote.origin.pushurl x && cd ${o} && git push origin feat/y`,
+    `X='git push origin ${DEFAULT}'; cd ${o} && git push origin feat/y`,
+    'git push origin --delete feat/z && git push origin "$B"',
+    'gh pr review 1 --approve && git push origin "$B"',
+    'git push origin "$B" && git subtree push --prefix=a origin feat/x',
+  ]) {
+    for (const level of ALL) {
+      const a = answer(command, ROOT, level);
+      assert.notEqual(a.permissionDecision, 'pass', `${level}: ${command}`);
+      assert.doesNotMatch(a.permissionDecisionReason, UNCLEAR, `${level}: ${command}`);
+    }
+  }
+  staysAsk('git config remote.origin.pushurl x && git push origin "$B"');
+  // an assignment holding a default-branch push beside an unclear push is a real block, not a send-back
+  for (const level of ALL) {
+    const a = answer(`X="git push origin ${DEFAULT}"; git push origin "$B"`, ROOT, level);
+    assert.equal(a.permissionDecision, 'deny', level);
+    assert.match(a.permissionDecisionReason, /^Always blocked: /, level);
+  }
+});
+
+test('a first push of the default branch beside an unclear push is not sent back', { skip: skipGit }, () => {
+  const fresh = repo('feat/z', false);
+  git(fresh, 'update-ref', '-d', 'refs/remotes/origin/main');
+  for (const level of ALL) {
+    const a = answer(`git push -u origin ${DEFAULT} && git push origin "$B"`, fresh, level);
+    assert.doesNotMatch(a.permissionDecisionReason, UNCLEAR, level);
+  }
+});
+
+test('a node file whose path names a release step, or a setup file, is not split', { skip: MAC }, () => {
+  for (const program of ['node publish.mjs', 'node Deploy.mjs', 'node scripts/release.js', 'node a/push-all.mjs', 'node upload.cjs',
+    'node ship.js', 'node ReleaseNotes.mjs']) staysAsk(`sed -i 's/a/b/' x.md && ${program}`);
+  for (const edited of ['webpack.config.js', 'a/vite.config.ts', '.eslintrc.json', '.eslintrc', '.babelrc', 'build.rs', '.cargo/config.toml']) {
+    staysAsk(`sed -i 's/a/b/' ${edited} && npm test`);
+    staysAsk(`sed -i 's/a/b/' ${edited} && cargo test`);
+  }
+  if (WIN) for (const edited of ['package.json.', 'package.json ', '.babelrc.']) staysAsk(`sed -i 's/a/b/' "${edited}" && npm test`);
+  staysAsk("sed -i 's/a/b/' x && node x.js");
+  for (const level of ALL) {
+    const a = answer("sed -i 's/a/b/' x.md && node page.mjs", ROOT, level);
+    assert.equal(a.permissionDecision, 'deny', level);
+    assert.match(a.permissionDecisionReason, UNCLEAR);
+  }
+});
+
+test('a push in another repository with no branch or with HEAD names HEAD:refs/heads/<branch>', { skip: skipGit }, () => {
+  const o = fwd(OTHER);
+  const text = /git -C <path> push origin HEAD:refs\/heads\/<branch>/;
+  rework(`cd ${o} && git push`, ROOT, text, `git -C ${o} push origin HEAD:refs/heads/feat/y`);
+  rework(`cd ${o} && git push origin HEAD`, ROOT, text, `git -C ${o} push origin HEAD:refs/heads/feat/y`);
+  rework(`git --git-dir=${o}/.git push`, ROOT, text, `git -C ${o} push origin HEAD:refs/heads/feat/y`);
+});
+
+test('the cd message says forward slashes and nothing else in the command', { skip: skipGit }, () => {
+  rework(`cd ${fwd(OTHER)} && git push origin feat/y`, ROOT, /forward slashes in the path and nothing else in the command/, `git -C ${fwd(OTHER)} push origin feat/y`);
+});
+
+test('the text for a variable says variable or special character', { skip: skipGit }, () => {
+  const text = /without the variable or special character/;
+  rework('git push origin "$B"', ROOT, text, 'git push origin feat/x');
+  rework('git push origin feat/a%', ROOT, text, 'git push origin feat/x');
+  rework('git push origin HEAD^{commit}', ROOT, text, 'git push origin feat/x');
+});
+
+test('the block for a command the guard cannot resolve reads as always blocked, not unclear', { skip: skipGit }, () => {
+  for (const command of [`a=git; $a push ${FORCE} origin feat/x`, `$(echo git) push origin ${DEFAULT}`]) {
+    for (const level of ALL) {
+      const a = answer(command, ROOT, level);
+      assert.equal(a.permissionDecision, 'deny', `${level}: ${command}`);
+      assert.match(a.permissionDecisionReason, /^Always blocked: /, command);
+      assert.match(a.permissionDecisionReason, /cannot resolve, carrying a force-push, default-branch push or skipped checks/, command);
       assert.doesNotMatch(a.permissionDecisionReason, UNCLEAR, command);
     }
   }
