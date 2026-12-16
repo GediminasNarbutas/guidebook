@@ -403,7 +403,7 @@ function parseGit(args, c, out) {
     out.push(F('unsure', 'unknown-target', 'A -c override changes where this push goes, so the guard cannot resolve the target'));
   }
   if (sub === 'push' && rest.some(isSplat)) out.push(F('unsure', 'splat', UNRESOLVED_ARGS));
-  if (sub === 'push' && rest.some((w) => !w.lit)) out.push(F('unsure', 'dynamic-command', UNRESOLVED_ARGS, { hint: foreign ? HINT_C : HINT_DYN }));
+  if (sub === 'push' && rest.some((w) => !w.lit)) out.push(F('unsure', 'dynamic-command', UNRESOLVED_ARGS, { hint: foreign ? HINT_C : HINT_DYN, pushHint: true }));
   if (sub === 'subtree' && rest.some((w) => w.v.toLowerCase() === 'push')) {
     out.push(F('unsure', 'unknown-target', 'git subtree push has a target the guard cannot resolve'));
   }
@@ -435,7 +435,7 @@ function retargeted(text) {
 
 const HINT_C = 'write the whole command as git -C <path> push origin <branch>';
 const HINT_NAME = 'name the remote and branch (git push origin <branch>), in its own call';
-const HINT_DYN = 'write the remote and branch out, not a variable (git push origin <branch>), in its own call';
+const HINT_DYN = 'for a branch, write the remote and branch out, not a variable (git push origin <branch>), in its own call';
 function parsePush(flags, pos, c, out) {
   let force = false, tags = false, follow = false, mirror = false, all = false, del = false, repo = null;
   for (const f of flags) {
@@ -484,7 +484,7 @@ function parsePush(flags, pos, c, out) {
     } else out.push(F('deny', 'default-branch-push', 'Pushing to the default branch'));
   };
   // hint: a rewrite that passes (the plain form names the remote and branch; in another repository git -C <path> must lead)
-  const unsure = (hint) => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve', hint ? { hint } : {}));
+  const unsure = (hint) => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve', hint ? { hint, pushHint: true } : {}));
   const named = c.foreign ? HINT_C : HINT_NAME;
   // another repository the guard could not read (no literal -C, a cd, not a repository, a timeout, the call budget): any branch may be its default
   if (c.foreign && !resolved) unsure(target === null ? HINT_C : undefined);
@@ -578,7 +578,7 @@ function parsePush(flags, pos, c, out) {
     let src = s, dst = s, deleting = del;
     const ci = s.indexOf(':');
     if (ci >= 0) { src = s.slice(0, ci); dst = s.slice(ci + 1); if (src === '') deleting = true; }
-    if (dst === '') { unsure(); continue; }
+    if (dst === '') { unsure(named); continue; }
     // the destination decides what is a tag (without a colon it is the source)
     const tagged = () => out.push(F('tag', 'tag', 'Creating, deleting or pushing a tag'));
     if (/^refs\/tags\//i.test(dst) || (ci < 0 && /^v?\d+\.\d+/.test(s))) { tagged(); continue; }
@@ -587,8 +587,8 @@ function parsePush(flags, pos, c, out) {
     if (ci < 0 && !deleting) mappedPush(s);
     if (dst.includes('*')) { out.push(F('deny', 'default-branch-push', 'Pushing a wildcard refspec (it includes the default branch)')); continue; }
     let branch = dst.replace(/^(?:refs\/)?heads\//i, ''); // git reads heads/x as refs/heads/x
-    if (dst === 'HEAD' && ci >= 0) { unsure(); continue; } // <src>:HEAD
-    if (dst === 'HEAD') { if (!usable) { unsure(); continue; } branch = usable; }
+    if (dst === 'HEAD' && ci >= 0) { unsure(named); continue; } // <src>:HEAD
+    if (dst === 'HEAD') { if (!usable) { unsure(named); continue; } branch = usable; }
     else if (/^refs\/(?!heads\/)/i.test(dst)) continue; // other namespaces, e.g. refs/for/main
     branch = branch.replace(/(?:[~^]\d*)+$/, ''); // main~0, main^0
     if (defaults.has(branch.toLowerCase())) defaultPush(branch, deleting);
@@ -843,6 +843,11 @@ function evalString(str, c, depth, weak, out) {
   }
 }
 
+// a push inside another program or a nested string is not the command the agent would rewrite: no hint
+function dropHints(out, from) {
+  for (let k = from; k < out.length; k++) if (out[k].hint) out[k] = { ...out[k], hint: undefined };
+}
+
 function withWeak(out, from, weak) {
   if (!weak) return;
   for (let k = from; k < out.length; k++) out[k] = { ...out[k], weak: true };
@@ -1032,25 +1037,37 @@ function onlyEditsText(c) {
   }) && edits;
 }
 // A sed -i edit that passes on its own beside a program that passes on its own, in a command with no git or gh text: the
-// hint to run them in separate calls is shown only when both calls, as the agent would write them, classify as pass
+// hint to run them in separate calls is shown only when both calls, as the agent would write them, classify as pass.
+// Not for a program that ships (the combined ask is then the only prompt), a shell script run, or the edited file itself
+// under any spelling (resolved against the working folder)
 const shq = (v) => (/^[\w./:=+@%,-]+$/.test(v) ? v : v.includes("'") ? null : `'${v}'`);
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'pwsh', 'powershell', 'source', '.', 'exec', 'eval']);
+const SHIPS = /\b(publish|deploy|release|upload|push|apply|rollout)\b/i;
 function separateCalls(c) {
   if (c.sep !== undefined) return c.sep;
   c.sep = false;
-  if (!c.root || /\b(git|gh)\b/i.test(c.text) || !/\bsed\b/.test(c.text)) return false;
+  if (!c.root || typeof c.opts.cwd !== 'string' || /\b(git|gh)\b/i.test(c.text) || !/\bsed\b/.test(c.text)) return false;
   const text = plainShell(c.text, c.resplit);
   if (text === null) return false;
+  const win = process.platform === 'win32';
+  const at = (p) => {
+    const q = resolve(c.opts.cwd, win ? p.replace(/\\/g, '/').replace(/^\/([a-z])(?=\/)/i, '$1:') : p);
+    return win ? q.toLowerCase() : q;
+  };
   const edit = [];
   const prog = [];
+  const edited = [];
   let edits = false;
   for (const ws of tokenize(text, 'bash').segments) {
     if (!plainWords(ws)) return false;
     const sed = plainSed(c, ws);
-    if (sed) { edits ||= sed.inPlace; edit.push(ws); } else if (plainRead(ws)) edit.push(ws);
-    else if (ws.some((w) => writtenHere(c, w.v))) return false; // a program that is the edited file
+    if (sed) { edits ||= sed.inPlace; edit.push(ws); edited.push(...ws.slice(1).map((w) => at(w.v))); } else if (plainRead(ws)) edit.push(ws);
     else prog.push(ws);
   }
   if (!edits || !prog.length) return false;
+  const bad = (ws) => SHELLS.has(exeName(ws[0].v)) || /[\\/]/.test(ws[0].v) || ws.some((w) => SHIPS.test(w.v)
+    || writtenHere(c, w.v) || edited.includes(at(w.v)));
+  if (prog.some(bad)) return false;
   const calls = [edit, prog].map((list) => {
     const words = list.map((ws) => ws.map((w) => shq(w.v)));
     return words.some((ws) => ws.includes(null)) ? null : words.map((ws) => ws.join(' ')).join(' && ');
@@ -1291,7 +1308,7 @@ function evalSegment(words, c, depth, weak, out) {
   const rootCd = depth === 0 && c.atStart && c.rootCd && ws[0].v === 'cd' && ws.length === 2 && ws[1].v === c.rootCd;
   if (rootCd) c.rootCdUsed = true;
   if (CD.has(c0) && !rootCd) { c.dir = null; c.foreign = true; }
-  if (c0 === 'git') parseGit(ws.slice(1), c, out);
+  if (c0 === 'git') { parseGit(ws.slice(1), c, out); if (depth > 0 || weak) dropHints(out, from); }
   else if (c0 === 'gh') parseGh(ws.slice(1), out);
   else if (TEXT.has(c0)) return;
   else {
@@ -1328,6 +1345,7 @@ function evalSegment(words, c, depth, weak, out) {
           for (let k = out.length - 1; k >= f0; k--) if (out[k].action === 'gh-alias') out.splice(k, 1);
         }
         withWeak(out, f0, w2);
+        dropHints(out, f0); // git run by another program (ssh, docker exec, wsl, sudo ...) is not the command to rewrite
         if (['xargs', 'find', 'parallel'].includes(c0)) {
           out.push(F('unsure', 'piped-args', 'This push gets its arguments from another command', { weak: true }));
         }
@@ -1368,6 +1386,7 @@ function decide(f, level) {
   else decision = 'ask';
   const where = `autonomy level '${level}', set in ${CFG}, key autonomy`;
   let reason = null;
+  let hint = ''; // kept apart from the reason: a command that ends as a deny, also under bypassPermissions, shows none
   if (decision === 'deny') {
     reason = `${f.label} is always blocked by guidebook at every autonomy level; if you intend it, run it yourself.`;
   } else if (decision === 'ask') {
@@ -1380,7 +1399,8 @@ function decide(f, level) {
     else if (f.kind === 'firstpush') reason = `${f.label}, so it needs your approval at every autonomy level (${where}).`;
     else if (f.kind === 'unsure') {
       reason = `${f.label}, so it needs your approval (${where}).`;
-      if (f.hint) reason += ` A form that passes: ${f.hint}.`;
+      // at ask the rewritten push asks too
+      if (f.hint && !(f.pushHint && level === 'ask')) hint = ` A form that passes: ${f.hint}.`;
     }
     else reason = `${f.label} needs your approval at ${where}.`;
   }
@@ -1388,7 +1408,7 @@ function decide(f, level) {
     decision = 'ask';
     reason = `${f.label} was found inside a quoted or wrapped string and is normally always blocked, so it needs your approval instead (${where}).`;
   }
-  return { decision, action: decision === 'pass' ? null : f.action, reason };
+  return { decision, action: decision === 'pass' ? null : f.action, reason, hint };
 }
 
 export function classify(command, opts = {}) {
@@ -1875,7 +1895,7 @@ export function run(raw, deps = {}) {
       if (top.decision !== 'pass') return ask(top.reason);
     }
     const grant = missing ? ` The config is above 'ask', but no trust record grants it on this clone: the owner grants the level in ${missing} (re-run guidebook setup, or write { "autonomy": "<level>" } there).` : '';
-    return format('ask', res.reason + grant);
+    return format('ask', res.reason + res.hint + grant);
   } catch {
     // on any internal error, ask whenever git, gh, .guidebook, .claude or the trust record is involved
     const text = editTool || !command ? (editTool && typeof raw === 'string' ? raw : '') : command;

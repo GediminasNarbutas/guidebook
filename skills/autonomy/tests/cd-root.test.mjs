@@ -156,7 +156,7 @@ test('cd to the root in PowerShell asks', { skip: skipGit }, () => {
   assert.equal(decide(`cd ${R}; git push origin feat/x`, ROOT, 'merge', 'PowerShell'), 'ask');
 });
 // the case and the /c/ form are Windows rules: elsewhere they name another folder
-const winOnly = [`cd ${R.toUpperCase()} && git push origin feat/x`, `cd ${R.replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`)} && git push origin feat/x`];
+const winOnly = [`cd ${R.toUpperCase()} && git push origin feat/x`, `cd ${win ? R.replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`) : `/c${R}`} && git push origin feat/x`];
 rows(win ? 'cd to the root, Windows forms' : 'cd to the root, a Windows form elsewhere', winOnly, win ? 'pass' : 'ask');
 
 // a push of the default branch whose remote ref is missing is asked as a first push; behind a cd it stays blocked
