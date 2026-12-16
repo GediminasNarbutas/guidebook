@@ -2,7 +2,7 @@
 <html lang="en">
 <head><title>Guidebook learning loop: build plan</title>
 <meta name="claude:search" content="Guidebook learning loop: build plan. 35 of 42 tasks done in 6 milestones.">
-<meta name="guidebook:hash" content="0f1526566d7a1f1a88c188f696dd7c29f55021e6c143d9d56d7d19cc61636c16">
+<meta name="guidebook:hash" content="05d82c8f9685ed63e6fa5184912888bc0c92d034addbf44010f39190deab0e03">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -177,6 +177,7 @@ Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:secur
 <li class="task"><input type="checkbox" disabled> Release 0.6.1 (both pull requests) after the owner approves: version, changelog date, tag on green <code>main</code>, update both machines. Then the guard follow-up (decision 35) as its own change, with the two tasks below.</li>
 <li class="task done"><input type="checkbox" disabled checked> Guard follow-up (decision 40): a <code>cd</code> into the same repository root before <code>git push</code> keeps the push target resolvable, so a push to a feature branch is not asked for that <code>cd</code>; a <code>cd</code> anywhere else stays as now. Test first, with a row for a <code>cd</code> into another repository; it loosens an ask, so the security review is required; <code>limits.md</code> updated.</li>
 <li class="task done"><input type="checkbox" disabled checked> Guard follow-up (decision 40): each ask message names the form that would pass, such as &quot;name the push target&quot; or &quot;run the program in a separate call&quot;, so the agent reworks the command instead of asking. Test first, reviews.</li>
+<li>Hints are on four asks: a push with an unresolved target (name the remote and branch, or <code>git -C &lt;path&gt;</code> after a cd elsewhere or with <code>--git-dir</code>), a push built from a variable, and a program beside a plain <code>sed -i</code> edit (separate call). Each rewrite is proven to pass by a test, and the sed hint only when both calls classify as pass. The other asks have no passing rewrite: git config or <code>-c</code> retargeting, <code>subtree push</code>, <code>send-pack</code>, a branch switch to the default branch, <code>make -f</code>, <code>just --justfile</code>, <code>gh extension install</code>, a script written by redirect and then run, <code>sort --compress-program</code>, and any deny.</li>
 </ul>
 <p>Acceptance: CI green on the pull request and on <code>main</code>, both OS; tag <code>guidebook--v0.6.0</code> on the green commit; both machines report 0.6.0.
 Roles: Haiku (<code>guidebook:chore-runner</code>) for the version task; Opus main session for the rest; the owner approves merge, tag, release and each publish; push and pull request go unasked (decision 23).</p>

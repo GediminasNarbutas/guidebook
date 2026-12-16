@@ -21,11 +21,11 @@ Local commits, fetch, pull, branch, checkout and read-only commands pass.
 ## Always blocked, at every level
 
 - Force-push in any form (`-f`, `--force`, `--force-with-lease`, `--force-if-includes`, a `+` refspec, `--mirror`, `gh repo sync --force`).
-- Pushing to the default branch (`main`, `master`, and whatever `origin/HEAD` names; without it only those two), `git push --all`, deleting the default branch.
+- Pushing to the default branch (`main`, `master`, what `origin/HEAD` names), `git push --all`, deleting the default branch.
 - A push with no refspec, or one without `:`, that git config (`remote.<r>.mirror`, `remote.<r>.push`, `push.default`) mirrors or sends to the default branch.
 - Skipping checks: `--no-verify` on any git command, or `-n` on `git commit` (on `push` it is a dry run, on `merge` no stat); `gh pr merge --admin`; `git -c core.hooksPath=...`; `git config core.hooksPath`.
 
-Exception: a missing `refs/remotes/<remote>/<branch>` may mean a first push, so it is asked at every level. Another repository is read only for one plain `git -C <path> push`; otherwise a push there is asked, or denied for a default branch. Force still blocks.
+Exception: a missing `refs/remotes/<remote>/<branch>` may mean a first push, so it is asked at every level. Another repository is read only for one plain `git -C <path> push`; otherwise a push there is asked, or denied for a default branch.
 
 ## Still asked at `auto`
 
@@ -37,7 +37,7 @@ Under `bypassPermissions` only the guard's own asks at `auto` are blocked: the o
 
 ## When the guard asks or denies
 
-- Asked: follow its "To let the guard check it" hint, else say what and why.
+- Asked: follow its "A form that passes" hint once; if it still asks, say what and why. The owner decides.
 - Denied: stop. Do not rephrase, split, wrap or script the command to get past the guard. Tell the owner what you wanted to do; they can run it.
 
 ## Before a tag or release
