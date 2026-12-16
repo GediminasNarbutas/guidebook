@@ -4,8 +4,8 @@
 
 Fixed:
 
-- Guard: a push to a feature branch is no longer asked for a `cd` into the repository root that starts the command (`cd <root> && git push origin <branch>`). The path is read from the raw text, ASCII only, exactly the root; any other `cd`, a second `cd`, a `cd` that is not first, and every PowerShell `cd` keep asking. A default-branch push, a force-push and a skipped check stay blocked, and a first push of the default branch behind that `cd` is denied.
-- Guard: an ask for a push with an unresolved target or an unnamed branch, a push built from a variable, or a program beside a plain `sed -i` edit ends with "A form that passes: ..." naming a rewrite that a test proves passes. No hint at level `ask`, for a nested push, for a program that ships or a shell script, or on a deny.
+- Guard: at autonomy level `push` and above, a push to a feature branch is no longer asked for a `cd` into the repository root that starts the command (`cd <root> && git push origin <branch>`); at `ask` the push itself still asks. The path is read from the raw text, ASCII only, exactly the root; any other `cd`, a second `cd`, a `cd` that is not first, and every PowerShell `cd` keep asking. A default-branch push, a force-push and a skipped check stay blocked, and a first push of the default branch behind that `cd` is denied.
+- Guard: a command the guard cannot read, with a known clear form, is now denied at every level and sent back to the agent to rework (the text of an ask only reaches the owner). The reason says it is unclear, not always blocked, and names the form: `git -C <path> push origin <branch>` after a `cd` elsewhere or with `--git-dir`; remote and branch named in a push with no branch to resolve; `HEAD:refs/heads/<branch>` from a detached `HEAD`; a push written out instead of built from a variable; a plain `sed -i` edit and a local check (`npm test`, `pytest` and the like) as two calls. The reworked command is judged by the normal rules. Nested pushes, texts with `<<` and every command without a clear form still ask.
 
 ## 0.6.1 - 2026-12-15
 
