@@ -552,8 +552,7 @@ test('another repository: only cds and the push, nothing around it, are sent bac
     `GIT_DIR=${o}/.git git push origin feat/y`,
     `cd ${o} && cd ${o} && git push origin :`,
   ]) asks(command);
-  // one or more cds, each ending in &&, ; or a newline, then the push: sent back
-  // only ONE cd before the push: two ask, as on main
+  // one cd ending in &&, ; or a newline, then the push: sent back; two cds ask, as on main
   asks(`cd ${o} && cd ${o} && git push origin feat/y`);
   asks(`cd ${o}; cd ${o}; git push origin feat/y`);
   rework(`cd ${o}; git push -u origin feat/y`, ROOT, { text: FORM_AT, branch: 'feat/y' });
@@ -601,17 +600,26 @@ test('piecesOf refuses a command shape it does not know', () => {
   assert.throws(() => piecesOf('echo x && git push origin a'), /does not know/);
 });
 
-// ---- round eight
-test('item 1: two cds before the push ask', { skip: skipGit }, () => {
+test('two cds before the push ask', { skip: skipGit }, () => {
   asks('cd ../a && cd b && git push origin HEAD', DETACHED);
   asks('cd ../a && cd b && git push origin feat/y');
   asks('cd ../a; cd ../b\ngit push origin feat/y');
 });
 
 const NOT_YET = { ask: 'ask', push: 'ask', merge: 'ask' }; // a relative -C path cannot be resolved: the rewrite asks
-test('item 2: in PowerShell a push in this repository is sent back as in Bash', { skip: skipGit }, () => {
-  for (const [command, text] of [['git push origin $b', /write the branch name out instead of the variable/],
-    ['git push origin feat/a:HEAD', /<src>:refs\/heads\/<branch>/]]) {
+test('in PowerShell a push in this repository is sent back as in Bash', { skip: skipGit }, () => {
+  for (const [command, text, to] of [['git push origin $b', /write the branch name out instead of the variable/, ''],
+    ['git push origin feat/a:HEAD', /<src>:refs\/heads\/<branch>/, 'feat/a:refs/heads/']]) {
+    // the written-out push is judged by the normal rules in PowerShell too
+    for (const level of LEVELS) {
+      const judged = (branch) => answer(`git push origin ${to}${branch}`, ROOT, level, undefined, 'PowerShell').permissionDecision;
+      assert.equal(judged('feat/x'), asPush[level], `${level}: ${command}`);
+      assert.equal(judged(DEFAULT), 'deny', `${level}: ${command}`);
+    }
+    // under bypassPermissions the send-back reaches the agent as well
+    const bypassed = answer(command, ROOT, 'push', 'bypassPermissions', 'PowerShell');
+    assert.equal(bypassed.permissionDecision, 'deny', command);
+    assert.match(bypassed.permissionDecisionReason, UNCLEAR, command);
     for (const level of ALL) {
       const a = answer(command, ROOT, level, undefined, 'PowerShell');
       assert.equal(a.permissionDecision, 'deny', `${level}: ${command}`);
@@ -629,7 +637,7 @@ test('item 2: in PowerShell a push in this repository is sent back as in Bash', 
   asks("ForEach ($b in 'a','b') { git push origin $b }", ROOT, ALL, 'PowerShell');
 });
 
-test('item 3: a path that starts with a dash, goes back up after a folder, or holds worktrees asks', { skip: skipGit }, () => {
+test('a path that starts with a dash, goes back up after a folder, or holds worktrees asks', { skip: skipGit }, () => {
   const o = fwd(OTHER);
   const paths = ['-', '--', '-P', '"-P"', "'-'", 'link/..', 'a/../b', '"a/../b"', `${o}/..`, `${o}/../x`, `'${o}/..'`,
     `${o}/worktrees/x`, `${o}/Worktrees`, 'WORKTREES/a', '"a/worktrees/b"', `'${o}/WorkTrees/x'`, 'worktrees'];
@@ -649,7 +657,7 @@ test('item 3: a path that starts with a dash, goes back up after a folder, or ho
   }
 });
 
-test('item 4: a select loop around the push asks, like for, while and until', { skip: skipGit }, () => {
+test('a select loop around the push asks, like for, while and until', { skip: skipGit }, () => {
   asks('select b in a b; do git push origin "$b"; done');
   asks('select b in a b; do git push origin feat/a:HEAD; done');
   // loop words inside quotes ask too
@@ -657,7 +665,7 @@ test('item 4: a select loop around the push asks, like for, while and until', { 
   asks("echo 'while' && git push origin feat/a:HEAD");
 });
 
-test('item 5: these are not read as assignments, so they can still be sent back', { skip: skipGit }, () => {
+test('export, declare, += and an assignment after if are not read as assignments, so they can still be sent back', { skip: skipGit }, () => {
   for (const command of ['export B=x; git push origin "$B"', 'declare B=x; git push origin "$B"', 'B+=x; git push origin "$B"', 'if X=1 git push origin "$B"; then :; fi']) {
     const a = answer(command, ROOT, 'merge');
     assert.equal(a.permissionDecision, 'deny', command);
