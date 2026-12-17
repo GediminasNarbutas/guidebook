@@ -4,11 +4,12 @@
 // or one JSON decision (ask | deny). It never prints allow. Always exits 0.
 // Editing .guidebook/config.json (the autonomy setting itself), the trust record, Claude Code settings,
 // .claude.json or an installed plugin always asks.
-// Level comes from <project>/.guidebook/config.json, key "autonomy" (ask | push | merge | auto). A level above ask
+// Level comes from <project>/.guidebook/config.json, key "autonomy" (ask | push | merge | auto); a linked worktree with
+// no config of its own takes the main work tree's (a broken config is ask, with no fallback). A level above ask
 // holds only as far as the trust record <git common dir>/guidebook/trust.json grants it on this clone; the lower of
 // the session project's and the cwd repository's level wins. A subagent gets merge at auto unless "autoSubagents"
 // is true in both files. Under bypassPermissions, what auto would still ask is denied.
-import { readFileSync, existsSync, realpathSync } from 'node:fs';
+import { readFileSync, existsSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, posix } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -1635,27 +1636,54 @@ function gitClock(limit = GIT_LIMIT_MS) {
 
 // The owner's grant of a level on this clone. It sits outside the work tree, so no commit or clone carries it.
 // Returns the record's path (null when git cannot tell) and its content ({} when there is none).
-function trustRecord(root, clock) {
+// The git common dir of the clone, looked up once per call: the trust record and a worktree's fallback config both use it.
+// The environment must not point git at another repository.
+function commonDirLookup(root, clock) {
+  let found;
+  return () => {
+    if (!found) {
+      try {
+        const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^git_(dir|common_dir|work_tree)$/i.test(k)));
+        found = { dir: resolve(root, clock.git([...SAFE_GIT_ARGS, 'rev-parse', '--git-common-dir'], { cwd: root, env }).trim()) };
+      } catch (error) {
+        found = { error };
+      }
+    }
+    if (found.error) throw found.error;
+    return found.dir;
+  };
+}
+
+function trustRecord(root, commonDir) {
   if (!existsSync(join(root, '.git'))) return { file: null, record: {} };
   let file = null;
   try {
-    // the environment must not point git at another repository's record
-    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^git_(dir|common_dir|work_tree)$/i.test(k)));
-    const dir = clock.git([...SAFE_GIT_ARGS, 'rev-parse', '--git-common-dir'], { cwd: root, env }).trim();
-    file = join(resolve(root, dir), 'guidebook', 'trust.json');
+    file = join(commonDir(), 'guidebook', 'trust.json');
     return { file, record: jsonObject(file) };
   } catch {
     return { file, record: {} };
   }
 }
 
+// The autonomy config of this work tree. Only a linked worktree (.git is a file) with no config of its own takes the main
+// work tree's: the parent of the common dir, and only when that dir is named .git (a submodule's is not). A config that
+// exists but cannot be read throws: there is no fallback for it.
+function readConfig(root, commonDir) {
+  const own = join(root, '.guidebook', 'config.json');
+  if (existsSync(own) || !statSync(join(root, '.git')).isFile()) return jsonObject(own);
+  const common = commonDir();
+  if (basename(common) !== '.git') throw new Error('no config');
+  return jsonObject(join(dirname(common), '.guidebook', 'config.json'));
+}
+
 // the level that holds: the config's, lowered to what the record grants. missing: the record that would grant one
 function levelInfo(root, subagent, clock = gitClock()) {
   try {
-    const config = jsonObject(join(root, '.guidebook', 'config.json'));
+    const commonDir = commonDirLookup(root, clock);
+    const config = readConfig(root, commonDir);
     const want = LEVELS.indexOf(config.autonomy);
     if (want <= 0) return { level: 'ask' };
-    const { file, record } = trustRecord(root, clock);
+    const { file, record } = trustRecord(root, commonDir);
     if (clock.late) return { level: 'ask' };
     const granted = LEVELS.indexOf(record.autonomy);
     if (granted <= 0) return { level: 'ask', missing: file || '<git common dir>/guidebook/trust.json' };
