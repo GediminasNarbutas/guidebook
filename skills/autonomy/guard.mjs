@@ -937,6 +937,8 @@ function flattenStartProcess(rest) {
 // function or alias definition) makes a push foreign, so a commit message saying "cd" changes nothing
 const CD_RE = /\b(?:cd|pushd|popd|chdir|set-location|sl|push-location)\b/i;
 const CD = new Set(['cd', 'pushd', 'popd', 'chdir', 'set-location', 'sl', 'push-location']);
+// PowerShell also reads cd.., cd\, cd/, cd~ (no space) and a bare drive word such as D: as a change of folder
+const PS_CD = /^(?:cd(?:\.\.|[\\/~])|[a-z]:$)/i;
 // a `git -C` target is trusted only when the whole command is, token by token, `git -C <path>... push <args>`:
 // a path is bare or quoted without quotes, % $ ` or \ inside; push arguments use only [A-Za-z0-9._/:+@^~-],
 // with no PowerShell splat (@name). Anything else (shell syntax, --%, -c, other global options) is untrusted.
@@ -1366,7 +1368,7 @@ function evalSegment(words, c, depth, weak, out) {
   // the first command of the whole text, as written there: the one cd that leaves the repository as it is
   const rootCd = depth === 0 && c.atStart && c.rootCd && ws[0].v === 'cd' && ws.length === 2 && ws[1].v === c.rootCd;
   if (rootCd) c.rootCdUsed = true;
-  if (CD.has(c0) && !rootCd) { c.dir = null; c.foreign = true; }
+  if ((CD.has(c0) || (c.resplit && PS_CD.test(ws[0].v))) && !rootCd) { c.dir = null; c.foreign = true; }
   if (c0 === 'git') { parseGit(ws.slice(1), c, out); if (depth > 0 || weak) markNested(out, from); }
   else if (c0 === 'gh') parseGh(ws.slice(1), out);
   else if (TEXT.has(c0)) return;
