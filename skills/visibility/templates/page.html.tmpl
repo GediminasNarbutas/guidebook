@@ -65,8 +65,8 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 @media (min-width: 48rem) {
   .milestone > summary { display: flex; align-items: center; gap: .5rem; }
   .milestone > summary::-webkit-details-marker { display: none; }
-  .milestone > summary::before { content: "\25B8"; flex: none; width: 1rem; }
-  .milestone[open] > summary::before { content: "\25BE"; }
+  .milestone > summary::before { content: "\25B6\FE0E"; flex: none; width: 1rem; font-size: .8rem; }
+  .milestone[open] > summary::before { content: "\25BC\FE0E"; }
   .milestone > summary > h3 { flex: 1; min-width: 0; }
   .ms-progress { width: 16rem; flex: none; display: flex; align-items: center; justify-content: flex-end; gap: .5rem; margin-left: 0; }
   .ms-progress progress { width: 9rem; max-width: none; }
