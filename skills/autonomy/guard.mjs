@@ -3,7 +3,8 @@
 // Reads the hook JSON on stdin. Prints nothing for commands it does not object to,
 // or one JSON decision (ask | deny). It never prints allow. Always exits 0.
 // Editing .guidebook/config.json (the autonomy setting itself), the trust record, Claude Code settings,
-// .claude.json or an installed plugin always asks.
+// .claude.json or an installed plugin always asks. An unclear command with a known clear form (a push shape, a script
+// the guard cannot read, a plain sed -i edit) is sent back to the agent instead (see settleRework and limits.md).
 // Level comes from <project>/.guidebook/config.json, key "autonomy" (ask | push | merge | auto); a linked worktree with
 // no config of its own takes the main work tree's (a broken config is ask, with no fallback). A level above ask
 // holds only as far as the trust record <git common dir>/guidebook/trust.json grants it on this clone; the lower of
@@ -80,10 +81,11 @@ function tokenize(src, mode) {
     }
     buf = ''; has = false; quoted = false; dyn = false; lit = true; braces = 0; bs = -1;
   };
+  let afterPipe = false; // the next segment reads another command's output
   const endSeg = () => {
     flush();
     redirect = false;
-    if (words.length) segments.push(words);
+    if (words.length) { words.piped = afterPipe; afterPipe = false; segments.push(words); }
     if (words.length || targets.length) commands.push({ words, targets });
     words = [];
     targets = [];
@@ -163,7 +165,9 @@ function tokenize(src, mode) {
     }
     if (isSep(c)) { flush(); i++; continue; }
     if (c === '\n' || c === '\r' || c === ';' || c === '|' || c === '&' || c === '(' || c === ')') {
-      endSeg(); i++; continue;
+      endSeg();
+      if (c === '|') afterPipe = true;
+      i++; continue;
     }
     if (c === '>' || c === '<') {
       if (has && !quoted && /^\d+$/.test(buf)) { buf = ''; has = false; } else flush();
@@ -978,8 +982,9 @@ const UNSURE = { unsure: true };
 const VERSION = /^(--?version|--?help|-\?)$/i;
 
 // a script path that is really stdin, a pipe or a device
-function badPath(w) {
-  if (!w.lit || w.v === '-') return true;
+const badPath = (w) => !w.lit || w.v === '-' || specialPath(w);
+// a device, a pipe or a console
+function specialPath(w) {
   const raw = w.v.replace(/\\/g, '/');
   if (/^\/\/[.?]\//.test(raw)) return true; // \\.\pipe\x, \\?\
   const base = raw.slice(raw.lastIndexOf('/') + 1).toLowerCase();
@@ -995,15 +1000,22 @@ const WRITERS = /^(tee|mkfifo|mknod|set-content|add-content|out-file|sc|ac|new-i
 // is set when one of them is inside a .git directory (hooks, config)
 function collectWrites(c) {
   if (c.written) return c.written;
-  c.written = new Set();
+  const { written, gitInternal } = writesIn(c.text || '');
+  c.written = written;
+  if (gitInternal) c.gitInternal = true;
+  return c.written;
+}
+const REDIRECT_TARGET = />\|?\s*(['"]?)([^\s'";&|)<>]+)\1/g;
+function writesIn(text) {
+  const written = new Set();
+  let gitInternal = false;
   const add = (t) => {
     if (!t) return;
     const n = normPath(t.includes('$') ? t.slice(t.lastIndexOf('/') + 1) : t);
-    c.written.add(n); c.written.add(noExt(n));
-    if (/\/\.git\//.test(normPath(t))) c.gitInternal = true;
+    written.add(n); written.add(noExt(n));
+    if (/\/\.git\//.test(normPath(t))) gitInternal = true;
   };
-  const text = c.text || '';
-  for (const m of text.matchAll(/>\|?\s*(['"]?)([^\s'";&|)<>]+)\1/g)) add(m[2]);
+  for (const m of text.matchAll(REDIRECT_TARGET)) add(m[2]);
   for (const m of text.matchAll(/\[(?:system\.)?io\.file\]::\w+\(\s*['"]([^'"]+)['"]/gi)) add(m[1]);
   for (const seg of text.split(/[;&|\n]/)) {
     const ws = seg.trim().split(/\s+/).map((w) => w.replace(/^['"]|['"]$/g, ''));
@@ -1012,7 +1024,22 @@ function collectWrites(c) {
     else if (nm === 'dd') ws.filter((w) => /^of=/.test(w)).forEach((w) => add(w.slice(3)));
     else if (nm === 'sed' && ws.some((w) => /^(-[nErsz]*i|--in-place)/.test(w))) ws.slice(1).forEach(add);
   }
-  return c.written;
+  return { written, gitInternal };
+}
+// The file this command runs was written by a heredoc in it: outside the heredoc bodies, every write is the redirect of a
+// line that opens a heredoc (`cat > file <<EOF`). Memoised on c.
+const HEREDOC = /(?<!<)<<-?[ \t]*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2(?=\s|$|\))/g;
+function heredocScript(c) {
+  if (c.hd !== undefined) return c.hd;
+  const head = c.text.replace(HEREDOC, (m) => m.slice(0, m.indexOf('\n')));
+  const into = new Set();
+  for (const line of head.split('\n')) {
+    if (!/(?<!<)<<(?!<)/.test(line)) continue;
+    for (const m of line.matchAll(REDIRECT_TARGET)) { const n = normPath(m[2]); into.add(n); into.add(noExt(n)); }
+  }
+  const { written, gitInternal } = writesIn(head);
+  c.hd = !gitInternal && written.size > 0 && [...written].every((p) => into.has(p));
+  return c.hd;
 }
 function writtenHere(c, path) {
   const written = collectWrites(c);
@@ -1107,7 +1134,7 @@ function onlyEditsText(c) {
   }) && edits;
 }
 // SETUP: a file a check loads or is configured by; editing one beside the check changes what the check runs
-const SETUP =/(?:^|\/)(?:package(?:-lock)?\.json|npm-shrinkwrap\.json|pnpm-workspace\.yaml|turbo\.json|tsconfig[^/]*\.json|cargo\.(?:toml|lock)|go\.(?:mod|sum)|pytest\.ini|pyproject\.toml|setup\.(?:cfg|py)|tox\.ini|conftest\.py|(?:gnu)?makefile|build\.rs|[^/]*\.setup\.[^/]*|\.pnp\.cjs|rust-toolchain(?:\.toml)?|vitest\.workspace\.[^/]*|\.env[^/]*|[^/]*\.config\.[^/]*|\.[\w-]*rc(?:\.[^/]*)?)$|(?:^|\/)(?:\.cargo|\.husky|node_modules)\//i;
+const SETUP = /(?:^|\/)(?:package(?:-lock)?\.json|npm-shrinkwrap\.json|pnpm-workspace\.yaml|turbo\.json|tsconfig[^/]*\.json|cargo\.(?:toml|lock)|go\.(?:mod|sum)|pytest\.ini|pyproject\.toml|setup\.(?:cfg|py)|tox\.ini|conftest\.py|(?:gnu)?makefile|build\.rs|[^/]*\.setup\.[^/]*|\.pnp\.cjs|rust-toolchain(?:\.toml)?|vitest\.workspace\.[^/]*|\.env[^/]*|[^/]*\.config\.[^/]*|\.[\w-]*rc(?:\.[^/]*)?)$|(?:^|\/)(?:\.cargo|\.husky|node_modules)\//i;
 const SHIPPY = /publish|deploy|release|push|upload|ship/i; // a program path that names a release step
 // CHECKS: a program counts as a local check only when its whole text matches, from its first word (nothing before it such
 // as env, time or sudo, and no option that loads a file)
@@ -1318,6 +1345,19 @@ function runner(ws) {
   return a[k] ? script(k) : UNSURE;
 }
 
+// ---------------------------------------------------------------- scripts sent back
+// The forms an unreadable script is sent back with: neither names a way past a check, and a script written to a file and
+// run by its full path is judged by the normal rules like any other command.
+const SCRIPT_FORM = 'change files with the edit tools, read them with the read tools, or write the script to a file and run it in a call of its own by its full path';
+const PATH_FORM = 'write the script path out in full instead of the variable';
+const script = (rework) => ({ rework, script: true });
+// git or gh as a word, unless it is a folder inside a path (C:/WORK/git/x); `/usr/bin/git` as a program counts
+const gitWord = (t) => [...t.matchAll(/\b(?:git|gh)\b/gi)]
+  .some((m) => !(/[\\/]/.test(t[m.index - 1] ?? '') && /[\\/]/.test(t[m.index + m[0].length] ?? '')));
+const sendable = (c) => (c.sendable ??= !gitWord(c.text) && !OUTWARD_TEXT.test(c.text) && !dangerous(c.text, c.defaults()));
+// nothing piped or read in outside quotes
+const noInput = (c) => !/[|<]/.test(c.text.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '_'));
+
 function evalSegment(words, c, depth, weak, out) {
   const ws = words.slice();
   while (ws.length) {
@@ -1348,6 +1388,9 @@ function evalSegment(words, c, depth, weak, out) {
   if (!ws[0].lit && !LIT_OK.has(ws[0].v) && !cond) out.push(F('unsure', 'dynamic-command', DYNAMIC));
   const c0 = exeName(ws[0].v);
   if (c.textEdit && depth === 0 && c0 === 'sed') return;
+  // a code runner that starts its command, at the top level and not fed by another program, in a text with no git, gh,
+  // outward or blocked words: an unclear script of its own can be sent back (see the forms above)
+  const sendBack = depth === 0 && !weak && !words.piped && words[0] === ws[0] && isRunner(c0) && sendable(c);
   // a file written in this same command and then run or handed to a program, a build tool reading a
   // written or named file (none of it when the command only edits text), or a text tool told to run a program
   const [sub, verb] = ws.slice(1).filter((w) => !w.v.startsWith('-')).map((w) => w.v.toLowerCase());
@@ -1366,8 +1409,10 @@ function evalSegment(words, c, depth, weak, out) {
   const namesProgram = (c0 === 'sort' && ws.some((w) => /^--comp/.test(w.v)))
     || ((c0 === 'rg' || c0 === 'grep') && ws.some((w) => /^--pr/.test(w.v)));
   if (ranWritten || namesProgram) {
+    const heredocRun = sendBack && ranWritten && !namesProgram && !ghExt && !MAKERS.has(c0) && heredocScript(c);
     out.push(F('unsure', 'stdin-code', 'This runs a program or file the guard cannot see',
-      ranWritten && !namesProgram && separateCalls(c) ? { rework: 'run the program in a call of its own, apart from the edit' } : {}));
+      ranWritten && !namesProgram && separateCalls(c) ? { rework: 'run the program in a call of its own, apart from the edit' }
+        : heredocRun ? script(SCRIPT_FORM) : {}));
     c.complex = true;
   }
   const from = out.length;
@@ -1383,12 +1428,21 @@ function evalSegment(words, c, depth, weak, out) {
     const w2 = weak || !wrapper;
     const args = ws.slice(1);
     let run = runner(ws);
-    if (run && run.path !== undefined) {
-      const w = ws[run.path];
+    // the form this runner's own finding is sent back with, or null
+    let back = null;
+    const pathAt = run && run.path !== undefined ? run.path : -1;
+    // a plain variable in the script path (not a substitution), nothing piped or read in
+    const varPath = pathAt >= 0 && sendBack && !ws[pathAt].lit && ws[pathAt].dyn && /\$[\w{]/.test(ws[pathAt].v)
+      && !/\$\(|`/.test(ws[pathAt].v) && noInput(c);
+    if (pathAt >= 0) {
+      const w = ws[pathAt];
       run = (!w.lit && c.quiet) || !(badPath(w) || writtenHere(c, w.v)) ? {} : UNSURE;
-    }
+      if (run === UNSURE && sendBack) back = varPath ? PATH_FORM : w.lit && !specialPath(w) && heredocScript(c) ? SCRIPT_FORM : null; // or a file a heredoc here wrote
+    } else if (run && run.unsure && sendBack && c.text.includes('<<') && !ws.some(specialPath)) back = SCRIPT_FORM; // fed by a heredoc or here-string
     if (run || PRE.has(c0) || wrapper) c.complex = true;
-    if (run && run.unsure) out.push(F('unsure', 'stdin-code', 'This runs code from its input or a special file, which the guard cannot see'));
+    if (run && run.unsure) {
+      out.push(F('unsure', 'stdin-code', 'This runs code from its input or a special file, which the guard cannot see', back ? script(back) : {}));
+    }
     const codeAt = run && run.code !== undefined ? run.code : -1;
     // set -H, set -o history: later !! and !name words rerun earlier commands
     if (c0 === 'set' && args.some((x, k) => /^-[A-Za-z]*H/.test(x.v)
@@ -1399,7 +1453,8 @@ function evalSegment(words, c, depth, weak, out) {
       const w = ws[j];
       const nm = exeName(w.v);
       if (j > 0 && CD.has(nm)) { c.dir = null; c.foreign = true; } // builtin cd, command cd, sudo cd
-      if (j > 0 && wrapper && !w.lit) out.push(F('unsure', 'dynamic-command', DYNAMIC));
+      if (j > 0 && wrapper && !w.lit) out.push(F('unsure', 'dynamic-command', DYNAMIC,
+        j === pathAt && varPath ? script(PATH_FORM) : j === codeAt && sendBack ? script(SCRIPT_FORM) : {}));
       if (j > 0 && (nm === 'git' || nm === 'gh')) {
         const rest = ws.slice(j + 1);
         const f0 = out.length;
@@ -1426,6 +1481,10 @@ function evalSegment(words, c, depth, weak, out) {
       if (j === codeAt || /\s/.test(w.v) || /[;|&`]|\$\(/.test(w.v)) evalString(w.v, c, depth + 1, w2, out);
       const dropDynamic = () => { for (let k = out.length - 1; k >= f1; k--) if (out[k].action === 'dynamic-command') out.splice(k, 1); };
       if (j === codeAt && depth === 0 && out.slice(f1).some((f) => f.action === 'dynamic-command') && onlyInertCode(c)) dropDynamic();
+      // inline code the guard cannot read: sent back to be written to a file or edited with the tools
+      if (j === codeAt && sendBack) {
+        for (let k = f1; k < out.length; k++) if (out[k].action === 'dynamic-command' && !out[k].weak) out[k] = { ...out[k], ...script(SCRIPT_FORM) };
+      }
       // a quoted argument that is no code (a pattern with ? * [ { % or ! at the start of a word): the glob alone is no program
       if (depth === 0 && j > 0 && j !== codeAt && w.q && w.lit && !wrapper && !PRE.has(c0) && !(run && run.unsure) && !/[$`]/.test(w.v)
         && !OUTWARD_TEXT.test(w.v) && !dangerous(w.v, c.defaults())) dropDynamic();
@@ -1491,7 +1550,8 @@ function settleRework(findings, { text, level, root, rework }) {
     f.nested // a push in another program or a nested string is not a command the agent can rewrite
     || rework === false // the caller asks what the command would be without a send-back
     || root === null // outside a repository nothing can be rewritten into a form the guard reads
-    || text.includes('<<') // a heredoc may hold what the guard cannot read: the owner decides
+    // a heredoc may hold what the guard cannot read: the owner decides, except for the send-back of a script itself (f.script)
+    || (text.includes('<<') && !f.script)
       ? strip(f) : f));
   // a command whose only problem is its form is sent back: when something else in it needs the owner, it asks as before
   // (a plain push finding is the push itself, or a clear push beside it: the rework still stands)

@@ -41,13 +41,17 @@ rows('it stays unresolved', [
   "node scripts/search.mjs 'x |?y $B'",
   '*.sh "a b"',
   'ssh host "x |?y"',
-  'bash -c "x |?y"',
   'eval "x |?y"',
   'xargs "x |?y"',
   'sudo node scripts/search.mjs "x |?y"',
   'env node scripts/search.mjs "x |?y"',
-  'bash -c "node scripts/search.mjs \\"x |?y\\""',
 ], 'ask');
+
+// the code of a shell is no pattern: it stays unresolved, and is sent back as unreadable inline code
+rows('shell code stays unresolved, sent back', [
+  'bash -c "x |?y"',
+  'bash -c "node scripts/search.mjs \\"x |?y\\""',
+], 'deny');
 
 rows('a block hidden in such a quoted text stays', [
   `node scripts/search.mjs "git push ${FORCE} origin x |?y"`,

@@ -29,9 +29,13 @@ const COMMANDS = [
   "node -e \"console.log([1])\" && git commit -m \"$(cat <<'EOF'\nfix: a\nEOF\n)\"",
 ];
 
+// inline code that only computes no longer passes on macOS; its unresolved glob character is sent back (denied) like other
+// unreadable inline code, the rest asks
+const SENT_BACK = new Set(COMMANDS.slice(1, 3));
 for (const command of COMMANDS) {
   test(`macOS keeps asking: ${JSON.stringify(command)}`, () => {
-    for (const level of ['ask', 'auto']) assert.equal(onPlatform('darwin', () => decide(command, level)), 'ask', level);
+    const expected = SENT_BACK.has(command) ? 'deny' : 'ask';
+    for (const level of ['ask', 'auto']) assert.equal(onPlatform('darwin', () => decide(command, level)), expected, level);
   });
 }
 test('the same commands pass on linux, so the macOS rows test the platform check', () => {
