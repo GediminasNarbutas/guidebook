@@ -893,7 +893,7 @@ function triggers(text) {
   });
 }
 // a heredoc read by cat or git is data (a commit message), not code
-const DATA_HEREDOC = /\b(?:cat|git)\b[^\n]*<<-?\s*(['"]?)(\w{1,64})\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s|$|\))/g;
+const DATA_HEREDOC = /\b(?:cat|git)\b[^\n]*<<-?\s*(['"]?)(\w{1,64})(?!\w)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s|$|\))/g;
 
 function evalString(str, c, depth, weak, out) {
   if (++c.nodes > MAX_NODES) throw new Error('command too complex');
@@ -1028,7 +1028,7 @@ function writesIn(text) {
 }
 // The file this command runs was written by a heredoc in it: outside the heredoc bodies, every write is the redirect of a
 // line that opens a heredoc (`cat > file <<EOF`). Memoised on c.
-const HEREDOC = /(?<!<)<<-?[ \t]*(['"]?)(\w{1,64})\1[^\n]*\n[\s\S]*?\n[ \t]*\2(?=\s|$|\))/g;
+const HEREDOC = /(?<!<)<<-?[ \t]*(['"]?)(\w{1,64})(?!\w)\1[^\n]*\n[\s\S]*?\n[ \t]*\2(?=\s|$|\))/g;
 function heredocScript(c) {
   if (c.hd !== undefined) return c.hd;
   const head = c.text.replace(HEREDOC, (m) => m.slice(0, m.indexOf('\n')));
@@ -1348,9 +1348,25 @@ function runner(ws) {
 // The programs whose quoted argument is data, never run (a trust list; a text tool that can run a program is not on it):
 // find without -exec, -execdir, -ok and -okdir, and node, python or python3 after a literal script path that follows them
 // directly. The text tools grep, rg, ls, cat, head, tail and wc return before their arguments are read.
+// A script path under node_modules is not trusted: it can be a package manager that runs its arguments (npm exec -c).
 function neverRuns(ws, j, pathAt) {
   if (ws[0].v === 'find') return !ws.some((x) => /^-(exec|execdir|ok|okdir)$/.test(x.v));
-  return ['node', 'python', 'python3'].includes(ws[0].v) && pathAt === 1 && ws[1].lit && j > pathAt;
+  return ['node', 'python', 'python3'].includes(ws[0].v) && pathAt === 1 && ws[1].lit && j > pathAt
+    && !/node_modules/i.test(ws[1].v);
+}
+// The program word of a quoted glob is harmless only as a plain word: no path (/ \ ..), and, read as a glob or brace word, it
+// cannot stand for git, gh or a shell. A brace holding .. is never dropped.
+const RUNNERS = ['git', 'gh', 'sh', 'bash', 'zsh', 'dash', 'ksh', 'csh', 'tcsh', 'fish', 'ash', 'pwsh', 'powershell', 'cmd'];
+function braceAlternatives(word) {
+  const m = /\{([^{}]*)\}/.exec(word);
+  if (!m) return [word];
+  const inside = m[1].includes(',') ? m[1].split(',') : [m[1]];
+  return inside.flatMap((alt) => braceAlternatives(word.slice(0, m.index) + alt + word.slice(m.index + m[0].length)));
+}
+function cannotRun(word) {
+  if (/[\\/]|\.\./.test(word)) return false;
+  if (word.length > 200 || (word.match(/\{/g) || []).length > 4) return false;
+  return !braceAlternatives(word).some((alt) => RUNNERS.some((name) => globMatches(alt.toLowerCase(), name)));
 }
 
 // ---------------------------------------------------------------- scripts sent back
@@ -1393,7 +1409,7 @@ function evalSegment(words, c, depth, weak, out) {
   if (!ws.length) return;
   // a program named by $, a substitution, a glob or an unexpanded brace: the guard cannot tell what runs
   const cond = PS_COND.test(ws[0].v) && ws[1] && PS_OP.test(ws[1].v);
-  if (!ws[0].lit && !LIT_OK.has(ws[0].v) && !cond) out.push(F('unsure', 'dynamic-command', DYNAMIC, { program: true }));
+  if (!ws[0].lit && !LIT_OK.has(ws[0].v) && !cond) out.push(F('unsure', 'dynamic-command', DYNAMIC, { program: ws[0].v }));
   const c0 = exeName(ws[0].v);
   if (c.textEdit && depth === 0 && c0 === 'sed') return;
   // a code runner that starts its command, at the top level and not fed by another program, in a text with no git, gh,
@@ -1446,8 +1462,10 @@ function evalSegment(words, c, depth, weak, out) {
     if (pathWord) {
       const trusted = (!pathWord.lit && c.quiet) || !(badPath(pathWord) || writtenHere(c, pathWord.v));
       run = trusted ? {} : UNSURE;
-      const wroteByHeredoc = pathWord.lit && !specialPath(pathWord) && heredocScript(c); // a file a heredoc here wrote
-      if (run === UNSURE && sendBack) back = varPath ? PATH_FORM : wroteByHeredoc ? SCRIPT_FORM : null;
+      if (run === UNSURE && sendBack) {
+        const wroteByHeredoc = pathWord.lit && !specialPath(pathWord) && heredocScript(c); // a file a heredoc here wrote
+        back = varPath ? PATH_FORM : wroteByHeredoc ? SCRIPT_FORM : null;
+      }
     } else if (run && run.unsure && sendBack && c.text.includes('<<') && !ws.some(specialPath)) {
       back = SCRIPT_FORM; // fed by a heredoc or here-string
     }
@@ -1502,7 +1520,9 @@ function evalSegment(words, c, depth, weak, out) {
       // a quoted pattern (a ? * [ { % or ! at the start of a word) for a program that never runs its argument: the glob alone is no
       // program. Only the finding for that glob word goes; one from parseGit or parseGh stays
       const quotedText = w.q && w.lit && !/[$`]/.test(w.v) && !OUTWARD_TEXT.test(w.v) && !dangerous(w.v, c.defaults());
-      if (depth === 0 && j > 0 && j !== codeAt && quotedText && neverRuns(ws, j, pathAt)) dropDynamic((f) => f.program && f.label === DYNAMIC);
+      if (depth === 0 && j > 0 && j !== codeAt && quotedText && neverRuns(ws, j, pathAt)) {
+        dropDynamic((f) => typeof f.program === 'string' && f.label === DYNAMIC && cannotRun(f.program));
+      }
       // inline code with outward text that gave no outward finding of its own: other findings do not cover it
       if (j === codeAt && OUTWARD_TEXT.test(w.v) && /\b(git|gh)\b/i.test(c.text) && !out.slice(f1).some((f) => OUTWARD_KINDS.has(f.kind))) {
         out.push(F('unsure', 'unresolved-outward', 'This inline code has an outward git or gh step the guard cannot resolve'));
@@ -1894,19 +1914,19 @@ function writesTo(command, { dir, refers, apart, runs, gitReads, gitAdds, gitIgn
   if (!dir.test(text)) return false;
   if (runs) text = text.replace(/\s2>&1(?![\w&])/g, '');
   let found = false;
+  // a check-ignore is a read only in a text with no group, brace or backtick and no single pipe (|| is fine): its output
+  // cannot then be used as a command or a file name
+  const plain = !/[({`]/.test(text) && !/(?<!\|)\|(?!\|)/.test(text);
   const pieces = text.split(/([;&|\n\r(){}`])/); // parts at even places, the separator before and after each at the odd ones
   for (let at = 0; at < pieces.length; at += 2) {
     const part = pieces[at];
-    // a check-ignore is a read only as a command of its own: not inside $( ) or backticks, and not with a pipe after it
-    const alone = pieces[at - 1] !== '`' && pieces[at + 1] !== '`' && pieces[at + 1] !== '|'
-      && !(pieces[at - 1] === '(' && /\$$/.test(pieces[at - 2] || ''));
     if (runs && runsPluginScript(part.replace(/\/+/g, '/'))) continue;
     const ch = part.replace(/['"]/g, '').replace(/\/+/g, '/');
     if (!refers.test(ch)) continue;
     found = true;
     if (gitReads?.test(ch) && GIT_READ.test(ch) && !/>|\s--ou/.test(ch)) continue; // --output writes
     if (gitAdds && GIT_ADD.test(ch) && !BY_HAND.test(ch) && !/>/.test(ch)) continue;
-    if (gitIgnores && alone && GIT_CHECK_IGNORE.test(ch) && !/>/.test(ch)) continue; // a read: it only says whether a path is ignored
+    if (gitIgnores && plain && GIT_CHECK_IGNORE.test(ch) && !/>/.test(ch)) continue; // a read: it only says whether a path is ignored
     const first = ch.split(/[\s\u200b]+/).find((x) => x) || '';
     if (!READERS.has(exeName(first)) || /[>]/.test(ch)) return true;
   }

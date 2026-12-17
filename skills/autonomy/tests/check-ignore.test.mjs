@@ -41,7 +41,18 @@ test('git check-ignore with a redirect to a file, or beside a write, asks', () =
     'echo `git check-ignore .guidebook/config.json`',
     'git check-ignore .guidebook/config.json | tee out.txt',
     'git check-ignore .guidebook/config.json | sh',
+    '$(true; git check-ignore .guidebook/config.json)',
+    '(git check-ignore .guidebook/config.json) | xargs rm',
+    '(git check-ignore .guidebook/config.json)',
+    '{ git check-ignore .guidebook/config.json; }',
   ]) assert.equal(decide(command), 'ask', command);
+  assert.equal(decide('Set-Content (git check-ignore .guidebook/config.json) x', 'PowerShell'), 'ask');
+});
+
+test('git check-ignore with || passes', () => {
+  for (const command of ['git check-ignore -q .guidebook/config.json || echo no', 'git check-ignore .guidebook/config.json || true']) {
+    assert.equal(decide(command), 'pass', command);
+  }
 });
 
 test('git check-ignore on the trust record or Claude settings still asks', () => {

@@ -77,6 +77,18 @@ rows('a program that runs its argument stays unresolved', [
   'perl scripts/a.pl "x |?y"',
   'node $S/a.mjs "x |?y"',
   'find content -name "a |?b" -exec "*/x y" \\;',
+  // a literal script path can itself run its arguments
+  'node node_modules/npm/bin/npm-cli.js exec -c "/usr/bin/g?h repo delete o/r --yes"',
+  'node node_modules/npm/bin/npm-cli.js exec -c "g{i..i}t pu{s..s}h origin main"',
+  'node node_modules\\npm\\bin\\npm-cli.js exec -c "?h repo delete o/r --yes"',
+  'node scripts/a.mjs "git pu{s..s}h origin main"',
+  'node scripts/a.mjs "g?t status"',
+  'node scripts/a.mjs "?h repo delete o/r --yes"',
+  'node scripts/a.mjs "[g]h repo delete o/r --yes"',
+  'node scripts/a.mjs "{g,s}h -c x"',
+  'node scripts/a.mjs "../bin/x* y"',
+  'node scripts/a.mjs "./x* y"',
+  'node scripts/a.mjs "b?sh -c x"',
 ], 'ask');
 
 rows('text tools, find without -exec, node and python with a script path pass', [
