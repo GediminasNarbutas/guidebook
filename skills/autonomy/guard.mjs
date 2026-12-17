@@ -1418,9 +1418,11 @@ function evalSegment(words, c, depth, weak, out) {
       }
       const f1 = out.length;
       if (j === codeAt || /\s/.test(w.v) || /[;|&`]|\$\(/.test(w.v)) evalString(w.v, c, depth + 1, w2, out);
-      if (j === codeAt && depth === 0 && out.slice(f1).some((f) => f.action === 'dynamic-command') && onlyInertCode(c)) {
-        for (let k = out.length - 1; k >= f1; k--) if (out[k].action === 'dynamic-command') out.splice(k, 1);
-      }
+      const dropDynamic = () => { for (let k = out.length - 1; k >= f1; k--) if (out[k].action === 'dynamic-command') out.splice(k, 1); };
+      if (j === codeAt && depth === 0 && out.slice(f1).some((f) => f.action === 'dynamic-command') && onlyInertCode(c)) dropDynamic();
+      // a quoted argument that is no code (a pattern with ? * [ { % or ! at the start of a word): the glob alone is no program
+      if (depth === 0 && j > 0 && j !== codeAt && w.q && w.lit && !wrapper && !PRE.has(c0) && !(run && run.unsure) && !/[$`]/.test(w.v)
+        && !OUTWARD_TEXT.test(w.v) && !dangerous(w.v, c.defaults())) dropDynamic();
       // inline code with outward text that gave no outward finding of its own: other findings do not cover it
       if (j === codeAt && OUTWARD_TEXT.test(w.v) && /\b(git|gh)\b/i.test(c.text) && !out.slice(f1).some((f) => OUTWARD_KINDS.has(f.kind))) {
         out.push(F('unsure', 'unresolved-outward', 'This inline code has an outward git or gh step the guard cannot resolve'));
