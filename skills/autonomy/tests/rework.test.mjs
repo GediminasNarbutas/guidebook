@@ -107,6 +107,9 @@ function rework(command, root, { text, branch = 'feat/x', dyn, rewritten: given,
     assert.match(a.permissionDecisionReason, text, command);
     assert.match(a.permissionDecisionReason, /judged by the normal rules/, command);
     assert.doesNotMatch(a.permissionDecisionReason, BLOCKED, command);
+    // the cause is said once: the label already says the guard cannot resolve or see it
+    assert.doesNotMatch(a.permissionDecisionReason, /so the guard cannot tell what this command will do/, command);
+    assert.equal((a.permissionDecisionReason.match(/guard cannot/g) || []).length, 1, a.permissionDecisionReason);
     reason = a.permissionDecisionReason;
   }
   const { text: rewritten, p, form } = given ? { text: given, p: null, form: null } : rewriteFrom(command, reason, branch, dyn);

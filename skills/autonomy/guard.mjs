@@ -450,7 +450,8 @@ const REMOTE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 // Another repository: the whole raw text is ONE `cd <path>` (ending in &&, ; or a newline) and then exactly the push, or
 // exactly `git --git-dir=<path> push ...` alone. Literal path, remote and refspec; nothing after the push. The path must
 // not start with `-`, go back up (`..`) after a named folder, or hold a `worktrees` folder (see plainPath).
-const PATH_WORD = String.raw`(?:[A-Za-z0-9_./:+@,=-]+|"[A-Za-z0-9_./:+@,=-]+"|'[A-Za-z0-9_./:+@,=-]+')`;
+// PATH_WORD is a path as the cd-root rule reads it (CD_CHARS only): bare, or in double or single quotes
+const PATH_WORD = String.raw`(?:${CD_CHARS}+|"${CD_CHARS}+"|'${CD_CHARS}+')`;
 const PUSH_SHAPE = String.raw`push(?:[ ]+(?:-u|--set-upstream|-q|--quiet|-v|--verbose))*[ ]+[A-Za-z0-9_][A-Za-z0-9._-]*`
   + String.raw`(?:[ ]+[A-Za-z0-9_./-][A-Za-z0-9_./:-]*)?[ \t]*\n?$`;
 const ELSEWHERE = new RegExp(String.raw`^cd[ ]+(?<cd>${PATH_WORD})[ ]*(?:&&|;|\n)[ ]*git[ ]+${PUSH_SHAPE}|^git[ ]+--git-dir(?:=|[ ]+)(?<gd>${PATH_WORD})[ ]+${PUSH_SHAPE}`);
@@ -904,9 +905,9 @@ function evalString(str, c, depth, weak, out) {
   }
 }
 
-// a push inside another program or a nested string is not a command the agent can rewrite: it stays an ask
-function dropRework(out, from) {
-  for (let k = from; k < out.length; k++) if (out[k].rework) out[k] = { ...out[k], rework: undefined };
+// a push inside another program or a nested string is not a command the agent can rewrite: record that fact, settleRework decides
+function markNested(out, from) {
+  for (let k = from; k < out.length; k++) out[k] = { ...out[k], nested: true };
 }
 
 function withWeak(out, from, weak) {
@@ -1097,15 +1098,15 @@ function onlyEditsText(c) {
     return plainRead(ws) || (ws[0].v === 'cd' && ws.length === 2 && projectPath(c.root, ws[1]));
   }) && edits;
 }
-// A plain sed -i edit beside programs that are all local checks, in a command with no git or gh text, no cd and no
-// heredoc: sent back to be run as two calls. A program is matched whole from its first word (nothing before it such as
-// env, time or sudo, no option that loads a file) and is not the edited file under any spelling (resolved against the
-// working folder). Not on macOS, where the edit asks on its own
-// files that a check reads as its own setup: editing one is how a check is made to run something else
-// a file a check loads or is configured by: editing it beside the check changes what the check runs
-const SETUP = /(?:^|\/)(?:package(?:-lock)?\.json|npm-shrinkwrap\.json|pnpm-workspace\.yaml|turbo\.json|tsconfig[^/]*\.json|cargo\.(?:toml|lock)|go\.(?:mod|sum)|pytest\.ini|pyproject\.toml|setup\.(?:cfg|py)|tox\.ini|conftest\.py|(?:gnu)?makefile|build\.rs|[^/]*\.setup\.[^/]*|\.pnp\.cjs|rust-toolchain(?:\.toml)?|vitest\.workspace\.[^/]*|\.env[^/]*|[^/]*\.config\.[^/]*|\.[\w-]*rc(?:\.[^/]*)?)$|(?:^|\/)(?:\.cargo|\.husky|node_modules)\//i;
+// SETUP: a file a check loads or is configured by; editing one beside the check changes what the check runs
+const SETUP =/(?:^|\/)(?:package(?:-lock)?\.json|npm-shrinkwrap\.json|pnpm-workspace\.yaml|turbo\.json|tsconfig[^/]*\.json|cargo\.(?:toml|lock)|go\.(?:mod|sum)|pytest\.ini|pyproject\.toml|setup\.(?:cfg|py)|tox\.ini|conftest\.py|(?:gnu)?makefile|build\.rs|[^/]*\.setup\.[^/]*|\.pnp\.cjs|rust-toolchain(?:\.toml)?|vitest\.workspace\.[^/]*|\.env[^/]*|[^/]*\.config\.[^/]*|\.[\w-]*rc(?:\.[^/]*)?)$|(?:^|\/)(?:\.cargo|\.husky|node_modules)\//i;
 const SHIPPY = /publish|deploy|release|push|upload|ship/i; // a program path that names a release step
+// CHECKS: a program counts as a local check only when its whole text matches, from its first word (nothing before it such
+// as env, time or sudo, and no option that loads a file)
 const CHECKS = /^(?:npm test|npm run (?:test|lint|build|check)|node --test|node [\w.][\w./-]*\.(?:mjs|cjs|js)|pytest|cargo test|go test(?: \.\/\.\.\.)?)$/;
+// separateCalls: is this the exact shape that is sent back to be run as two calls? A plain sed -i edit beside programs that
+// are all local checks, in a command with no git or gh text, no cd and no heredoc, where no program is the edited file under
+// any spelling (resolved against the working folder). Not on macOS, where the edit asks on its own.
 function separateCalls(c) {
   if (c.sep !== undefined) return c.sep;
   c.sep = false;
@@ -1366,7 +1367,7 @@ function evalSegment(words, c, depth, weak, out) {
   const rootCd = depth === 0 && c.atStart && c.rootCd && ws[0].v === 'cd' && ws.length === 2 && ws[1].v === c.rootCd;
   if (rootCd) c.rootCdUsed = true;
   if (CD.has(c0) && !rootCd) { c.dir = null; c.foreign = true; }
-  if (c0 === 'git') { parseGit(ws.slice(1), c, out); if (depth > 0 || weak) dropRework(out, from); }
+  if (c0 === 'git') { parseGit(ws.slice(1), c, out); if (depth > 0 || weak) markNested(out, from); }
   else if (c0 === 'gh') parseGh(ws.slice(1), out);
   else if (TEXT.has(c0)) return;
   else {
@@ -1403,7 +1404,7 @@ function evalSegment(words, c, depth, weak, out) {
           for (let k = out.length - 1; k >= f0; k--) if (out[k].action === 'gh-alias') out.splice(k, 1);
         }
         withWeak(out, f0, w2);
-        dropRework(out, f0); // git run by another program (ssh, docker exec, wsl, sudo ...) is not the command to rewrite
+        markNested(out, f0); // git run by another program (ssh, docker exec, wsl, sudo ...) is not the command to rewrite
         if (['xargs', 'find', 'parallel'].includes(c0)) {
           out.push(F('unsure', 'piped-args', 'This push gets its arguments from another command', { weak: true }));
         }
@@ -1442,13 +1443,13 @@ function decide(f, level) {
   else if (f.kind === 'push') decision = level === 'ask' ? 'ask' : 'pass';
   else if (f.kind === 'tag') decision = level === 'auto' ? 'pass' : 'ask';
   else decision = 'ask';
-  // an unclear command with a known clear form is sent back, at every level; a nested (weak) one stays an ask
-  const rework = f.kind === 'unsure' && Boolean(f.rework) && !f.weak;
+  // an unclear command with a known clear form is sent back, at every level (settleRework kept the form or removed it)
+  const rework = Boolean(f.rework);
   if (rework) decision = 'deny';
   const where = `autonomy level '${level}', set in ${CFG}, key autonomy`;
   let reason = null;
   if (rework) {
-    reason = `${f.label}, so the guard cannot tell what this command will do. This command is unclear, not always blocked: it is sent back unrun. Rework it: ${f.rework}. The reworked command is then judged by the normal rules and may still ask the owner or be blocked.`;
+    reason = `${f.label}. This command is unclear, not always blocked: it is sent back unrun. Rework it: ${f.rework}. The reworked command is then judged by the normal rules and may still ask the owner or be blocked.`;
   } else if (decision === 'deny') {
     reason = f.label.startsWith('Always blocked:')
       ? `${f.label}; if you intend it, run it yourself.`
@@ -1469,6 +1470,23 @@ function decide(f, level) {
     reason = `${f.label} was found inside a quoted or wrapped string and is normally always blocked, so it needs your approval instead (${where}).`;
   }
   return { decision, action: decision === 'pass' ? null : f.action, reason, rework };
+}
+
+// The one place that decides whether a send-back is kept. Findings only record facts (a candidate `rework`, `nested`);
+// this returns a new list in which each rework is kept or removed. root: null means outside a repository, undefined
+// means the caller did not say (the send-back stands). A condition may later be limited to some findings in its own line.
+function settleRework(findings, { text, level, root, rework }) {
+  const strip = (f) => (f.rework ? { ...f, rework: undefined } : f);
+  const settled = findings.map((f) => (
+    f.nested // a push in another program or a nested string is not a command the agent can rewrite
+    || rework === false // the caller asks what the command would be without a send-back
+    || root === null // outside a repository nothing can be rewritten into a form the guard reads
+    || text.includes('<<') // a heredoc may hold what the guard cannot read: the owner decides
+      ? strip(f) : f));
+  // a command whose only problem is its form is sent back: when something else in it needs the owner, it asks as before
+  // (a plain push finding is the push itself, or a clear push beside it: the rework still stands)
+  const needsOwner = settled.some((f) => f.kind !== 'push' && !f.rework && decide(f, level).decision === 'ask');
+  return needsOwner ? settled.map(strip) : settled;
 }
 
 export function classify(command, opts = {}) {
@@ -1533,9 +1551,6 @@ export function classify(command, opts = {}) {
   if (PROG_ENV.test(text) && /\b(git|rg)\b/i.test(text)) out.push(F('unsure', 'git-program', PROG_LABEL));
   if (PS_CALL.test(text)) out.push(F('unsure', 'dynamic-command', 'This command calls a program computed at run time, which the guard cannot resolve'));
   evalString(text, c, 0, false, out);
-  if (opts.rework === false) dropRework(out, 0); // the caller asks what the command would be without a send-back
-  if (opts.root === null) dropRework(out, 0); // outside a repository nothing can be rewritten into a form the guard reads
-  if (text.includes('<<')) dropRework(out, 0); // a heredoc may hold what the guard cannot read: no rework, the owner decides
   // catch-all: a runner, pipe, redirect, background job, subshell or unresolved finding with git or gh text
   const unresolved = out.some((f) => UNRESOLVED.has(f.action));
   const complex = unresolved || c.complex || triggers(text);
@@ -1550,12 +1565,8 @@ export function classify(command, opts = {}) {
     && !out.some((f) => ['push', 'merge', 'approve', 'tag', 'firstpush', 'deny'].includes(f.kind))) {
     out.push(F('unsure', 'unresolved-outward', 'This command has an outward git or gh step the guard cannot resolve'));
   }
-  // a rework is for a command whose only problem is its form: when something else in it needs the owner, it asks as before
-  // (a plain push finding is the push itself, or a clear push beside it: the rework still stands)
-  const needsOwner = out.some((f) => f.kind !== 'push' && !f.rework && decide(f, level).decision === 'ask');
-  if (needsOwner) dropRework(out, 0);
   let best = { decision: 'pass', action: null, reason: null };
-  for (const f of out) {
+  for (const f of settleRework(out, { text, level, root: opts.root, rework: opts.rework })) {
     const d = decide(f, level);
     // among equal asks, the destructive one gives the reason
     // a real block is shown before a rework request
