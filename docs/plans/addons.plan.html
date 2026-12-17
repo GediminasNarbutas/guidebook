@@ -44,7 +44,7 @@ th { background: var(--card); }
 .badge.happened { --c: var(--grey); }
 ul, ol { padding-left: 1.5rem; }
 li.task { list-style: none; margin-left: -1.25rem; display: flex; gap: .5rem; align-items: baseline; }
-li.task details { flex: 1; min-width: 0; }
+li.task details, li.task > .head { flex: 1; min-width: 0; }
 li.task.done { color: var(--muted); }
 details > summary { cursor: pointer; padding: .2rem 0; }
 details > summary > h2, details > summary > h3 { display: inline; margin: 0; border: 0; padding: 0; }
@@ -84,10 +84,10 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 </style>
 </head>
 <body>
-<div class="bar"><button type="button" id="theme" class="theme" hidden></button></div>
+<div class="bar"><button type="button" id="theme" class="theme" aria-label="Switch to dark theme" hidden></button></div>
 <main>
 <h1 id="guidebook-optional-add-ons-build-plan">Guidebook optional add-ons: build plan</h1>
-<div class="plan-progress"><progress value="0" max="52">0 of 52</progress> <span>0 of 52 tasks done</span></div>
+<div class="plan-progress"><progress value="0" max="52" aria-label="Guidebook optional add-ons: build plan">0 of 52</progress> <span>0 of 52 tasks done</span></div>
 <blockquote>
 <p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-12-addons-design.md</code> · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F8 as recommended)</p>
 </blockquote>
@@ -118,19 +118,19 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <div class="tablewrap"><table>
 <thead><tr><th>Category</th><th>Source</th><th>Pattern</th></tr></thead>
 <tbody>
-<tr><td>Project root and config</td><td data-label="Source"><code>skills/context-keeper/position.mjs</code> (<code>findProjectRoot</code>, <code>readConfig</code>, <code>mode</code>)</td><td data-label="Pattern">JSON in <code>try</code>; defaults; never throw</td></tr>
-<tr><td>Effective level</td><td data-label="Source"><code>skills/autonomy/guard.mjs</code> after 0.5.0 (<code>readLevel</code> and the trust record read; exact export recorded in M0)</td><td data-label="Pattern">Imported, not copied; anything unknown is <code>ask</code></td></tr>
-<tr><td>Script entry</td><td data-label="Source"><code>skills/standing-rules/inject.mjs</code></td><td data-label="Pattern">Exported pure functions; <code>main(argv)</code> only as the entry point</td></tr>
-<tr><td>Running a program</td><td data-label="Source"><code>skills/visibility/panel.mjs</code>, <code>skills/context-keeper/position.mjs</code> (<code>git</code>)</td><td data-label="Pattern">Argument array, timeout, <code>windowsHide: true</code>, no shell, injected <code>run</code></td></tr>
-<tr><td>Text through the environment, never the command line</td><td data-label="Source"><code>skills/visibility/ping.mjs</code></td><td data-label="Pattern">Fixed arguments for any input</td></tr>
-<tr><td>Fixtures</td><td data-label="Source"><code>skills/setup/tests/fixtures.mjs</code></td><td data-label="Pattern">Built in <code>os.tmpdir()</code>; no fixture tree in the repo</td></tr>
-<tr><td>A test that needs something absent</td><td data-label="Source"><code>tests/references.test.mjs</code> (ECC)</td><td data-label="Pattern"><code>{ skip: reason }</code> naming the fix</td></tr>
-<tr><td>Owner-only step</td><td data-label="Source"><code>skills/setup/SKILL.md</code> (pre-push hook), <code>autoOffer</code> of 0.5.0</td><td data-label="Pattern">Setup shows the text, the owner acts</td></tr>
-<tr><td>Vendored text with a licence</td><td data-label="Source"><code>skills/ponytail/</code></td><td data-label="Pattern">Only for the F1 fallback</td></tr>
+<tr><td>Project root and config</td><td><code>skills/context-keeper/position.mjs</code> (<code>findProjectRoot</code>, <code>readConfig</code>, <code>mode</code>)</td><td>JSON in <code>try</code>; defaults; never throw</td></tr>
+<tr><td>Effective level</td><td><code>skills/autonomy/guard.mjs</code> after 0.5.0 (<code>readLevel</code> and the trust record read; exact export recorded in M0)</td><td>Imported, not copied; anything unknown is <code>ask</code></td></tr>
+<tr><td>Script entry</td><td><code>skills/standing-rules/inject.mjs</code></td><td>Exported pure functions; <code>main(argv)</code> only as the entry point</td></tr>
+<tr><td>Running a program</td><td><code>skills/visibility/panel.mjs</code>, <code>skills/context-keeper/position.mjs</code> (<code>git</code>)</td><td>Argument array, timeout, <code>windowsHide: true</code>, no shell, injected <code>run</code></td></tr>
+<tr><td>Text through the environment, never the command line</td><td><code>skills/visibility/ping.mjs</code></td><td>Fixed arguments for any input</td></tr>
+<tr><td>Fixtures</td><td><code>skills/setup/tests/fixtures.mjs</code></td><td>Built in <code>os.tmpdir()</code>; no fixture tree in the repo</td></tr>
+<tr><td>A test that needs something absent</td><td><code>tests/references.test.mjs</code> (ECC)</td><td><code>{ skip: reason }</code> naming the fix</td></tr>
+<tr><td>Owner-only step</td><td><code>skills/setup/SKILL.md</code> (pre-push hook), <code>autoOffer</code> of 0.5.0</td><td>Setup shows the text, the owner acts</td></tr>
+<tr><td>Vendored text with a licence</td><td><code>skills/ponytail/</code></td><td>Only for the F1 fallback</td></tr>
 </tbody>
 </table></div>
 <h2 id="tasks">Tasks</h2>
-<details class="milestone current" open><summary><h3 id="m0-final-approval-facts-registry-and-config-key">M0 Final approval, facts, registry and config key</h3><span class="ms-progress"><progress value="0" max="6">0 of 6</progress> <span>0 of 6</span></span></summary>
+<details class="milestone current" open><summary><h3 id="m0-final-approval-facts-registry-and-config-key">M0 Final approval, facts, registry and config key</h3><span class="ms-progress"><progress value="0" max="6" aria-label="M0 Final approval, facts, registry and config key">0 of 6</progress> <span>0 of 6</span></span></summary>
 <ul>
 <li class="task"><input type="checkbox" disabled> <details><summary>Owner approves or changes the design points F1 to F8.</summary><p>Owner step: the owner approves or changes F1 to F8 of the design. The main session records each under <code>## Decisions</code> here and in the design, in the owner&#39;s words, and sets the design&#39;s status to approved. A changed point: the planner revises design and plan before any other task. Done: the design has no point awaiting approval.</p></details></li>
 <li class="task"><input type="checkbox" disabled> <details><summary>Owner approves pointing the plan setting at this plan.</summary><p>Owner approves at the guard prompt: <code>planPath</code> in guidebook&#39;s <code>.guidebook/config.json</code> becomes <code>docs/plans/addons.plan.md</code>, after 0.6.0 is released. Done: the position block names this plan.</p></details></li>
@@ -144,7 +144,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: the owner approves; Opus main session verifies and records the facts; Sonnet (<code>guidebook:implementer</code>) for tests and code. Review: main session, Opus.</p>
 </details>
 </details>
-<details class="milestone waiting"><summary><h3 id="m1-framework-notice-line-safeguards-tools-procedure-gate-verdict-tool-fit-skill-docs">M1 Framework: notice line, safeguards, tools procedure, gate verdict, tool fit, skill, docs</h3><span class="ms-progress"><progress value="0" max="12">0 of 12</progress> <span>0 of 12</span></span></summary>
+<details class="milestone waiting"><summary><h3 id="m1-framework-notice-line-safeguards-tools-procedure-gate-verdict-tool-fit-skill-docs">M1 Framework: notice line, safeguards, tools procedure, gate verdict, tool fit, skill, docs</h3><span class="ms-progress"><progress value="0" max="12" aria-label="M1 Framework: notice line, safeguards, tools procedure, gate verdict, tool fit, skill, docs">0 of 12</progress> <span>0 of 12</span></span></summary>
 <ul>
 <li class="task"><input type="checkbox" disabled> <details><summary>Tests for the session notice.</summary><p>Tests first (notice and injection). <code>addons.test.mjs</code>: <code>notice(projectDir, registry)</code> is empty when nothing is on; otherwise one line, no line break, at most 200 characters, listing the names in <code>on</code> and ending <code>Load guidebook:addons before design work and before a gate.</code>; unknown names add only their count; a config name with markup, a line break or a sentence never appears. <code>skills/standing-rules/tests/inject.test.mjs</code>: the notice appears once, after the position block, in a full-mode session; an empty notice gives output byte-identical to today&#39;s; subagent and light-mode output never hold it; the context cap holds with every registry name on; a <code>notice</code> that throws leaves rules and position intact. Done: both files fail only on the missing behaviour.</p></details></li>
 <li class="task"><input type="checkbox" disabled> <details><summary>Tests that add-ons cannot weaken the safeguards.</summary><p>Tests first (safeguards). New <code>tests/addons-safeguards.test.mjs</code>: no command in <code>hooks/hooks.json</code> points into <code>skills/addons/</code>; <code>skills/autonomy/guard.mjs</code> and <code>approvals.mjs</code> do not import from <code>skills/addons/</code>; <code>core.md</code> holds no registry name as a word and not the word <code>add-on</code>; every <code>skills/addons/*.mjs</code> imports no <code>http</code>, <code>https</code>, <code>net</code>, <code>dgram</code> or <code>dns</code> module, calls no <code>fetch</code>, and hands its runner only names from the exported <code>PROGRAMS</code> of <code>addons.mjs</code>; <code>PROGRAMS</code> never holds <code>npx</code>, <code>npm</code>, <code>curl</code>, <code>wget</code>, <code>winget</code>, <code>apt</code>, <code>brew</code>, <code>cargo</code>, a shell or <code>powershell</code>; every <code>skills/addons/*.md</code> is under 6,000 characters; <code>agents/</code> holds exactly the five agents. Done: the file passes, or fails only on what M1 to M4 add.</p></details></li>
@@ -164,7 +164,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Sonnet (<code>guidebook:implementer</code>), one task at a time; Haiku (<code>guidebook:chore-runner</code>) for the docs task. Review: main session, Opus.</p>
 </details>
 </details>
-<details class="milestone waiting"><summary><h3 id="m2-tla-add-on-tlc-and-apalache">M2 TLA+ add-on: TLC and Apalache</h3><span class="ms-progress"><progress value="0" max="5">0 of 5</progress> <span>0 of 5</span></span></summary>
+<details class="milestone waiting"><summary><h3 id="m2-tla-add-on-tlc-and-apalache">M2 TLA+ add-on: TLC and Apalache</h3><span class="ms-progress"><progress value="0" max="5" aria-label="M2 TLA+ add-on: TLC and Apalache">0 of 5</progress> <span>0 of 5</span></span></summary>
 <ul>
 <li class="task"><input type="checkbox" disabled> <details><summary>Owner installs the model checker tools.</summary><p>Owner step, asks first (new dependencies on the machine): following the &quot;Tools&quot; procedure by hand with the M0 facts, the owner installs Java if M0 found none, and puts <code>tla2tools.jar</code> and Apalache into the tools folder, on the Windows PC and on <code>user@devbox</code>. The main session then records in <code>docs/specs/addons-runtime-check.md</code>, each observed, per machine: versions; the SHA-256 of each file the registry will pin; for four scratch specs of a few lines (passes, breaks an invariant, deadlocks, does not parse) and each checker, the exact command, exit code and summary lines; the option that keeps scratch output outside the spec&#39;s folder; what a run killed at its limit leaves behind; whether Apalache contacted the network. Done: every row has a value; no agent downloaded or installed anything.</p></details></li>
 <li class="task"><input type="checkbox" disabled> <details><summary>Tests for the TLA+ checker.</summary><p>Tests first: <code>skills/addons/tests/tla.test.mjs</code>, with the recorded outputs copied, not retyped, into <code>skills/addons/tests/recorded.mjs</code>. <code>specs(projectDir)</code> lists <code>docs/specs/tla/*.tla</code>; a spec without its TLC config is an <code>error</code> row; a spec with an Apalache config next to it gets a second row for Apalache (F5). <code>args(checker, spec, cfg, tool, scratch)</code> is a fixed argument array for <code>java</code>; a spec path outside the project, through a link or not ending <code>.tla</code> is refused; a path with spaces stays one argument. <code>parse(checker, stdout, code)</code> gives <code>pass</code>, <code>violation</code> (with the property&#39;s name), <code>deadlock</code> (reported as <code>violation</code>) and <code>error</code> for each recorded output of each checker. <code>check(projectDir, {run, tools, now, limit})</code>: a <code>missing</code> tool gives <code>not-run</code> and an <code>unverified</code> tool gives <code>unverified</code> for the rows of that checker, with the install step, and <code>run</code> is not called for them; a run past <code>limit</code> is killed and gives <code>timeout</code>; a <code>run</code> that throws gives <code>error</code>. CLI <code>node tla.mjs &lt;projectDir&gt; [spec]</code> prints rows <code>{spec, checker, result, detail, seconds}</code>. <code>registry()</code>: the <code>tla</code> document exists; two tool entries, each with version, SHA-256 and steps. Two real-tool tests, one per checker, each skipped with a reason naming the install step when Java or the tool is absent: the scratch specs give the recorded results and the project folder is unchanged afterwards. Done: the file fails on the missing module; a real-tool test fails or is skipped, never silently passes.</p></details></li>
@@ -177,7 +177,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: the owner installs and approves the config write; Opus main session records and runs; Sonnet (<code>guidebook:implementer</code>) for tests, code and <code>tla.md</code>; Fable (<code>guidebook:planner</code>) writes the spec. Review: main session, Opus; the spec is reviewed at M5.</p>
 </details>
 </details>
-<details class="milestone waiting"><summary><h3 id="m3-bombadil-add-on">M3 bombadil add-on</h3><span class="ms-progress"><progress value="0" max="4">0 of 4</progress> <span>0 of 4</span></span></summary>
+<details class="milestone waiting"><summary><h3 id="m3-bombadil-add-on">M3 bombadil add-on</h3><span class="ms-progress"><progress value="0" max="4" aria-label="M3 bombadil add-on">0 of 4</progress> <span>0 of 4</span></span></summary>
 <p>Starts only when the M0 bombadil facts are recorded and none breaks a rule of the design.</p>
 <ul>
 <li class="task"><input type="checkbox" disabled> <details><summary>Owner installs the browser testing tool.</summary><p>Owner step, asks first (a new dependency that drives browsers): with the M0 facts the main session shows what the install brings (the program, any browser download) and the owner installs it into the tools folder on both machines. The main session builds a scratch app in a temporary folder (a Node <code>http</code> server on 127.0.0.1 with one page that keeps a stated property and one that breaks it) and records in <code>docs/specs/addons-runtime-check.md</code>, each observed: version and SHA-256; the exact command; how the address, the property, the time or step limit and the seed are given; exit codes and summary lines for the passing page, the breaking page and a run killed at its limit; what the tool writes and where; whether it left 127.0.0.1 (how observed); which browser profile it used; which environment variables it needs. Done: every row has a value; a row that breaks a rule of the design stops the milestone and goes to the owner.</p></details></li>
@@ -190,7 +190,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: the owner installs; Opus main session builds the scratch app run and records; Sonnet (<code>guidebook:implementer</code>) for tests, code and the document. Review: main session, Opus; <code>ecc:security-reviewer</code> at M5.</p>
 </details>
 </details>
-<details class="milestone waiting"><summary><h3 id="m4-pstack-add-on">M4 pstack add-on</h3><span class="ms-progress"><progress value="0" max="5">0 of 5</progress> <span>0 of 5</span></span></summary>
+<details class="milestone waiting"><summary><h3 id="m4-pstack-add-on">M4 pstack add-on</h3><span class="ms-progress"><progress value="0" max="5" aria-label="M4 pstack add-on">0 of 5</progress> <span>0 of 5</span></span></summary>
 <p>Starts only when the M0 pstack facts are recorded. The form is the one F1 and the M0 facts give: pointer, or copy as the fallback.</p>
 <ul>
 <li class="task"><input type="checkbox" disabled> <details><summary>Review every pstack skill as data.</summary><p>Review, recorded in <code>docs/specs/addons-runtime-check.md</code>: the main session reads every pstack skill at one commit, as data, never run. One row per skill: what it does, what it reads, what it writes, what it contacts, any instruction aimed at the agent or against a guidebook rule, licence, verdict <code>allow</code> or <code>deny</code>. <code>automate-me</code>, <code>setup-pstack</code> and the Slack pack are <code>deny</code> whatever they hold. Then <code>ecc:security-reviewer</code> reads the <code>allow</code> skills for injected instructions; a finding turns the verdict to <code>deny</code>. Done: every skill has a verdict; the commit is recorded.</p></details></li>
@@ -204,7 +204,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Opus main session reviews the pstack text; <code>ecc:security-reviewer</code> (Opus) second-reads it; the owner approves the list and runs the command; Sonnet (<code>guidebook:implementer</code>) for tests and code. Review: main session, Opus.</p>
 </details>
 </details>
-<details class="milestone waiting"><summary><h3 id="m5-gate">M5 Gate</h3><span class="ms-progress"><progress value="0" max="5">0 of 5</progress> <span>0 of 5</span></span></summary>
+<details class="milestone waiting"><summary><h3 id="m5-gate">M5 Gate</h3><span class="ms-progress"><progress value="0" max="5" aria-label="M5 Gate">0 of 5</progress> <span>0 of 5</span></span></summary>
 <ul>
 <li class="task"><input type="checkbox" disabled> <details><summary>Engineer review of the whole branch.</summary><p><code>guidebook:gate-reviewer</code> on the whole diff from the base commit recorded in M0 to HEAD, the publish spec included (each invariant traces to a design line; constants stated). Fix HIGH and CRITICAL through the failure loop; list the rest in <code>docs/specs/addons-runtime-check.md</code>.</p></details></li>
 <li class="task"><input type="checkbox" disabled> <details><summary>Security review of the add-on code.</summary><p><code>ecc:security-reviewer</code> on <code>skills/addons/*.mjs</code>, <code>addons.json</code>, the change in <code>skills/standing-rules/inject.mjs</code>, the setup changes and any guard change: program starts (fixed arguments, no shell, the fixed list, time limits), the SHA-256 check before a run, the address check and the reduced environment of bombadil, the level read and the <code>auto</code> rule (an untrusted <code>auto</code> never gets <code>recorded</code>), config text reaching the context or a command line, install steps that could run without the owner, the pstack allow and deny lists against the review record. Fix HIGH and CRITICAL.</p></details></li>
@@ -217,7 +217,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:security-reviewer</code>); fixes by Sonnet (<code>guidebook:implementer</code>), root causes by <code>guidebook:bug-analyst</code>; the owner approves config writes, the trust record and the early push.</p>
 </details>
 </details>
-<details class="milestone waiting"><summary><h3 id="m6-release-and-install-each-outward-step-asks-first">M6 Release and install (each outward step asks first)</h3><span class="ms-progress"><progress value="0" max="5">0 of 5</progress> <span>0 of 5</span></span></summary>
+<details class="milestone waiting"><summary><h3 id="m6-release-and-install-each-outward-step-asks-first">M6 Release and install (each outward step asks first)</h3><span class="ms-progress"><progress value="0" max="5" aria-label="M6 Release and install (each outward step asks first)">0 of 5</progress> <span>0 of 5</span></span></summary>
 <ul>
 <li class="task"><input type="checkbox" disabled> <details><summary>Set the version to 0.7.0.</summary><p>Version <code>0.7.0</code> in <code>.claude-plugin/plugin.json</code> and <code>package.json</code>; the release date on the <code>## 0.7.0</code> heading in <code>CHANGELOG.md</code>. Done: <code>claude plugin validate .</code> and <code>npm test</code> pass.</p></details></li>
 <li class="task"><input type="checkbox" disabled> <details><summary>Push the branch and open the pull request.</summary><p>Push the remaining commits and open a ready pull request to <code>main</code>; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.</p></details></li>
@@ -268,17 +268,17 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <div class="tablewrap"><table>
 <thead><tr><th>Cut</th><th>Why</th></tr></thead>
 <tbody>
-<tr><td>A skill folder or a plugin per add-on; a new agent, hook, rule or gate point</td><td data-label="Why">Decisions 1 and 3; one script verdict carries the gate</td></tr>
-<tr><td>PlusCal support</td><td data-label="Why">Not asked for</td></tr>
-<tr><td>Any checker in CI</td><td data-label="Why">Decision 7</td></tr>
-<tr><td>Spec templates and a spec generator</td><td data-label="Why"><code>tla.md</code> carries the conventions; the publish spec is the example</td></tr>
-<tr><td>Setup detecting <code>.tla</code> files or a UI to pre-select an add-on</td><td data-label="Why">The owner chooses</td></tr>
-<tr><td>A six-month staleness test for tool pins</td><td data-label="Why">The SHA-256 check before each run is the control</td></tr>
-<tr><td>bombadil for terminal UIs, and inside the Antithesis service</td><td data-label="Why">Web targets on listed hosts deliver the goal; terminal mode can follow once its facts are known</td></tr>
-<tr><td>Installing the whole pstack plugin; pstack&#39;s transcript mining, rule-file writer and Slack pack</td><td data-label="Why">Decision 15</td></tr>
-<tr><td>A fit check at every session start, a scan of plugin description sizes, measured token use</td><td data-label="Why">Decision 14 asks for care with cost; the check reads only cheap facts and prints <code>unknown</code> for the rest</td></tr>
-<tr><td>A script that installs or downloads a tool</td><td data-label="Why">Decision 4</td></tr>
-<tr><td>Add-on rows in the harness map</td><td data-label="Why">Only the config key count changes</td></tr>
+<tr><td>A skill folder or a plugin per add-on; a new agent, hook, rule or gate point</td><td>Decisions 1 and 3; one script verdict carries the gate</td></tr>
+<tr><td>PlusCal support</td><td>Not asked for</td></tr>
+<tr><td>Any checker in CI</td><td>Decision 7</td></tr>
+<tr><td>Spec templates and a spec generator</td><td><code>tla.md</code> carries the conventions; the publish spec is the example</td></tr>
+<tr><td>Setup detecting <code>.tla</code> files or a UI to pre-select an add-on</td><td>The owner chooses</td></tr>
+<tr><td>A six-month staleness test for tool pins</td><td>The SHA-256 check before each run is the control</td></tr>
+<tr><td>bombadil for terminal UIs, and inside the Antithesis service</td><td>Web targets on listed hosts deliver the goal; terminal mode can follow once its facts are known</td></tr>
+<tr><td>Installing the whole pstack plugin; pstack&#39;s transcript mining, rule-file writer and Slack pack</td><td>Decision 15</td></tr>
+<tr><td>A fit check at every session start, a scan of plugin description sizes, measured token use</td><td>Decision 14 asks for care with cost; the check reads only cheap facts and prints <code>unknown</code> for the rest</td></tr>
+<tr><td>A script that installs or downloads a tool</td><td>Decision 4</td></tr>
+<tr><td>Add-on rows in the harness map</td><td>Only the config key count changes</td></tr>
 </tbody>
 </table></div>
 <h2 id="risks">Risks</h2>
@@ -304,15 +304,15 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 </table></div>
 <h2 id="acceptance">Acceptance</h2>
 <ul>
-<li class="task"><input type="checkbox" disabled> All tasks ticked</li>
-<li class="task"><input type="checkbox" disabled> <code>npm test</code> and <code>claude plugin validate .</code> pass on Windows and Linux</li>
-<li class="task"><input type="checkbox" disabled> A project without <code>addons</code> gets the same session context as before this piece</li>
+<li class="task"><input type="checkbox" disabled> <span class="head">All tasks ticked</span></li>
+<li class="task"><input type="checkbox" disabled> <span class="head"><code>npm test</code> and <code>claude plugin validate .</code> pass on Windows and Linux</span></li>
+<li class="task"><input type="checkbox" disabled> <span class="head">A project without <code>addons</code> gets the same session context as before this piece</span></li>
 <li class="task"><input type="checkbox" disabled> <details><summary>No hook, agent or standing rule was added</summary><p><code>tests/addons-safeguards.test.mjs</code> passes</p></details></li>
 <li class="task"><input type="checkbox" disabled> <details><summary>TLC, Apalache and bombadil ran on both machines</summary><p>the pstack install was run by the owner on both; runtime checks recorded with no mismatch</p></details></li>
 <li class="task"><input type="checkbox" disabled> <details><summary>The gate verdict is <code>blocked</code> for a missing tool at <code>ask</code>, <code>push</code>, <code>merge</code> and an untrusted <code>auto</code>, and <code>recorded</code> only…</summary><p>The gate verdict is <code>blocked</code> for a missing tool at <code>ask</code>, <code>push</code>, <code>merge</code> and an untrusted <code>auto</code>, and <code>recorded</code> only at a trusted <code>auto</code></p></details></li>
-<li class="task"><input type="checkbox" disabled> Neither forbidden pstack skill is installed or named as usable anywhere</li>
+<li class="task"><input type="checkbox" disabled> <span class="head">Neither forbidden pstack skill is installed or named as usable anywhere</span></li>
 <li class="task"><input type="checkbox" disabled> <details><summary>The fit check suggests, records declines and writes nothing</summary><p>no Claude settings file is touched by any guidebook script</p></details></li>
-<li class="task"><input type="checkbox" disabled> No HIGH or CRITICAL finding open</li>
+<li class="task"><input type="checkbox" disabled> <span class="head">No HIGH or CRITICAL finding open</span></li>
 <li class="task"><input type="checkbox" disabled> <details><summary>CI green on <code>main</code></summary><p>tag <code>guidebook--v0.7.0</code> on that commit; both machines on 0.7.0</p></details></li>
 </ul>
 </main>
@@ -357,7 +357,11 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
   // The label and the diagrams follow the theme in force, however it changed: the button, the system setting or data-theme set from outside.
   const button = document.getElementById('theme');
   let shown = dark();
-  const label = () => { button.textContent = dark() ? 'Light' : 'Dark'; };
+  const label = () => {
+    const to = dark() ? 'Light' : 'Dark';
+    button.textContent = to;
+    button.setAttribute('aria-label', `Switch to ${to.toLowerCase()} theme`);
+  };
   const sync = () => {
     if (dark() === shown) return undefined;
     shown = dark();
@@ -377,8 +381,9 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 
   // A link to a heading inside a closed block opens the blocks around it.
   const reveal = () => {
-    const id = window.location.hash.slice(1);
-    for (let n = id ? document.getElementById(decodeURIComponent(id)) : null; n; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true;
+    let id = window.location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch (e) { /* a malformed escape: use the text as it is */ }
+    for (let n = id ? document.getElementById(id) : null; n; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true;
   };
   window.addEventListener('hashchange', reveal);
   reveal();

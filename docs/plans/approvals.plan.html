@@ -44,7 +44,7 @@ th { background: var(--card); }
 .badge.happened { --c: var(--grey); }
 ul, ol { padding-left: 1.5rem; }
 li.task { list-style: none; margin-left: -1.25rem; display: flex; gap: .5rem; align-items: baseline; }
-li.task details { flex: 1; min-width: 0; }
+li.task details, li.task > .head { flex: 1; min-width: 0; }
 li.task.done { color: var(--muted); }
 details > summary { cursor: pointer; padding: .2rem 0; }
 details > summary > h2, details > summary > h3 { display: inline; margin: 0; border: 0; padding: 0; }
@@ -84,10 +84,10 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 </style>
 </head>
 <body>
-<div class="bar"><button type="button" id="theme" class="theme" hidden></button></div>
+<div class="bar"><button type="button" id="theme" class="theme" aria-label="Switch to dark theme" hidden></button></div>
 <main>
 <h1 id="guidebook-approval-suggestions-design-and-build-plan">Guidebook approval suggestions: design and build plan</h1>
-<div class="plan-progress"><progress value="22" max="22">22 of 22</progress> <span>22 of 22 tasks done</span></div>
+<div class="plan-progress"><progress value="22" max="22" aria-label="Guidebook approval suggestions: design and build plan">22 of 22</progress> <span>22 of 22 tasks done</span></div>
 <blockquote>
 <p>Plan artifact · ECC plan flow · design in this file · owner&#39;s request and answers 2026-12-10 · branch <code>feat/approval-suggestions</code> · release 0.3.1</p>
 </blockquote>
@@ -109,12 +109,12 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <div class="tablewrap"><table>
 <thead><tr><th>Hook</th><th>Matcher</th><th>Command</th><th>Reads</th><th>Writes</th><th>Prints</th></tr></thead>
 <tbody>
-<tr><td>PermissionRequest</td><td data-label="Matcher"><code>Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit</code></td><td data-label="Command"><code>approvals.mjs request</code></td><td data-label="Reads"><code>tool_name</code>, <code>tool_input</code>, <code>permission_suggestions</code>, <code>cwd</code></td><td data-label="Writes"><code>pending</code>, a reset on a denial</td><td data-label="Prints">nothing</td></tr>
-<tr><td>PostToolUse</td><td data-label="Matcher">same</td><td data-label="Command"><code>approvals.mjs done</code></td><td data-label="Reads"><code>tool_name</code>, <code>tool_input</code>, <code>cwd</code>, <code>agent_id</code></td><td data-label="Writes"><code>counts</code>, clears <code>pending</code></td><td data-label="Prints"><code>additionalContext</code> at a multiple, else nothing</td></tr>
+<tr><td>PermissionRequest</td><td><code>Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit</code></td><td><code>approvals.mjs request</code></td><td><code>tool_name</code>, <code>tool_input</code>, <code>permission_suggestions</code>, <code>cwd</code></td><td><code>pending</code>, a reset on a denial</td><td>nothing</td></tr>
+<tr><td>PostToolUse</td><td>same</td><td><code>approvals.mjs done</code></td><td><code>tool_name</code>, <code>tool_input</code>, <code>cwd</code>, <code>agent_id</code></td><td><code>counts</code>, clears <code>pending</code></td><td><code>additionalContext</code> at a multiple, else nothing</td></tr>
 </tbody>
 </table></div>
 <h2 id="tasks">Tasks</h2>
-<details class="milestone done"><summary><h3 id="m1-script">M1 Script</h3><span class="ms-progress"><progress value="2" max="2">2 of 2</progress> <span>2 of 2</span></span></summary>
+<details class="milestone done"><summary><h3 id="m1-script">M1 Script</h3><span class="ms-progress"><progress value="2" max="2" aria-label="M1 Script">2 of 2</progress> <span>2 of 2</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Tests first: <code>skills/autonomy/tests/approvals.test.mjs</code>, projects built in <code>os.tmpdir()</code> with a real <code>git init</code>, an…</summary><p>Tests first: <code>skills/autonomy/tests/approvals.test.mjs</code>, projects built in <code>os.tmpdir()</code> with a real <code>git init</code>, an injected clock. Cases: <code>request</code> records a pending hash and no raw input; a matching <code>done</code> raises the count by 1 and clears the pending entry; a non-matching <code>done</code> changes nothing; key from <code>permission_suggestions</code>, and each fallback (Bash, PowerShell, Edit, Write); a pending entry past 10 minutes resets the count; a second <code>request</code> for the same key while one is pending resets it; context is printed at N and 2N and not at N+1; <code>approvalSuggest</code> 3 triggers at 3; 0 records nothing and prints nothing; a bad value reads as 10; a muted key counts but prints nothing; <code>mute</code> adds the key once; malformed and missing state files read as empty and are repaired on the next write; outside a git repository every mode exits 0, prints nothing and writes nothing; two worktrees share one state file; a command the guard asks about or blocks is not recorded; a key with a newline, quote or backtick is cleaned; stdout of <code>request</code> is always empty and no output of any mode contains <code>decision</code>, <code>updatedPermissions</code> or <code>permissionDecision</code>; the state file never contains the command text beyond the key. Done: the file fails only because <code>approvals.mjs</code> is missing.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary><code>skills/autonomy/approvals.mjs</code> per the Design</summary><p>git common dir through <code>execFileSync(&#39;git&#39;, [&#39;rev-parse&#39;, &#39;--git-common-dir&#39;])</code> with a timeout and <code>windowsHide: true</code>, mirroring <code>gitContext</code> in <code>skills/autonomy/guard.mjs</code>; config read mirroring <code>readConfig</code> in <code>skills/context-keeper/position.mjs</code>; export the classifier from <code>guard.mjs</code> if it is not exported yet. Done: <code>approvals.test.mjs</code> passes and <code>npm test</code> is green.</p></details></li>
@@ -124,7 +124,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Sonnet (<code>guidebook:implementer</code>). Review: main session, Opus, reads the diff.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m2-hooks-rule-and-docs">M2 Hooks, rule and docs</h3><span class="ms-progress"><progress value="6" max="6">6 of 6</progress> <span>6 of 6</span></span></summary>
+<details class="milestone done"><summary><h3 id="m2-hooks-rule-and-docs">M2 Hooks, rule and docs</h3><span class="ms-progress"><progress value="6" max="6" aria-label="M2 Hooks, rule and docs">6 of 6</progress> <span>6 of 6</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Tests first, then the file</summary><p><code>tests/hooks.test.mjs</code> expects five events (adds <code>PermissionRequest</code>, <code>PostToolUse</code>), five commands, the description &quot;Guidebook: standing rules, autonomy guard and approval suggestions&quot;, <code>approvals.mjs&quot; request</code> and <code>approvals.mjs&quot; done</code> at the ends of the two new commands, both new matchers equal to the PreToolUse matcher, one entry per event, timeout 10. Then <code>hooks/hooks.json</code> gets the two entries. Done: <code>tests/hooks.test.mjs</code> passes.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary><code>docs/specs/hook-contracts.md</code></summary><p>sections <code>PermissionRequest</code> and <code>PostToolUse</code> with the stdin fields from the Design table, the stdout guidebook uses (none; <code>additionalContext</code>), the statement that guidebook never emits <code>decision</code> or <code>updatedPermissions</code>, and the two unconfirmed points (PostToolUse after a failed command; the desktop app&#39;s dialog). Done: <code>npm test</code> green.</p></details></li>
@@ -138,7 +138,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Sonnet (<code>guidebook:implementer</code>) for the first and third tasks; Haiku (<code>guidebook:chore-runner</code>) for the rest. Review: main session, Opus.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m3-gate">M3 Gate</h3><span class="ms-progress"><progress value="3" max="3">3 of 3</progress> <span>3 of 3</span></span></summary>
+<details class="milestone done"><summary><h3 id="m3-gate">M3 Gate</h3><span class="ms-progress"><progress value="3" max="3" aria-label="M3 Gate">3 of 3</progress> <span>3 of 3</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary><code>guidebook:gate-reviewer</code> on the whole diff from <code>9ad1322</code> to HEAD.</summary><p>Fix HIGH and CRITICAL through the failure loop; list the rest in <code>docs/specs/approvals-runtime-check.md</code>.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary><code>ecc:security-reviewer</code> on <code>skills/autonomy/approvals.mjs</code> and <code>hooks/hooks.json</code></summary><p>command text reaching the agent&#39;s context through the key (prompt injection), the state file path, secrets in the state file, any path by which the hook or the mute command could decide a prompt or change permission settings, behaviour under a hostile or huge state file. Fix HIGH and CRITICAL.</p></details></li>
@@ -149,11 +149,11 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:security-reviewer</code>); fixes by Sonnet (<code>guidebook:implementer</code>).</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m4-release-and-install-each-outward-step-asks-first">M4 Release and install (each outward step asks first)</h3><span class="ms-progress"><progress value="5" max="5">5 of 5</progress> <span>5 of 5</span></span></summary>
+<details class="milestone done"><summary><h3 id="m4-release-and-install-each-outward-step-asks-first">M4 Release and install (each outward step asks first)</h3><span class="ms-progress"><progress value="5" max="5" aria-label="M4 Release and install (each outward step asks first)">5 of 5</progress> <span>5 of 5</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Set the release date on the <code>## 0.3.1</code> heading in <code>CHANGELOG.md</code></summary><p>push <code>feat/approval-suggestions</code> and open a ready pull request to <code>main</code>; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Merge the pull request after the owner approves</summary><p>watch CI on <code>main</code> to green.</p></details></li>
-<li class="task done"><input type="checkbox" disabled checked> Tag <code>guidebook--v0.3.1</code> on <code>main</code> and push the tag, only after CI is green on <code>main</code>.</li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head">Tag <code>guidebook--v0.3.1</code> on <code>main</code> and push the tag, only after CI is green on <code>main</code>.</span></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Update <code>guidebook@guidebook</code> on this PC and on the dev VM (<code>ssh user@devbox</code>)</summary><p><code>claude plugin list</code> shows 0.3.1 on both.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Rebase <code>feat/visibility</code> on <code>main</code> locally (no force-push</summary><p>if the branch is already pushed, stop and ask the owner); <code>npm test</code> green on it.</p></details></li>
 </ul>
@@ -200,11 +200,11 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 </table></div>
 <h2 id="acceptance">Acceptance</h2>
 <ul>
-<li class="task done"><input type="checkbox" disabled checked> All tasks ticked</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>npm test</code> and <code>claude plugin validate .</code> pass on Windows and Linux</li>
-<li class="task done"><input type="checkbox" disabled checked> Runtime check recorded with no mismatch</li>
-<li class="task done"><input type="checkbox" disabled checked> No HIGH or CRITICAL finding open</li>
-<li class="task done"><input type="checkbox" disabled checked> No permission setting written by the hook or the agent</li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head">All tasks ticked</span></li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head"><code>npm test</code> and <code>claude plugin validate .</code> pass on Windows and Linux</span></li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head">Runtime check recorded with no mismatch</span></li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head">No HIGH or CRITICAL finding open</span></li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head">No permission setting written by the hook or the agent</span></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>CI green on <code>main</code></summary><p>tag <code>guidebook--v0.3.1</code> on that commit; both machines on 0.3.1</p></details></li>
 </ul>
 </main>
@@ -249,7 +249,11 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
   // The label and the diagrams follow the theme in force, however it changed: the button, the system setting or data-theme set from outside.
   const button = document.getElementById('theme');
   let shown = dark();
-  const label = () => { button.textContent = dark() ? 'Light' : 'Dark'; };
+  const label = () => {
+    const to = dark() ? 'Light' : 'Dark';
+    button.textContent = to;
+    button.setAttribute('aria-label', `Switch to ${to.toLowerCase()} theme`);
+  };
   const sync = () => {
     if (dark() === shown) return undefined;
     shown = dark();
@@ -269,8 +273,9 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 
   // A link to a heading inside a closed block opens the blocks around it.
   const reveal = () => {
-    const id = window.location.hash.slice(1);
-    for (let n = id ? document.getElementById(decodeURIComponent(id)) : null; n; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true;
+    let id = window.location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch (e) { /* a malformed escape: use the text as it is */ }
+    for (let n = id ? document.getElementById(id) : null; n; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true;
   };
   window.addEventListener('hashchange', reveal);
   reveal();

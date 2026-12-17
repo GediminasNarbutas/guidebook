@@ -44,7 +44,7 @@ th { background: var(--card); }
 .badge.happened { --c: var(--grey); }
 ul, ol { padding-left: 1.5rem; }
 li.task { list-style: none; margin-left: -1.25rem; display: flex; gap: .5rem; align-items: baseline; }
-li.task details { flex: 1; min-width: 0; }
+li.task details, li.task > .head { flex: 1; min-width: 0; }
 li.task.done { color: var(--muted); }
 details > summary { cursor: pointer; padding: .2rem 0; }
 details > summary > h2, details > summary > h3 { display: inline; margin: 0; border: 0; padding: 0; }
@@ -84,10 +84,10 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 </style>
 </head>
 <body>
-<div class="bar"><button type="button" id="theme" class="theme" hidden></button></div>
+<div class="bar"><button type="button" id="theme" class="theme" aria-label="Switch to dark theme" hidden></button></div>
 <main>
 <h1 id="guidebook-project-setup-build-plan">Guidebook project setup: build plan</h1>
-<div class="plan-progress"><progress value="38" max="39">38 of 39</progress> <span>38 of 39 tasks done</span></div>
+<div class="plan-progress"><progress value="38" max="39" aria-label="Guidebook project setup: build plan">38 of 39</progress> <span>38 of 39 tasks done</span></div>
 <blockquote>
 <p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-10-setup-design.md</code> · approved by owner 2026-12-10</p>
 </blockquote>
@@ -120,14 +120,14 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <div class="tablewrap"><table>
 <thead><tr><th>Category</th><th>Source</th><th>Pattern</th></tr></thead>
 <tbody>
-<tr><td>Project root and config read</td><td data-label="Source"><code>skills/context-keeper/position.mjs</code> (<code>findProjectRoot</code>, <code>readConfig</code>)</td><td data-label="Pattern">Walk up to <code>.git</code>; parse JSON in <code>try</code>; fall back to defaults; never throw</td></tr>
-<tr><td>Git calls</td><td data-label="Source"><code>skills/context-keeper/position.mjs</code> (<code>git</code>), <code>skills/autonomy/guard.mjs</code> (<code>gitContext</code>)</td><td data-label="Pattern"><code>execFileSync</code> with an argument array, a timeout, <code>windowsHide: true</code>, stderr ignored; <code>null</code> on failure</td></tr>
-<tr><td>Script entry</td><td data-label="Source"><code>skills/standing-rules/inject.mjs</code></td><td data-label="Pattern">Exported pure functions; <code>main(argv)</code> runs only when the file is the entry point</td></tr>
-<tr><td>Config file is special</td><td data-label="Source"><code>skills/autonomy/guard.mjs</code> (<code>isConfigPath</code>, <code>referencesConfig</code>)</td><td data-label="Pattern">Any write to <code>.guidebook/config.json</code> asks the owner; <code>render.mjs</code> never writes it</td></tr>
-<tr><td>Unit tests</td><td data-label="Source"><code>skills/context-keeper/tests/position.test.mjs</code></td><td data-label="Pattern">Projects built in <code>os.tmpdir()</code> by a <code>write(root, rel, text)</code> helper; no fixture tree in the repo</td></tr>
-<tr><td>Repo-wide tests</td><td data-label="Source"><code>tests/frontmatter.test.mjs</code>, <code>tests/references.test.mjs</code>, <code>tests/no-duplicate-rules.test.mjs</code></td><td data-label="Pattern">A new skill is picked up automatically; <code>SKILL.md</code> under 6,000 characters; every <code>guidebook:</code> name resolves; no 60-character sentence in two files</td></tr>
-<tr><td>Workflow shape</td><td data-label="Source"><code>.github/workflows/ci.yml</code></td><td data-label="Pattern">SHA pin with a version comment, <code>permissions: contents: read</code>, concurrency cancel, <code>persist-credentials: false</code>, <code>timeout-minutes</code></td></tr>
-<tr><td>Scan steps and pins</td><td data-label="Source">project-b <code>.github/workflows/{ci,secrets,codeql,release}.yml</code>, <code>.github/dependabot.yml</code>; project-c <code>.github/workflows/{ci,release}.yml</code> (read only)</td><td data-label="Pattern">gitleaks as a digest-pinned image, <code>uvx pip-audit</code>, <code>govulncheck</code>, CodeQL, Trivy, GHCR build and push, weekly grouped Dependabot</td></tr>
+<tr><td>Project root and config read</td><td><code>skills/context-keeper/position.mjs</code> (<code>findProjectRoot</code>, <code>readConfig</code>)</td><td>Walk up to <code>.git</code>; parse JSON in <code>try</code>; fall back to defaults; never throw</td></tr>
+<tr><td>Git calls</td><td><code>skills/context-keeper/position.mjs</code> (<code>git</code>), <code>skills/autonomy/guard.mjs</code> (<code>gitContext</code>)</td><td><code>execFileSync</code> with an argument array, a timeout, <code>windowsHide: true</code>, stderr ignored; <code>null</code> on failure</td></tr>
+<tr><td>Script entry</td><td><code>skills/standing-rules/inject.mjs</code></td><td>Exported pure functions; <code>main(argv)</code> runs only when the file is the entry point</td></tr>
+<tr><td>Config file is special</td><td><code>skills/autonomy/guard.mjs</code> (<code>isConfigPath</code>, <code>referencesConfig</code>)</td><td>Any write to <code>.guidebook/config.json</code> asks the owner; <code>render.mjs</code> never writes it</td></tr>
+<tr><td>Unit tests</td><td><code>skills/context-keeper/tests/position.test.mjs</code></td><td>Projects built in <code>os.tmpdir()</code> by a <code>write(root, rel, text)</code> helper; no fixture tree in the repo</td></tr>
+<tr><td>Repo-wide tests</td><td><code>tests/frontmatter.test.mjs</code>, <code>tests/references.test.mjs</code>, <code>tests/no-duplicate-rules.test.mjs</code></td><td>A new skill is picked up automatically; <code>SKILL.md</code> under 6,000 characters; every <code>guidebook:</code> name resolves; no 60-character sentence in two files</td></tr>
+<tr><td>Workflow shape</td><td><code>.github/workflows/ci.yml</code></td><td>SHA pin with a version comment, <code>permissions: contents: read</code>, concurrency cancel, <code>persist-credentials: false</code>, <code>timeout-minutes</code></td></tr>
+<tr><td>Scan steps and pins</td><td>project-b <code>.github/workflows/{ci,secrets,codeql,release}.yml</code>, <code>.github/dependabot.yml</code>; project-c <code>.github/workflows/{ci,release}.yml</code> (read only)</td><td>gitleaks as a digest-pinned image, <code>uvx pip-audit</code>, <code>govulncheck</code>, CodeQL, Trivy, GHCR build and push, weekly grouped Dependabot</td></tr>
 </tbody>
 </table></div>
 <p>Rules for every task:</p>
@@ -137,7 +137,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <li>Done means: the named test file passes and <code>npm test</code> is green.</li>
 </ul>
 <h2 id="tasks">Tasks</h2>
-<details class="milestone done"><summary><h3 id="m0-questions-config-keys-fixtures">M0 Questions, config keys, fixtures</h3><span class="ms-progress"><progress value="4" max="4">4 of 4</progress> <span>4 of 4</span></span></summary>
+<details class="milestone done"><summary><h3 id="m0-questions-config-keys-fixtures">M0 Questions, config keys, fixtures</h3><span class="ms-progress"><progress value="4" max="4" aria-label="M0 Questions, config keys, fixtures">4 of 4</progress> <span>4 of 4</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Tests first: <code>skills/setup/tests/questions.test.mjs</code> fails until <code>questions.json</code> parses</summary><p>has the eleven groups of the design&#39;s Ask table in that order; every question has a unique <code>id</code>, a <code>group</code>, a <code>prompt</code>, a <code>type</code> (<code>choice</code>, <code>text</code> or <code>list</code>) and, for <code>choice</code>, an <code>options</code> array; every <code>when</code> names an existing id; <code>autonomy</code> has exactly <code>ask</code>, <code>push</code>, <code>merge</code>; <code>image</code> has <code>when</code> type <code>service</code> or <code>website</code>; <code>ruleFiles</code> has <code>when</code> mode <code>adopt</code>; <code>startCommand</code> and <code>port</code> have <code>when</code> <code>image</code> yes; <code>presetDefaults</code> has one entry for each of <code>node</code>, <code>python</code>, <code>go</code>, <code>docker</code>, <code>other</code> equal to the design&#39;s &quot;Preset defaults&quot; table; no prompt matches <code>/token|password|api key/i</code>.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary><code>skills/setup/questions.json</code></summary><p>a <code>presetDefaults</code> object copied from the design&#39;s &quot;Preset defaults&quot; table (runtime, <code>cmdInstall</code>, <code>cmdLint</code>, <code>cmdTypecheck</code>, <code>cmdTest</code>, <code>cmdBuild</code>, audit command, per preset), and groups and questions from the design&#39;s Ask table with these ids: <code>type</code>, <code>useCase</code>, <code>access</code>, <code>repoName</code>, <code>repoVisibility</code>, <code>domainRules</code>, <code>devEnv</code>, <code>targets</code>, <code>preset</code>, <code>runtime</code>, <code>cmdInstall</code>, <code>cmdLint</code>, <code>cmdTypecheck</code>, <code>cmdTest</code>, <code>cmdE2e</code>, <code>cmdBuild</code>, <code>e2eInCi</code>, <code>scans</code>, <code>image</code>, <code>imageName</code>, <code>startCommand</code>, <code>port</code>, <code>deployTarget</code>, <code>deployTrigger</code>, <code>deployRollback</code>, <code>healthEndpoint</code>, <code>mergeStyle</code>, <code>prePushHook</code>, <code>autonomy</code>, <code>ruleFiles</code>. <code>targets</code> options: <code>linux</code>, <code>windows</code>, <code>macos</code>. <code>preset</code> options: <code>node</code>, <code>python</code>, <code>go</code>, <code>docker</code>, <code>other</code>. <code>scans</code> default follows the design&#39;s &quot;Security by access&quot; table. Done: <code>questions.test.mjs</code> passes.</p></details></li>
@@ -149,7 +149,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Sonnet (<code>guidebook:implementer</code>) for the first three tasks; Haiku (<code>guidebook:chore-runner</code>) for the docs task. Review: main session, Opus, reads the diff.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m1-pre-flight-and-detect">M1 Pre-flight and detect</h3><span class="ms-progress"><progress value="5" max="5">5 of 5</progress> <span>5 of 5</span></span></summary>
+<details class="milestone done"><summary><h3 id="m1-pre-flight-and-detect">M1 Pre-flight and detect</h3><span class="ms-progress"><progress value="5" max="5" aria-label="M1 Pre-flight and detect">5 of 5</progress> <span>5 of 5</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Fixtures first: record the real output of <code>gh auth status</code> (logged in with scopes, logged in without scopes, logged…</summary><p>Fixtures first: record the real output of <code>gh auth status</code> (logged in with scopes, logged in without scopes, logged out) and of <code>claude plugin list</code> (and <code>claude plugin list --json</code> if it exists) as text files in <code>skills/setup/tests/fixtures/</code> named <code>gh-auth-scopes.txt</code>, <code>gh-auth-noscopes.txt</code>, <code>gh-auth-out.txt</code>, <code>claude-plugins.txt</code>; replace the account name with <code>example-user</code> and remove any token characters. Done: four files, none containing a token or the real account name.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Tests first: <code>skills/setup/tests/preflight.test.mjs</code> drives <code>evaluate(facts)</code> and <code>gather(projectDir, run)</code> with a fake…</summary><p>Tests first: <code>skills/setup/tests/preflight.test.mjs</code> drives <code>evaluate(facts)</code> and <code>gather(projectDir, run)</code> with a fake <code>run</code>, one case per row of the design&#39;s Pre-flight table for pass and for fail, plus: Windows, WSL (<code>WSL_DISTRO_NAME</code>), Linux and SSH (<code>SSH_CONNECTION</code>) detection; <code>docker</code> checked only when <code>--image</code> is passed; <code>ECC_GATEGUARD=off</code> stops; output contains no environment value other than the detected location.</p></details></li>
@@ -162,7 +162,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Sonnet (<code>guidebook:implementer</code>), one agent per script. Review: main session, Opus.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m2-render-and-base-templates">M2 Render and base templates</h3><span class="ms-progress"><progress value="5" max="5">5 of 5</progress> <span>5 of 5</span></span></summary>
+<details class="milestone done"><summary><h3 id="m2-render-and-base-templates">M2 Render and base templates</h3><span class="ms-progress"><progress value="5" max="5" aria-label="M2 Render and base templates">5 of 5</progress> <span>5 of 5</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Tests first: <code>skills/setup/tests/render.test.mjs</code> fails until</summary><p><code>plan(answers, projectDir)</code> returns <code>[{path, content, action}]</code> with action <code>create</code> or <code>exists</code>; <code>write(list, projectDir)</code> creates only <code>create</code> entries, with flag <code>wx</code>; rendering twice gives identical bytes; rendering over an existing file leaves its bytes unchanged and reports <code>exists</code>; <code>.guidebook/config.json</code> is never in the list and <code>write</code> throws if asked for it in any case or slash style; a path outside <code>projectDir</code> throws; an unresolved <code>{{...}}</code> throws; a command answer containing a newline throws; commands are emitted with <code>JSON.stringify</code>; <code>.guidebook/setup.json</code> holds the answers and no key matching <code>/token|password|secret/i</code>; an <code>empty</code> project gets <code>docs/PLAN.md</code> that <code>planFacts</code> in <code>position.mjs</code> reads as milestone <code>M0 Setup</code>; an <code>adopt-node</code> project gets no plan, check script, hook, CI or changelog entry with action <code>create</code>; a new <code>node</code>, <code>python</code> or <code>go</code> project with no tests gets its one test stub, and <code>docker</code>, <code>other</code> and any project that has tests get none; <code>SECURITY.md</code> is <code>create</code> for private and for public access when missing and <code>exists</code> when present, contains no <code>@</code> character, names GitHub private vulnerability reporting when public and the repository owner when private; the rendered plan has a &quot;choose a licence&quot; task only when <code>access</code> is <code>public</code>; no <code>LICENSE</code> file is ever in the list.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary><code>skills/setup/render.mjs</code></summary><p>exports <code>plan</code> (pure) and <code>write</code>; a manifest array in the file maps each output path to template fragments and a <code>when(answers, detected)</code> function; <code>{{key}}</code> substitution only; CLI <code>node render.mjs &lt;projectDir&gt; &lt;answersFile&gt; [--write]</code> prints the list as JSON (without <code>--write</code> it is the preview and writes nothing); same error contract as <code>preflight.mjs</code>. Done: <code>render.test.mjs</code> passes for the files of the next task.</p></details></li>
@@ -175,7 +175,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Sonnet (<code>guidebook:implementer</code>). Review: main session, Opus.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m3-ci-release-dependabot-dockerfile">M3 CI, release, dependabot, Dockerfile</h3><span class="ms-progress"><progress value="5" max="5">5 of 5</progress> <span>5 of 5</span></span></summary>
+<details class="milestone done"><summary><h3 id="m3-ci-release-dependabot-dockerfile">M3 CI, release, dependabot, Dockerfile</h3><span class="ms-progress"><progress value="5" max="5" aria-label="M3 CI, release, dependabot, Dockerfile">5 of 5</progress> <span>5 of 5</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary><code>skills/setup/templates/pins.json</code></summary><p>one entry per action and image used by the templates, <code>{&quot;ref&quot;,&quot;sha&quot;,&quot;version&quot;,&quot;date&quot;}</code>, for <code>actions/checkout</code>, <code>actions/setup-node</code>, <code>astral-sh/setup-uv</code>, <code>actions/setup-go</code>, <code>github/codeql-action</code>, <code>aquasecurity/trivy-action</code>, <code>docker/setup-buildx-action</code>, <code>docker/login-action</code>, <code>docker/metadata-action</code>, <code>docker/build-push-action</code>, the <code>zricethezav/gitleaks</code> image digest, and the base image digests of <code>node:26-slim</code> and <code>python:3.12-slim</code>. Copy each SHA and version from the project-b, project-c or guidebook workflow that already pins it, confirm it with a read-only <code>gh api repos/&lt;owner&gt;/&lt;repo&gt;/commits/&lt;sha&gt;</code> call, and set <code>date</code> to the day of that check. Read the two base image digests with <code>docker buildx imagetools inspect &lt;image&gt;</code>. Never type a SHA or digest from memory. Done: every entry confirmed, none invented.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Tests first: <code>skills/setup/tests/yaml-check.mjs</code> (helper) and <code>skills/setup/tests/workflows.test.mjs</code>.</summary><p>No YAML library: the helper checks structure (no tabs; indentation in steps of two; every line is a comment, a <code>key:</code> line, a <code>- </code> item or a block scalar body; no duplicate key in one mapping; top-level <code>name</code>, <code>on</code>, <code>permissions</code>, <code>jobs</code> each once; no <code>{{</code> left). Regex checks on every rendered workflow for every preset, both access values and each target list: every <code>uses:</code> is <code>owner/repo@&lt;40 hex&gt; # &lt;version&gt;</code> and its SHA is in <code>pins.json</code>; top-level <code>permissions</code> is exactly <code>contents: read</code>; no <code>pull_request_target</code>; every <code>actions/checkout</code> step has <code>persist-credentials: false</code>; every job has <code>timeout-minutes</code>; <code>concurrency</code> has <code>cancel-in-progress: true</code>; <code>contents: write</code> and <code>packages: write</code> appear only in the job <code>publish</code>; <code>security-events: write</code> only in the job <code>codeql</code>; no <code>run:</code> line contains <code>${{ github.event</code> or <code>${{ github.head_ref</code>; private access has gitleaks and the audit job and no CodeQL or Trivy job; public access has all of them; the Trivy job exists only when <code>image</code> is yes; the install step runs the answered <code>cmdInstall</code> and is absent when it is empty; the Node audit job runs <code>npm audit --audit-level=high</code>; <code>docker</code> and <code>other</code> have no audit job; a pin in <code>pins.json</code> dated more than 183 days before today fails the test. In the same task <code>skills/setup/tests/docker.test.mjs</code>: the rendered Dockerfile for <code>node</code> and for <code>python</code> is multi-stage, has <code>FROM ...@sha256:</code> on every stage with a digest from <code>pins.json</code>, a <code>USER</code> line that is not root, a <code>HEALTHCHECK</code> line using <code>port</code> and <code>healthEndpoint</code>, and a start line from <code>startCommand</code>; render throws when <code>image</code> is yes for these presets and <code>healthEndpoint</code>, <code>startCommand</code> or <code>port</code> is empty; no Dockerfile is listed when <code>image</code> is no, when the preset is <code>go</code>, <code>docker</code> or <code>other</code>, or when the answered runtime is not the pinned one (the plan gets a Dockerfile task instead).</p></details></li>
@@ -188,7 +188,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Sonnet (<code>guidebook:implementer</code>). Review: main session, Opus; <code>ecc:security-reviewer</code> runs at M5.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m4-skill-adoption-pointers">M4 Skill, adoption, pointers</h3><span class="ms-progress"><progress value="5" max="5">5 of 5</progress> <span>5 of 5</span></span></summary>
+<details class="milestone done"><summary><h3 id="m4-skill-adoption-pointers">M4 Skill, adoption, pointers</h3><span class="ms-progress"><progress value="5" max="5" aria-label="M4 Skill, adoption, pointers">5 of 5</progress> <span>5 of 5</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary><code>skills/setup/SKILL.md</code> (frontmatter <code>name: setup</code>, a <code>description</code>, under 6,000 characters)</summary><p>the six steps of the design&#39;s Flow. Pre-flight and detect by running the two scripts; Ask from <code>questions.json</code> with the question tool, at most four per call, detected values first as recommended, groups with nothing open skipped; Preview as one table from <code>render.mjs</code> without <code>--write</code>; Write with <code>render.mjs --write</code>, then <code>.guidebook/config.json</code>, the plan and the <code>CLAUDE.md</code> block with the edit tools; when a pre-push hook was chosen, print <code>git config core.hooksPath .githooks</code> for the owner to run (setup never runs it) and confirm with <code>git config --get core.hooksPath</code>; Verify per the design&#39;s steps 1 to 5, with a first commit of README only and no licence file; main session only; done only when CI is green or the owner chose not to push. Done: <code>tests/frontmatter.test.mjs</code>, <code>tests/references.test.mjs</code> and <code>tests/no-duplicate-rules.test.mjs</code> pass.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary><code>skills/setup/adopt.md</code>, linked from <code>SKILL.md</code></summary><p>existing project path. Existing files kept and gaps listed as proposals; plan <code>conflict</code> gets a proposed conversion; <code>planPath</code> points to the existing plan; setup tasks and decisions appended only on approval; per rule file keep or retire (P1); a kept rule that loosens autonomy, GateGuard or checks is refused at Preview; re-run asks only what is missing or changed against <code>.guidebook/setup.json</code>, and after Preview approval the skill updates that file with the edit tools (<code>render.mjs</code> creates it on the first run only). Done: the same three repo-wide tests pass.</p></details></li>
@@ -201,7 +201,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Sonnet (<code>guidebook:implementer</code>) for <code>SKILL.md</code>, <code>adopt.md</code> and the pointer; Haiku (<code>guidebook:chore-runner</code>) for <code>ask-first</code>, README and CHANGELOG. Review: main session, Opus.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m5-gate">M5 Gate</h3><span class="ms-progress"><progress value="4" max="4">4 of 4</progress> <span>4 of 4</span></span></summary>
+<details class="milestone done"><summary><h3 id="m5-gate">M5 Gate</h3><span class="ms-progress"><progress value="4" max="4" aria-label="M5 Gate">4 of 4</progress> <span>4 of 4</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary><code>guidebook:gate-reviewer</code> on the whole diff from base commit <code>ac1dc85</code> to HEAD.</summary><p>Fix HIGH and CRITICAL through the failure loop; list the rest in <code>docs/specs/setup-runtime-check.md</code>.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary><code>ecc:security-reviewer</code> on the generated workflows (render every preset, both access values, into a temp folder and…</summary><p><code>ecc:security-reviewer</code> on the generated workflows (render every preset, both access values, into a temp folder and review the output) and on <code>skills/setup/preflight.mjs</code>, <code>detect.mjs</code> and <code>render.mjs</code>: injection through answers, path traversal, token permissions, secrets in output. Fix HIGH and CRITICAL.</p></details></li>
@@ -213,12 +213,12 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:security-reviewer</code>); fixes by Sonnet (<code>guidebook:implementer</code>), root causes by <code>guidebook:bug-analyst</code>.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m6-release-and-install-each-outward-step-asks-first">M6 Release and install (each outward step asks first)</h3><span class="ms-progress"><progress value="6" max="6">6 of 6</progress> <span>6 of 6</span></span></summary>
+<details class="milestone done"><summary><h3 id="m6-release-and-install-each-outward-step-asks-first">M6 Release and install (each outward step asks first)</h3><span class="ms-progress"><progress value="6" max="6" aria-label="M6 Release and install (each outward step asks first)">6 of 6</progress> <span>6 of 6</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Version <code>0.3.0</code> in <code>.claude-plugin/plugin.json</code> and <code>package.json</code></summary><p>set the release date on the <code>## 0.3.0</code> heading in <code>CHANGELOG.md</code>. Done: <code>claude plugin validate .</code> and <code>npm test</code> pass.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Push <code>feat/project-setup</code> and open a ready pull request to <code>main</code></summary><p>watch CI to green on ubuntu and windows; a red run goes back through the failure loop.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Merge the pull request after the owner approves</summary><p>watch CI on <code>main</code> to green.</p></details></li>
-<li class="task done"><input type="checkbox" disabled checked> Tag <code>guidebook--v0.3.0</code> on <code>main</code> and push the tag, only after CI is green on <code>main</code>.</li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head">Tag <code>guidebook--v0.3.0</code> on <code>main</code> and push the tag, only after CI is green on <code>main</code>.</span></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Update <code>guidebook@guidebook</code> on this PC</summary><p><code>claude plugin list</code> shows 0.3.0; a new session in a folder with no plan shows the light-mode line naming <code>guidebook:setup</code>.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Update <code>guidebook@guidebook</code> on the dev VM (<code>ssh user@devbox</code>)</summary><p>the same two checks; <code>node</code> is reachable by hooks there. Only in sessions started from an interactive shell: <code>fnm</code> is set up in <code>~/.bashrc</code>, so a session started by a one-off SSH command gets no rules.</p></details></li>
 </ul>
@@ -277,10 +277,10 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 </table></div>
 <h2 id="acceptance">Acceptance</h2>
 <ul>
-<li class="task done"><input type="checkbox" disabled checked> All tasks ticked</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>npm test</code> and <code>claude plugin validate .</code> pass on Windows and Linux</li>
-<li class="task"><input type="checkbox" disabled> Runtime check and dry runs recorded with no mismatch</li>
-<li class="task done"><input type="checkbox" disabled checked> No HIGH or CRITICAL finding open</li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head">All tasks ticked</span></li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head"><code>npm test</code> and <code>claude plugin validate .</code> pass on Windows and Linux</span></li>
+<li class="task"><input type="checkbox" disabled> <span class="head">Runtime check and dry runs recorded with no mismatch</span></li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head">No HIGH or CRITICAL finding open</span></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>CI green on <code>main</code></summary><p>tag <code>guidebook--v0.3.0</code> on that commit; both machines on 0.3.0</p></details></li>
 </ul>
 </main>
@@ -325,7 +325,11 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
   // The label and the diagrams follow the theme in force, however it changed: the button, the system setting or data-theme set from outside.
   const button = document.getElementById('theme');
   let shown = dark();
-  const label = () => { button.textContent = dark() ? 'Light' : 'Dark'; };
+  const label = () => {
+    const to = dark() ? 'Light' : 'Dark';
+    button.textContent = to;
+    button.setAttribute('aria-label', `Switch to ${to.toLowerCase()} theme`);
+  };
   const sync = () => {
     if (dark() === shown) return undefined;
     shown = dark();
@@ -345,8 +349,9 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 
   // A link to a heading inside a closed block opens the blocks around it.
   const reveal = () => {
-    const id = window.location.hash.slice(1);
-    for (let n = id ? document.getElementById(decodeURIComponent(id)) : null; n; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true;
+    let id = window.location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch (e) { /* a malformed escape: use the text as it is */ }
+    for (let n = id ? document.getElementById(id) : null; n; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true;
   };
   window.addEventListener('hashchange', reveal);
   reveal();

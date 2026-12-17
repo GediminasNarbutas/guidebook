@@ -44,7 +44,7 @@ th { background: var(--card); }
 .badge.happened { --c: var(--grey); }
 ul, ol { padding-left: 1.5rem; }
 li.task { list-style: none; margin-left: -1.25rem; display: flex; gap: .5rem; align-items: baseline; }
-li.task details { flex: 1; min-width: 0; }
+li.task details, li.task > .head { flex: 1; min-width: 0; }
 li.task.done { color: var(--muted); }
 details > summary { cursor: pointer; padding: .2rem 0; }
 details > summary > h2, details > summary > h3 { display: inline; margin: 0; border: 0; padding: 0; }
@@ -84,10 +84,10 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 </style>
 </head>
 <body>
-<div class="bar"><button type="button" id="theme" class="theme" hidden></button></div>
+<div class="bar"><button type="button" id="theme" class="theme" aria-label="Switch to dark theme" hidden></button></div>
 <main>
 <h1 id="guidebook-visibility-build-plan">Guidebook visibility: build plan</h1>
-<div class="plan-progress"><progress value="40" max="48">40 of 48</progress> <span>40 of 48 tasks done</span></div>
+<div class="plan-progress"><progress value="40" max="48" aria-label="Guidebook visibility: build plan">40 of 48</progress> <span>40 of 48 tasks done</span></div>
 <blockquote>
 <p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-10-visibility-design.md</code> · approved by owner 2026-12-10</p>
 </blockquote>
@@ -121,16 +121,16 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <div class="tablewrap"><table>
 <thead><tr><th>Category</th><th>Source</th><th>Pattern</th></tr></thead>
 <tbody>
-<tr><td>Project root, config, plan position</td><td data-label="Source"><code>skills/context-keeper/position.mjs</code> (<code>findProjectRoot</code>, <code>readConfig</code>, <code>planFacts</code>, <code>mode</code>)</td><td data-label="Pattern">Walk up to <code>.git</code>; parse JSON in <code>try</code>; fall back to defaults; never throw</td></tr>
-<tr><td>Git calls</td><td data-label="Source"><code>skills/context-keeper/position.mjs</code> (<code>git</code>), <code>skills/autonomy/guard.mjs</code> (<code>gitContext</code>)</td><td data-label="Pattern"><code>execFileSync</code> with an argument array, a timeout, <code>windowsHide: true</code>, stderr ignored; <code>null</code> on failure</td></tr>
-<tr><td>Script entry</td><td data-label="Source"><code>skills/standing-rules/inject.mjs</code></td><td data-label="Pattern">Exported pure functions; <code>main(argv)</code> runs only when the file is the entry point</td></tr>
-<tr><td>Fixtures</td><td data-label="Source"><code>skills/setup/tests/fixtures.mjs</code></td><td data-label="Pattern">Projects built in <code>os.tmpdir()</code> by <code>write(root, rel, text)</code> and <code>makeProject(kind)</code>; no fixture tree in the repo</td></tr>
-<tr><td>Pins</td><td data-label="Source"><code>skills/setup/templates/pins.json</code>, the stale-pin case in <code>skills/setup/tests/workflows.test.mjs</code></td><td data-label="Pattern">A value copied from its source, never typed from memory; a pin over 183 days old fails</td></tr>
-<tr><td>Repo-wide tests</td><td data-label="Source"><code>tests/frontmatter.test.mjs</code>, <code>tests/references.test.mjs</code>, <code>tests/no-duplicate-rules.test.mjs</code>, <code>tests/hooks.test.mjs</code></td><td data-label="Pattern">A new skill is picked up automatically; <code>SKILL.md</code> under 6,000 characters; every <code>guidebook:</code> name resolves; every hook entry is asserted</td></tr>
+<tr><td>Project root, config, plan position</td><td><code>skills/context-keeper/position.mjs</code> (<code>findProjectRoot</code>, <code>readConfig</code>, <code>planFacts</code>, <code>mode</code>)</td><td>Walk up to <code>.git</code>; parse JSON in <code>try</code>; fall back to defaults; never throw</td></tr>
+<tr><td>Git calls</td><td><code>skills/context-keeper/position.mjs</code> (<code>git</code>), <code>skills/autonomy/guard.mjs</code> (<code>gitContext</code>)</td><td><code>execFileSync</code> with an argument array, a timeout, <code>windowsHide: true</code>, stderr ignored; <code>null</code> on failure</td></tr>
+<tr><td>Script entry</td><td><code>skills/standing-rules/inject.mjs</code></td><td>Exported pure functions; <code>main(argv)</code> runs only when the file is the entry point</td></tr>
+<tr><td>Fixtures</td><td><code>skills/setup/tests/fixtures.mjs</code></td><td>Projects built in <code>os.tmpdir()</code> by <code>write(root, rel, text)</code> and <code>makeProject(kind)</code>; no fixture tree in the repo</td></tr>
+<tr><td>Pins</td><td><code>skills/setup/templates/pins.json</code>, the stale-pin case in <code>skills/setup/tests/workflows.test.mjs</code></td><td>A value copied from its source, never typed from memory; a pin over 183 days old fails</td></tr>
+<tr><td>Repo-wide tests</td><td><code>tests/frontmatter.test.mjs</code>, <code>tests/references.test.mjs</code>, <code>tests/no-duplicate-rules.test.mjs</code>, <code>tests/hooks.test.mjs</code></td><td>A new skill is picked up automatically; <code>SKILL.md</code> under 6,000 characters; every <code>guidebook:</code> name resolves; every hook entry is asserted</td></tr>
 </tbody>
 </table></div>
 <h2 id="tasks">Tasks</h2>
-<details class="milestone done"><summary><h3 id="m0-config-tool-checks-fixtures-pins-state-shapes">M0 Config, tool checks, fixtures, pins, state shapes</h3><span class="ms-progress"><progress value="4" max="4">4 of 4</progress> <span>4 of 4</span></span></summary>
+<details class="milestone done"><summary><h3 id="m0-config-tool-checks-fixtures-pins-state-shapes">M0 Config, tool checks, fixtures, pins, state shapes</h3><span class="ms-progress"><progress value="4" max="4" aria-label="M0 Config, tool checks, fixtures, pins, state shapes">4 of 4</progress> <span>4 of 4</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Owner approves pointing the plan setting at this plan.</summary><p>Owner approves at the guard prompt: the main session writes guidebook&#39;s <code>.guidebook/config.json</code> with <code>planPath</code> set to <code>docs/plans/visibility.plan.md</code> (decision 9). Done: <code>mode()</code> in <code>skills/context-keeper/position.mjs</code> returns full for this repository and the position block names this plan.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Check what the artifact tool can do.</summary><p>Artifact tool checks, recorded in a new <code>docs/specs/visibility-runtime-check.md</code>. Asks first: each check publishes a private throwaway page. Desktop <code>mcp__claude-artifacts__*</code> tools (after <code>guide</code>): the main session. Built-in Artifact tool: the main session runs a terminal <code>claude -p</code> session on this PC; if that cannot answer, the owner runs it (owner step). Per tool: does publish take a file path; can the published version and page be read back; what is the size limit; is a republish with a stale base version refused. Done: four answers per tool, each observed, or marked unknown with what was tried; a limit under 500 KB is recorded as the P12 cap; the test pages are named to the owner in chat for deletion and no slug or address is written to a file.</p></details></li>
@@ -142,7 +142,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: the owner approves the config write and each test publish; Opus main session runs the tool checks; Sonnet (<code>guidebook:implementer</code>) for tests and code. Review: main session, Opus, reads the diff.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m1-harness-map-credential-check">M1 Harness map, credential check</h3><span class="ms-progress"><progress value="3" max="3">3 of 3</progress> <span>3 of 3</span></span></summary>
+<details class="milestone done"><summary><h3 id="m1-harness-map-credential-check">M1 Harness map, credential check</h3><span class="ms-progress"><progress value="3" max="3" aria-label="M1 Harness map, credential check">3 of 3</progress> <span>3 of 3</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Tests for the credential check and the map.</summary><p>Tests first: <code>skills/visibility/tests/credential.test.mjs</code>: <code>textHash</code> gives one hash for the same text with CRLF, with LF and with a BOM; <code>findCredential(text)</code> hits a GitHub token, an AWS access key id, a private key header, an <code>sk-</code> style key and a <code>password</code>, <code>token</code> or <code>secret</code> assignment with a quoted value, and misses the plain words, a 40-character commit SHA, a <code>sha256:</code> digest and a <code>sha384-</code> integrity value; a hit returns <code>{kind, line}</code> and never the value. <code>skills/visibility/tests/map.test.mjs</code>: same inputs give identical bytes; no date; LF only; the eight sections of the design&#39;s map table in order; one rules row per rule in <code>skills/standing-rules/core.md</code>; concept counts equal the files on disk; the blockquote holds project, mode, autonomy level, plugin version and input hash; the autonomy table has only this project&#39;s level; the gaps table lists a missing config key; a credential in the config or the <code>CLAUDE.md</code> block stops the run, names kind and line, echoes no value and writes nothing; in light mode nothing is written without <code>--force</code>.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Build the text hash and the credential finder.</summary><p><code>skills/visibility/status.mjs</code>: add <code>textHash</code> (BOM stripped, CRLF to LF, SHA-256) and <code>findCredential</code>. Done: <code>credential.test.mjs</code> passes.</p></details></li>
@@ -153,7 +153,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Sonnet (<code>guidebook:implementer</code>). Review: main session, Opus.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m2-plan-pages">M2 Plan pages</h3><span class="ms-progress"><progress value="2" max="2">2 of 2</progress> <span>2 of 2</span></span></summary>
+<details class="milestone done"><summary><h3 id="m2-plan-pages">M2 Plan pages</h3><span class="ms-progress"><progress value="2" max="2" aria-label="M2 Plan pages">2 of 2</progress> <span>2 of 2</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Tests for the plan page generator.</summary><p>Tests first: <code>skills/visibility/tests/page.test.mjs</code>: each construct of the design&#39;s converter list renders (headings, blockquotes, lists, task lines, tables, code fences, inline code, bold, links); markup in plan text and inside a code fence is escaped; a <code>mermaid</code> fence keeps its source as the fallback and the page loads only the pinned URL with its integrity value; progress per milestone and for the plan equals the checkbox counts; milestone state is done, current or waiting; decisions render as dated cards; <code>&lt;title&gt;</code> comes first, then the <code>claude:search</code> meta, under 600 characters; the hash meta equals <code>textHash</code> of the plan; no address outside the pinned CDN; CRLF input gives LF output; same input gives identical bytes; a page over 500 KB (or the lower M0 limit) is not written; a credential hit is not written and not echoed; in light mode nothing is written without <code>--force</code>; <code>plans(projectDir)</code> lists the <code>planPath</code> file and every <code>docs/plans/*.plan.md</code> once each.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Build the plan page generator.</summary><p><code>skills/visibility/page.mjs</code> and <code>skills/visibility/templates/page.html.tmpl</code>: exported <code>render(markdown, pin)</code> and <code>plans(projectDir)</code>; CLI <code>node page.mjs &lt;projectDir&gt; [plan] [--force]</code> writes the page next to each plan and prints <code>[{&quot;path&quot;,&quot;action&quot;}]</code>; same error contract as <code>map.mjs</code>. Done: <code>page.test.mjs</code> passes.</p></details></li>
@@ -163,7 +163,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Sonnet (<code>guidebook:implementer</code>). Review: main session, Opus.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m3-status-notices-publishing-procedure">M3 Status, notices, publishing procedure</h3><span class="ms-progress"><progress value="5" max="5">5 of 5</progress> <span>5 of 5</span></span></summary>
+<details class="milestone done"><summary><h3 id="m3-status-notices-publishing-procedure">M3 Status, notices, publishing procedure</h3><span class="ms-progress"><progress value="5" max="5" aria-label="M3 Status, notices, publishing procedure">5 of 5</progress> <span>5 of 5</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Record the tool-use hook contract.</summary><p><code>docs/specs/hook-contracts.md</code>: a <code>## PostToolUse</code> section with the input fields, the output that adds context and the source URL from the current Claude Code docs; the <code>hooks/hooks.json</code> section names the two new entries. Done: the contract has a URL or is marked unsupported with the fallback (the SessionStart notice alone).</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Tests for the page status check.</summary><p>Tests first: <code>skills/visibility/tests/status.test.mjs</code>: each of the five states, tested in the design&#39;s table order; <code>behind</code> compares with <code>git show &lt;default branch&gt;:&lt;plan&gt;</code>; the map is out of date only when its input hash differs and the installed plugin is not older than the recorded one (P4); the notice is at most 300 characters, empty when everything is current and empty in light mode; the hook path calls git zero times for a command without <code>git commit</code>, calls <code>git diff-tree</code> exactly once and stays silent for a commit that touches no plan file, and reminds, naming the plan, only when a touched plan&#39;s page is stale; malformed input exits 0 with no output; <code>published &lt;plan&gt; &lt;version&gt;</code> writes the version and the page&#39;s hash to the per-machine file.</p></details></li>
@@ -176,7 +176,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Sonnet (<code>guidebook:implementer</code>), one task at a time. Review: main session, Opus.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m4-control-panel">M4 Control panel</h3><span class="ms-progress"><progress value="2" max="2">2 of 2</progress> <span>2 of 2</span></span></summary>
+<details class="milestone done"><summary><h3 id="m4-control-panel">M4 Control panel</h3><span class="ms-progress"><progress value="2" max="2" aria-label="M4 Control panel">2 of 2</progress> <span>2 of 2</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Tests for the local project panel.</summary><p>Tests first: <code>skills/visibility/tests/panel.test.mjs</code>: state from <code>two-worktrees</code> holds, per worktree, path, branch, clean or dirty, ahead and behind, plan position equal to <code>planFacts</code> in <code>position.mjs</code>, the differs flag, artifact state with its address, and rule sync same or differs for the <code>CLAUDE.md</code> block and the config; the map&#39;s recorded plugin version and the installed guidebook and ECC versions each appear once; state from the <code>light</code> fixture is served with 200; <code>gh</code> absent or logged out gives empty pull requests and CI with a reason and no error; every <code>gh</code> call is one of a fixed read-only list (<code>auth status</code>, <code>pr list --json</code>, <code>run list --json</code>); <code>gh</code> answers are reused for 60 seconds (injected clock); <code>Host</code> <code>127.0.0.1:4519</code>, <code>localhost:9999</code> and <code>[::1]:1</code> pass; <code>Origin</code> <code>http://127.0.0.1:4519</code> and <code>http://localhost:9999</code> pass; a missing <code>Host</code>, <code>evil.example</code> and <code>127.0.0.1.evil.example</code> get 403; a foreign <code>Origin</code> gets 403; POST, PUT, DELETE and OPTIONS get 405; a branch name and a pull request title with markup are escaped; the content security policy names no other host; the server listens on 127.0.0.1 only; a taken port moves to the next free one; it exits after 30 minutes without a request (injected clock); the page script asks for state every 5 seconds (injected clock) and stops asking on <code>visibilitychange</code>; every command reaches the injected <code>run</code> as an argument array; the state holds no environment value and no remote address.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Build the local project panel.</summary><p><code>skills/visibility/panel.mjs</code> and <code>skills/visibility/templates/panel.html.tmpl</code>: exported <code>state(projectDir, run, now)</code> and <code>serve(projectDir, options)</code>; CLI <code>node panel.mjs &lt;projectDir&gt; [--port &lt;n&gt;]</code> prints <code>{&quot;url&quot;}</code>, default port 4519. Done: <code>panel.test.mjs</code> passes.</p></details></li>
@@ -186,7 +186,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Sonnet (<code>guidebook:implementer</code>). Review: main session, Opus; <code>ecc:security-reviewer</code> runs at M6.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m5-skill-gate-line-ecc-map-row-docs">M5 Skill, gate line, ECC map row, docs</h3><span class="ms-progress"><progress value="4" max="4">4 of 4</progress> <span>4 of 4</span></span></summary>
+<details class="milestone done"><summary><h3 id="m5-skill-gate-line-ecc-map-row-docs">M5 Skill, gate line, ECC map row, docs</h3><span class="ms-progress"><progress value="4" max="4" aria-label="M5 Skill, gate line, ECC map row, docs">4 of 4</progress> <span>4 of 4</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Finish the visibility skill.</summary><p><code>skills/visibility/SKILL.md</code> completed, under 6,000 characters: Map (when to regenerate, P4), Pages (the committing agent runs <code>page.mjs</code> and commits plan and page together), Panel (start on request, give the address, port forwarding on the dev VM), Sync (merge the default branch into the branch on request), full mode or on the owner&#39;s request (P10). Done: the three repo-wide tests pass.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Update the ECC map and the workflow skill.</summary><p>P9: <code>skills/ecc-map/SKILL.md</code> drops the plan canvas row; <code>skills/workflow/SKILL.md</code> gains gate point 6 (pages current before the merge, artifact published after it or shown behind) and one briefing line (a plan commit carries its page), and its heading becomes <code>## The gate (six points, all required)</code>; &quot;five-point gate&quot; becomes &quot;six-point gate&quot; in <code>docs/specs/2026-12-09-core-design.html</code>; <code>docs/specs/2026-12-09-core-design.md</code> drops <code>ecc:plan-canvas</code> from the ECC map paragraph and its non-goals line for piece 3 names the visibility design. Done: the gate list has six numbered points, grep finds no &quot;five points&quot; or &quot;five-point&quot; in the repo, and <code>npm test</code> is green (the repo-wide tests hold <code>skills/workflow/SKILL.md</code> under 6,000 characters).</p></details></li>
@@ -198,7 +198,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Sonnet (<code>guidebook:implementer</code>) for <code>SKILL.md</code> and P9; Haiku (<code>guidebook:chore-runner</code>) for README and CHANGELOG. Review: main session, Opus.</p>
 </details>
 </details>
-<details class="milestone current" open><summary><h3 id="m5b-pings-and-time-limits">M5b Pings and time limits</h3><span class="ms-progress"><progress value="6" max="7">6 of 7</progress> <span>6 of 7</span></span></summary>
+<details class="milestone current" open><summary><h3 id="m5b-pings-and-time-limits">M5b Pings and time limits</h3><span class="ms-progress"><progress value="6" max="7" aria-label="M5b Pings and time limits">6 of 7</progress> <span>6 of 7</span></span></summary>
 <p>Design: part 5 of <code>docs/specs/2026-12-10-visibility-design.md</code>. Decisions 14 to 18.</p>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Tests for the waiting-ping hook.</summary><p>Tests first (hook). New <code>skills/visibility/tests/ping.test.mjs</code>, against an exported <code>ping(input, {platform, spawn, env})</code> that returns the stdout string, and <code>enabled(projectDir)</code>: for each of <code>permission_prompt</code>, <code>idle_prompt</code>, <code>elicitation_dialog</code>, <code>elicitation_url_dialog</code>, <code>agent_needs_input</code> the output is exactly <code>{&quot;terminalSequence&quot;:&quot;\u0007&quot;}</code>; on <code>win32</code> the injected <code>spawn</code> is called once with <code>powershell.exe</code>, a fixed argument array (<code>-NoProfile</code>, <code>-NonInteractive</code>, <code>-WindowStyle Hidden</code>, <code>-Command</code>, a fixed script) that is byte-identical for any message, options <code>detached: true</code>, <code>windowsHide: true</code>, <code>stdio: &#39;ignore&#39;</code>, and the child is unref&#39;d; the text travels only in the child&#39;s environment as <code>GUIDEBOOK_PING_TEXT</code> and the title as <code>GUIDEBOOK_PING_TITLE</code> equal to <code>guidebook</code>; the text is <code>message</code> with control characters removed (newline, tab, ESC, BEL among them) and cut to 120 characters; a missing or empty <code>message</code> gives the <code>notification_type</code> as text; on <code>linux</code> and <code>darwin</code> <code>spawn</code> is never called and the bell is still printed; any other <code>notification_type</code>, or none, gives empty output and no spawn; <code>ping: false</code> in <code>.guidebook/config.json</code> (found from the input&#39;s <code>cwd</code> by <code>findProjectRoot</code> in <code>skills/context-keeper/position.mjs</code>) gives empty output and no spawn; a missing or malformed config, or a <code>ping</code> value that is not <code>false</code>, is on; a <code>spawn</code> that throws still prints the bell; the source of <code>ping.mjs</code> imports no <code>http</code>, <code>https</code>, <code>net</code>, <code>dgram</code> or <code>dns</code> module and calls no <code>fetch</code>. CLI, spawned for real with <code>ping: false</code> and with malformed, empty and non-object stdin only (no real toast in a test run): exit 0, empty stdout. Change <code>tests/hooks.test.mjs</code>: the event set gains <code>Notification</code>; eight commands; <code>Notification</code> has one group, one command ending <code>visibility/ping.mjs&quot;</code>, matcher exactly <code>permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input</code>, timeout 10; the description assertion stays. Done: <code>ping.test.mjs</code> fails on the missing module and <code>tests/hooks.test.mjs</code> fails only on the missing entry and script.</p></details></li>
@@ -214,7 +214,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Sonnet (<code>guidebook:implementer</code>) for tests, <code>ping.mjs</code>, hooks, rule and skill text; Haiku (<code>guidebook:chore-runner</code>) for the two doc-only tasks; Opus main session runs the runtime check with the owner. Review: main session, Opus, reads every diff; reviewers at M6.</p>
 </details>
 </details>
-<details class="milestone waiting"><summary><h3 id="m6-gate">M6 Gate</h3><span class="ms-progress"><progress value="6" max="7">6 of 7</progress> <span>6 of 7</span></span></summary>
+<details class="milestone waiting"><summary><h3 id="m6-gate">M6 Gate</h3><span class="ms-progress"><progress value="6" max="7" aria-label="M6 Gate">6 of 7</progress> <span>6 of 7</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Engineer review of the whole branch.</summary><p><code>guidebook:gate-reviewer</code> on the whole diff from base commit <code>d34811e</code> to HEAD. Fix HIGH and CRITICAL through the failure loop; list the rest in <code>docs/specs/visibility-runtime-check.md</code>.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Security review of the panel and the hooks.</summary><p><code>ecc:security-reviewer</code> on <code>skills/visibility/panel.mjs</code>, its template, the hook path of <code>status.mjs</code> and the first-push change in <code>skills/autonomy/guard.mjs</code>: host and origin checks, methods, command spawning, escaping, content security policy, anything secret in the state or the notice. Fix HIGH and CRITICAL.</p></details></li>
@@ -229,7 +229,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:security-reviewer</code>); fixes by Sonnet (<code>guidebook:implementer</code>), root causes by <code>guidebook:bug-analyst</code>; the owner approves the test publish and the early push and confirms the dev VM page.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m7-release-and-install-each-outward-step-asks-first">M7 Release and install (each outward step asks first)</h3><span class="ms-progress"><progress value="8" max="8">8 of 8</progress> <span>8 of 8</span></span></summary>
+<details class="milestone done"><summary><h3 id="m7-release-and-install-each-outward-step-asks-first">M7 Release and install (each outward step asks first)</h3><span class="ms-progress"><progress value="8" max="8" aria-label="M7 Release and install (each outward step asks first)">8 of 8</progress> <span>8 of 8</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Set the version to 0.4.0.</summary><p>Version <code>0.4.0</code> in <code>.claude-plugin/plugin.json</code> and <code>package.json</code>; set the release date on the <code>## 0.4.0</code> heading in <code>CHANGELOG.md</code>. Done: <code>claude plugin validate .</code> and <code>npm test</code> pass.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Push the branch and open the pull request.</summary><p>Push the remaining commits of the branch and open a ready pull request to <code>main</code>; watch CI to green on ubuntu and windows; a red run goes back through the failure loop.</p></details></li>
@@ -305,12 +305,12 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 </table></div>
 <h2 id="acceptance">Acceptance</h2>
 <ul>
-<li class="task"><input type="checkbox" disabled> All tasks ticked</li>
-<li class="task"><input type="checkbox" disabled> <code>npm test</code> and <code>claude plugin validate .</code> pass on Windows and Linux</li>
-<li class="task"><input type="checkbox" disabled> Runtime checks, the test publish and the catch-up check recorded with no mismatch</li>
-<li class="task"><input type="checkbox" disabled> No HIGH or CRITICAL finding open</li>
+<li class="task"><input type="checkbox" disabled> <span class="head">All tasks ticked</span></li>
+<li class="task"><input type="checkbox" disabled> <span class="head"><code>npm test</code> and <code>claude plugin validate .</code> pass on Windows and Linux</span></li>
+<li class="task"><input type="checkbox" disabled> <span class="head">Runtime checks, the test publish and the catch-up check recorded with no mismatch</span></li>
+<li class="task"><input type="checkbox" disabled> <span class="head">No HIGH or CRITICAL finding open</span></li>
 <li class="task"><input type="checkbox" disabled> <details><summary>CI green on <code>main</code></summary><p>tag <code>guidebook--v0.4.0</code> on that commit; both machines on 0.4.0</p></details></li>
-<li class="task"><input type="checkbox" disabled> The harness map artifact is published from <code>main</code> and its slug is on <code>main</code></li>
+<li class="task"><input type="checkbox" disabled> <span class="head">The harness map artifact is published from <code>main</code> and its slug is on <code>main</code></span></li>
 </ul>
 <h2 id="catch-up-check">Catch-up check</h2>
 <p>This line was added from the dev VM, which has no artifact tool, to check that the panel on the Windows PC reports the plan as not current.</p>
@@ -356,7 +356,11 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
   // The label and the diagrams follow the theme in force, however it changed: the button, the system setting or data-theme set from outside.
   const button = document.getElementById('theme');
   let shown = dark();
-  const label = () => { button.textContent = dark() ? 'Light' : 'Dark'; };
+  const label = () => {
+    const to = dark() ? 'Light' : 'Dark';
+    button.textContent = to;
+    button.setAttribute('aria-label', `Switch to ${to.toLowerCase()} theme`);
+  };
   const sync = () => {
     if (dark() === shown) return undefined;
     shown = dark();
@@ -376,8 +380,9 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 
   // A link to a heading inside a closed block opens the blocks around it.
   const reveal = () => {
-    const id = window.location.hash.slice(1);
-    for (let n = id ? document.getElementById(decodeURIComponent(id)) : null; n; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true;
+    let id = window.location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch (e) { /* a malformed escape: use the text as it is */ }
+    for (let n = id ? document.getElementById(id) : null; n; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true;
   };
   window.addEventListener('hashchange', reveal);
   reveal();

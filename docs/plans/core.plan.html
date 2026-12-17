@@ -44,7 +44,7 @@ th { background: var(--card); }
 .badge.happened { --c: var(--grey); }
 ul, ol { padding-left: 1.5rem; }
 li.task { list-style: none; margin-left: -1.25rem; display: flex; gap: .5rem; align-items: baseline; }
-li.task details { flex: 1; min-width: 0; }
+li.task details, li.task > .head { flex: 1; min-width: 0; }
 li.task.done { color: var(--muted); }
 details > summary { cursor: pointer; padding: .2rem 0; }
 details > summary > h2, details > summary > h3 { display: inline; margin: 0; border: 0; padding: 0; }
@@ -84,10 +84,10 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 </style>
 </head>
 <body>
-<div class="bar"><button type="button" id="theme" class="theme" hidden></button></div>
+<div class="bar"><button type="button" id="theme" class="theme" aria-label="Switch to dark theme" hidden></button></div>
 <main>
 <h1 id="guidebook-core-build-plan">Guidebook core: build plan</h1>
-<div class="plan-progress"><progress value="24" max="28">24 of 28</progress> <span>24 of 28 tasks done</span></div>
+<div class="plan-progress"><progress value="24" max="28" aria-label="Guidebook core: build plan">24 of 28</progress> <span>24 of 28 tasks done</span></div>
 <blockquote>
 <p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-09-core-design.md</code> · approved by owner 2026-12-09</p>
 </blockquote>
@@ -118,15 +118,15 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <div class="tablewrap"><table>
 <thead><tr><th>Category</th><th>Source</th><th>Pattern</th></tr></thead>
 <tbody>
-<tr><td>Agent bodies</td><td data-label="Source">project-a <code>.claude/agents/*.md</code></td><td data-label="Pattern">Frontmatter with model and tools; short ordered duties; explicit &quot;never&quot; list</td></tr>
-<tr><td>Workflow rules</td><td data-label="Source">project-a <code>.claude/rules/workflow.md</code> (m69 wins over main)</td><td data-label="Pattern">Resume, gate, blocker, briefing, time budgets</td></tr>
-<tr><td>Deny list</td><td data-label="Source">project-b <code>.claude/settings.json</code></td><td data-label="Pattern">Commands that are always blocked</td></tr>
-<tr><td>Hook scripts</td><td data-label="Source">ECC <code>hooks/</code> in the installed plugin</td><td data-label="Pattern">Node, JSON on stdin, JSON on stdout, exit 0 on internal error</td></tr>
-<tr><td>Tests</td><td data-label="Source">none in sources for hooks</td><td data-label="Pattern"><code>node --test</code>, fixtures beside the feature</td></tr>
+<tr><td>Agent bodies</td><td>project-a <code>.claude/agents/*.md</code></td><td>Frontmatter with model and tools; short ordered duties; explicit &quot;never&quot; list</td></tr>
+<tr><td>Workflow rules</td><td>project-a <code>.claude/rules/workflow.md</code> (m69 wins over main)</td><td>Resume, gate, blocker, briefing, time budgets</td></tr>
+<tr><td>Deny list</td><td>project-b <code>.claude/settings.json</code></td><td>Commands that are always blocked</td></tr>
+<tr><td>Hook scripts</td><td>ECC <code>hooks/</code> in the installed plugin</td><td>Node, JSON on stdin, JSON on stdout, exit 0 on internal error</td></tr>
+<tr><td>Tests</td><td>none in sources for hooks</td><td><code>node --test</code>, fixtures beside the feature</td></tr>
 </tbody>
 </table></div>
 <h2 id="tasks">Tasks</h2>
-<details class="milestone done"><summary><h3 id="m0-skeleton-and-hook-contracts">M0 Skeleton and hook contracts</h3><span class="ms-progress"><progress value="6" max="6">6 of 6</progress> <span>6 of 6</span></span></summary>
+<details class="milestone done"><summary><h3 id="m0-skeleton-and-hook-contracts">M0 Skeleton and hook contracts</h3><span class="ms-progress"><progress value="6" max="6" aria-label="M0 Skeleton and hook contracts">6 of 6</progress> <span>6 of 6</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary><code>git init -b main</code></summary><p><code>.gitignore</code>; commit the design and this plan.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary><code>.claude-plugin/plugin.json</code> (name, version <code>0.1.0</code>, dependency on <code>ecc</code> <code>^2.2.0</code>) and <code>marketplace.json</code> (plugin…</summary><p><code>.claude-plugin/plugin.json</code> (name, version <code>0.1.0</code>, dependency on <code>ecc</code> <code>^2.2.0</code>) and <code>marketplace.json</code> (plugin source <code>./</code>, cross-marketplace allowlist for <code>ecc</code>).</p></details></li>
@@ -140,19 +140,19 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Haiku for files; claude-code-guide agent for contracts.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m1-rules-and-position">M1 Rules and position</h3><span class="ms-progress"><progress value="4" max="4">4 of 4</progress> <span>4 of 4</span></span></summary>
+<details class="milestone done"><summary><h3 id="m1-rules-and-position">M1 Rules and position</h3><span class="ms-progress"><progress value="4" max="4" aria-label="M1 Rules and position">4 of 4</progress> <span>4 of 4</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Tests first: size caps, tag validity, full and light mode, each SessionStart source, SubagentStart subset, position…</summary><p>Tests first: size caps, tag validity, full and light mode, each SessionStart source, SubagentStart subset, position from fixture plans (no plan, all ticked, mid-milestone, dirty tree).</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary><code>skills/standing-rules/core.md</code></summary><p>the 14 rules, tagged, each pointing to its skill.</p></details></li>
-<li class="task done"><input type="checkbox" disabled checked> <code>skills/standing-rules/inject.mjs</code> and <code>skills/context-keeper/position.mjs</code>.</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>skills/context-keeper/SKILL.md</code>.</li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head"><code>skills/standing-rules/inject.mjs</code> and <code>skills/context-keeper/position.mjs</code>.</span></li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head"><code>skills/context-keeper/SKILL.md</code>.</span></li>
 </ul>
 <details class="fold"><summary>Acceptance and roles</summary>
 <p>Acceptance: tests green on Windows; rules at or under 7,000 characters; rules plus largest position block under 9,500.</p>
 <p>Roles: Sonnet.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m2-autonomy-guard">M2 Autonomy guard</h3><span class="ms-progress"><progress value="2" max="2">2 of 2</progress> <span>2 of 2</span></span></summary>
+<details class="milestone done"><summary><h3 id="m2-autonomy-guard">M2 Autonomy guard</h3><span class="ms-progress"><progress value="2" max="2" aria-label="M2 Autonomy guard">2 of 2</progress> <span>2 of 2</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Tests first: a command table per level (<code>ask</code>, <code>push</code>, <code>merge</code>), covering git and gh forms, PowerShell and Bash…</summary><p>Tests first: a command table per level (<code>ask</code>, <code>push</code>, <code>merge</code>), covering git and gh forms, PowerShell and Bash quoting, chained commands, default-branch detection, missing or malformed config.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary><code>skills/autonomy/guard.mjs</code></summary><p><code>skills/autonomy/SKILL.md</code>.</p></details></li>
@@ -162,19 +162,19 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Sonnet; <code>ecc:security-reviewer</code> on Opus.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m3-agents-and-skills">M3 Agents and skills</h3><span class="ms-progress"><progress value="4" max="4">4 of 4</progress> <span>4 of 4</span></span></summary>
+<details class="milestone done"><summary><h3 id="m3-agents-and-skills">M3 Agents and skills</h3><span class="ms-progress"><progress value="4" max="4" aria-label="M3 Agents and skills">4 of 4</progress> <span>4 of 4</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Tests first (<code>tests/</code>)</summary><p>agent and skill frontmatter valid; every <code>guidebook:</code> and <code>ecc:</code> name resolves; no rule sentence appears in two files.</p></details></li>
-<li class="task done"><input type="checkbox" disabled checked> <code>agents/</code>: planner, implementer, chore-runner, gate-reviewer, bug-analyst.</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>skills/workflow</code>, <code>skills/model-routing</code>, <code>skills/ask-first</code>, <code>skills/ecc-map</code>.</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>skills/ponytail</code>: project-a copy without its project section, compared with upstream v5.3.3, with the MIT licence text.</li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head"><code>agents/</code>: planner, implementer, chore-runner, gate-reviewer, bug-analyst.</span></li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head"><code>skills/workflow</code>, <code>skills/model-routing</code>, <code>skills/ask-first</code>, <code>skills/ecc-map</code>.</span></li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head"><code>skills/ponytail</code>: project-a copy without its project section, compared with upstream v5.3.3, with the MIT licence text.</span></li>
 </ul>
 <details class="fold"><summary>Acceptance and roles</summary>
 <p>Acceptance: tests green; ECC names checked against the installed ECC 2.2.3.</p>
 <p>Roles: Sonnet for agents and skills; Haiku for the ponytail copy.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m4-gate">M4 Gate</h3><span class="ms-progress"><progress value="3" max="3">3 of 3</progress> <span>3 of 3</span></span></summary>
+<details class="milestone done"><summary><h3 id="m4-gate">M4 Gate</h3><span class="ms-progress"><progress value="3" max="3" aria-label="M4 Gate">3 of 3</progress> <span>3 of 3</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary><code>ecc:code-reviewer</code> on the whole diff, on Opus.</summary><p>Fix HIGH and CRITICAL; list the rest.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Runtime check in a scratch project with the plugin loaded</summary><p>rules present; five agents listed; a subagent receives the <code>all</code> rules; <code>git push</code> raises the permission prompt at level <code>ask</code>; force-push is blocked; position block correct after <code>/compact</code>. Record expected against actual in <code>docs/specs/core-runtime-check.md</code>.</p></details></li>
@@ -185,15 +185,15 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>Roles: Opus.</p>
 </details>
 </details>
-<details class="milestone done"><summary><h3 id="m5-publish-and-install-each-step-asks-first">M5 Publish and install (each step asks first)</h3><span class="ms-progress"><progress value="4" max="4">4 of 4</progress> <span>4 of 4</span></span></summary>
+<details class="milestone done"><summary><h3 id="m5-publish-and-install-each-step-asks-first">M5 Publish and install (each step asks first)</h3><span class="ms-progress"><progress value="4" max="4" aria-label="M5 Publish and install (each step asks first)">4 of 4</progress> <span>4 of 4</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Create private GitHub repo <code>guidebook</code></summary><p>push <code>main</code> and the tag.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Install <code>guidebook@guidebook</code> at user level on this PC</summary><p>repeat the runtime check once.</p></details></li>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Install on the dev VM</summary><p>confirm <code>node</code> is reachable by hooks there.</p></details></li>
-<li class="task done"><input type="checkbox" disabled checked> Owner switches superpowers off.</li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head">Owner switches superpowers off.</span></li>
 </ul>
 </details>
-<details class="milestone done"><summary><h3 id="m6-finish-the-goal">M6 Finish the goal</h3><span class="ms-progress"><progress value="1" max="1">1 of 1</progress> <span>1 of 1</span></span></summary>
+<details class="milestone done"><summary><h3 id="m6-finish-the-goal">M6 Finish the goal</h3><span class="ms-progress"><progress value="1" max="1" aria-label="M6 Finish the goal">1 of 1</progress> <span>1 of 1</span></span></summary>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> <details><summary>Rule 15 and the failure loop in <code>guidebook:workflow</code></summary><p>no stop on a failing check, red CI or review finding.</p></details></li>
 </ul>
@@ -219,10 +219,10 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 </table></div>
 <h2 id="acceptance">Acceptance</h2>
 <ul>
-<li class="task"><input type="checkbox" disabled> All tasks ticked</li>
-<li class="task"><input type="checkbox" disabled> <code>npm test</code> and <code>claude plugin validate .</code> pass</li>
-<li class="task"><input type="checkbox" disabled> Runtime check recorded with no mismatch</li>
-<li class="task"><input type="checkbox" disabled> No HIGH or CRITICAL finding open</li>
+<li class="task"><input type="checkbox" disabled> <span class="head">All tasks ticked</span></li>
+<li class="task"><input type="checkbox" disabled> <span class="head"><code>npm test</code> and <code>claude plugin validate .</code> pass</span></li>
+<li class="task"><input type="checkbox" disabled> <span class="head">Runtime check recorded with no mismatch</span></li>
+<li class="task"><input type="checkbox" disabled> <span class="head">No HIGH or CRITICAL finding open</span></li>
 </ul>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js" integrity="sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2" crossorigin="anonymous"></script>
@@ -266,7 +266,11 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
   // The label and the diagrams follow the theme in force, however it changed: the button, the system setting or data-theme set from outside.
   const button = document.getElementById('theme');
   let shown = dark();
-  const label = () => { button.textContent = dark() ? 'Light' : 'Dark'; };
+  const label = () => {
+    const to = dark() ? 'Light' : 'Dark';
+    button.textContent = to;
+    button.setAttribute('aria-label', `Switch to ${to.toLowerCase()} theme`);
+  };
   const sync = () => {
     if (dark() === shown) return undefined;
     shown = dark();
@@ -286,8 +290,9 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 
   // A link to a heading inside a closed block opens the blocks around it.
   const reveal = () => {
-    const id = window.location.hash.slice(1);
-    for (let n = id ? document.getElementById(decodeURIComponent(id)) : null; n; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true;
+    let id = window.location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch (e) { /* a malformed escape: use the text as it is */ }
+    for (let n = id ? document.getElementById(id) : null; n; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true;
   };
   window.addEventListener('hashchange', reveal);
   reveal();
