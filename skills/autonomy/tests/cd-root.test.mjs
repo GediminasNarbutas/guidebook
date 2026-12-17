@@ -42,11 +42,12 @@ const slashed = fwd(ROOT);
 const other = fwd(OTHER);
 const DEFAULT = 'ma' + 'in'; // the default branch, spelled apart so a shell hook reading this file does not mistake it for a push
 
-const decide = (command, cwd = ROOT, level = 'merge', tool = 'Bash', root = ROOT) => {
+const answer = (command, cwd = ROOT, level = 'merge', tool = 'Bash', root = ROOT) => {
   const out = run(JSON.stringify({ cwd, tool_name: tool, tool_input: { command } }),
     { findRoot: () => root, readLevel: () => level, env: {} });
-  return out ? JSON.parse(out).hookSpecificOutput.permissionDecision : 'pass';
+  return out ? JSON.parse(out).hookSpecificOutput : { permissionDecision: 'pass', permissionDecisionReason: '' };
 };
+const decide = (...args) => answer(...args).permissionDecision;
 const rows = (title, commands, expected, cwd) => {
   for (const command of commands) {
     test(`${title}: ${JSON.stringify(command)} -> ${expected}`, { skip: skipGit }, () => {
@@ -88,13 +89,22 @@ test('cd to the root, then the push in a group, is judged as the push alone', { 
   }
 });
 
-rows('cd elsewhere', [
+// sent back, not blocked: the deny is the send-back (it says unclear and names git -C <path>), so a real block cannot pass as one
+for (const command of [
   `cd ${slashed}/sub && git push origin feat/x`,
   `cd ${other} && git push origin feat/y`,
   `cd ${slashed}x && git push origin feat/x`,
   'cd .. && git push origin feat/x',
   'cd . && git push origin feat/x',
-], 'deny');
+]) {
+  test(`cd elsewhere: ${JSON.stringify(command)} -> sent back`, { skip: skipGit }, () => {
+    const a = answer(command);
+    assert.equal(a.permissionDecision, 'deny');
+    assert.match(a.permissionDecisionReason, /This command is unclear, not always blocked/);
+    assert.match(a.permissionDecisionReason, /git -C <path> push/);
+    assert.doesNotMatch(a.permissionDecisionReason, /is always blocked by guidebook/);
+  });
+}
 // a path that starts with a dash or goes back up after a named folder, and a second cd, are not a shape
 // that is sent back either: they ask, as on main
 rows('cd elsewhere, a dash path, a path back up after a folder, or two cds', [

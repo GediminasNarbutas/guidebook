@@ -5,7 +5,7 @@ description: How far the agent may act unasked on git and GitHub (push, pull req
 
 # Autonomy
 
-A PreToolUse hook (`guard.mjs`) checks Bash, PowerShell and edits of protected files. The owner sets the level in `.guidebook/config.json`, key `autonomy`. A missing file, bad JSON or an unknown value means `ask`.
+A PreToolUse hook (`guard.mjs`) checks Bash, PowerShell and edits of protected files. The owner sets the level in `.guidebook/config.json`, key `autonomy`. A missing file (in a worktree: the main work tree's too), bad JSON or an unknown value means `ask`.
 
 | Action | `ask` (default) | `push` | `merge` | `auto` |
 |---|---|---|---|---|
@@ -33,7 +33,7 @@ Exception: a missing `refs/remotes/<remote>/<branch>` may mean a first push, so 
 - Hook: edits of `.guidebook/config.json`, the trust record, Claude settings, `.claude.json` and `.claude/plugins/`. Running a plugin script with `node` passes.
 - Instruction: other settings, permissions and hooks, new dependencies, a missing secret, destructive actions outside the repository. Merge only after green CI; required checks back this.
 
-Under `bypassPermissions` only the guard's own asks at `auto` are blocked: the owner then writes the config line and trust record by hand, and removes them to turn `auto` off.
+Under `bypassPermissions` only the guard's asks at `auto` are blocked: the owner sets or removes config line and trust record by hand.
 
 ## When the guard asks or denies
 

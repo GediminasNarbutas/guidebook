@@ -6,12 +6,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<script>try{var t=localStorage.getItem('guidebook-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
-:root { --bg: #fafaf9; --fg: #1c1917; --muted: #57534e; --line: #d6d3d1; --card: #fff; --accent: #2563eb; --done: #16a34a; --code: #f1f5f9; }
-@media (prefers-color-scheme: dark) { :root { --bg: #14110f; --fg: #e7e5e4; --muted: #a8a29e; --line: #44403c; --card: #1c1917; --accent: #60a5fa; --done: #4ade80; --code: #1e293b; } }
+:root { --bg: #fafaf9; --fg: #1c1917; --muted: #57534e; --line: #d6d3d1; --card: #ffffff; --accent: #1d4ed8; --done: #16a34a; --code: #f1f5f9; --red: #dc2626; --amber: #d97706; --green: #16a34a; --grey: #78716c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #14110f; --fg: #e7e5e4; --muted: #a8a29e; --line: #44403c; --card: #1c1917; --accent: #60a5fa; --done: #4ade80; --code: #1e293b; --red: #f87171; --amber: #fbbf24; --green: #4ade80; --grey: #a8a29e; } }
+:root[data-theme="dark"] { --bg: #14110f; --fg: #e7e5e4; --muted: #a8a29e; --line: #44403c; --card: #1c1917; --accent: #60a5fa; --done: #4ade80; --code: #1e293b; --red: #f87171; --amber: #fbbf24; --green: #4ade80; --grey: #a8a29e; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
 main { max-width: 56rem; margin: 0 auto; padding: 1rem; overflow-wrap: anywhere; }
+.bar { max-width: 56rem; margin: 0 auto; padding: .5rem 1rem 0; display: flex; justify-content: flex-end; }
+.theme { min-height: 44px; min-width: 44px; padding: 0 1rem; font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.theme[hidden] { display: none; }
+.theme:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 h1, h2, h3, h4 { line-height: 1.25; }
 h1 { font-size: 1.7rem; }
 h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
@@ -21,30 +29,65 @@ code { background: var(--code); padding: .1em .3em; border-radius: 4px; font: .9
 pre { background: var(--code); padding: .75rem; border-radius: 6px; overflow-x: auto; }
 pre code { background: none; padding: 0; }
 pre.mermaid { white-space: pre; }
+pre.mermaid svg { display: block; margin: 0 auto; }
 .tablewrap { overflow-x: auto; margin: 1rem 0; border: 1px solid var(--line); border-radius: 6px; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; vertical-align: top; padding: .4rem .6rem; border-bottom: 1px solid var(--line); }
+th, td { overflow-wrap: break-word; } /* a column is never narrower than its longest word; code may still break */
+td code { overflow-wrap: anywhere; }
 th { background: var(--card); }
+.badge { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; font-weight: 600; }
+.dot { width: .7rem; height: .7rem; border-radius: 50%; background: var(--c); flex: none; }
+.badge.high { --c: var(--red); }
+.badge.medium { --c: var(--amber); }
+.badge.low { --c: var(--green); }
+.badge.happened { --c: var(--grey); }
 ul, ol { padding-left: 1.5rem; }
-li.task { list-style: none; margin-left: -1.25rem; }
+li.task { list-style: none; margin-left: -1.25rem; display: flex; gap: .5rem; align-items: baseline; }
+li.task details, li.task > .head { flex: 1; min-width: 0; }
 li.task.done { color: var(--muted); }
+details > summary { cursor: pointer; padding: .2rem 0; }
+details > summary > h2, details > summary > h3 { display: inline; margin: 0; border: 0; padding: 0; }
+.fold, .card details { margin: .5rem 0; }
 progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; accent-color: var(--done); }
-.plan-progress, .ms-progress { margin: .5rem 0 1rem; color: var(--muted); font-size: .9rem; }
-.milestone { background: var(--card); border: 1px solid var(--line); border-left-width: 6px; border-radius: 6px; padding: .25rem 1rem .5rem; margin: 1rem 0; }
+.plan-progress { margin: .5rem 0 1rem; color: var(--muted); font-size: .9rem; }
+.ms-progress { margin-left: .75rem; color: var(--muted); font-size: .9rem; white-space: nowrap; }
+.milestone, .decisions { background: var(--card); border: 1px solid var(--line); border-left-width: 6px; border-radius: 6px; padding: .25rem 1rem .5rem; margin: 1rem 0; }
 .milestone.done { border-left-color: var(--done); }
 .milestone.current { border-left-color: var(--accent); }
-.milestone.waiting { border-left-color: var(--line); opacity: .85; }
-.milestone h3 { margin: .5rem 0 0; }
+.milestone.waiting { border-left-color: var(--line); }
+.milestone > summary, .decisions > summary { padding: .5rem 0; }
+.count { color: var(--muted); font-weight: 400; }
 .cards { display: grid; gap: .6rem; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .8rem; }
 .card time { font-weight: 600; margin-right: .4rem; color: var(--accent); }
-@media (max-width: 480px) { main { padding: .5rem; } .milestone { padding: .25rem .6rem .5rem; } }
+.card .num { font-weight: 600; color: var(--muted); }
+@media (min-width: 48rem) {
+  .milestone > summary { display: flex; align-items: center; gap: .5rem; }
+  .milestone > summary::-webkit-details-marker { display: none; }
+  .milestone > summary::before { content: "\25B6\FE0E"; flex: none; width: 1rem; font-size: .8rem; }
+  .milestone[open] > summary::before { content: "\25BC\FE0E"; }
+  .milestone > summary > h3 { flex: 1; min-width: 0; }
+  .ms-progress { width: 16rem; flex: none; display: flex; align-items: center; justify-content: flex-end; gap: .5rem; margin-left: 0; }
+  .ms-progress progress { width: 9rem; max-width: none; }
+  .ms-progress > span { min-width: 4.5rem; }
+}
+@media (min-width: 70rem) { pre.mermaid { margin-inline: -4rem; } }
+@media (max-width: 480px) { main { padding: .5rem; } .milestone, .decisions { padding: .25rem .6rem .5rem; } }
+@media (max-width: 480px) {
+  table.risk thead { display: none; }
+  table.risk tr { display: flex; flex-direction: column; padding: .5rem .6rem; border-bottom: 1px solid var(--line); }
+  table.risk td { display: block; border: 0; padding: .15rem 0; }
+  table.risk td.level { order: -1; }
+  table.risk td[data-label]::before { content: attr(data-label); display: block; font-size: .75rem; color: var(--muted); }
+}
 </style>
 </head>
 <body>
+<div class="bar"><button type="button" id="theme" class="theme" aria-label="Switch to dark theme" hidden></button></div>
 <main>
 <h1 id="guidebook-core-build-plan">Guidebook core: build plan</h1>
-<div class="plan-progress"><progress value="24" max="28">24 of 28</progress> <span>24 of 28 tasks done</span></div>
+<div class="plan-progress"><progress value="24" max="28" aria-label="Guidebook core: build plan">24 of 28</progress> <span>24 of 28 tasks done</span></div>
 <blockquote>
 <p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-09-core-design.md</code> · approved by owner 2026-12-09</p>
 </blockquote>
@@ -83,109 +126,178 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 </tbody>
 </table></div>
 <h2 id="tasks">Tasks</h2>
-<section class="milestone done">
-<h3 id="m0-skeleton-and-hook-contracts">M0 Skeleton and hook contracts</h3>
-<div class="ms-progress"><progress value="6" max="6">6 of 6</progress> <span>6 of 6 tasks done</span></div>
+<details class="milestone done"><summary><h3 id="m0-skeleton-and-hook-contracts">M0 Skeleton and hook contracts</h3><span class="ms-progress"><progress value="6" max="6" aria-label="M0 Skeleton and hook contracts">6 of 6</progress> <span>6 of 6</span></span></summary>
 <ul>
-<li class="task done"><input type="checkbox" disabled checked> <code>git init -b main</code>; <code>.gitignore</code>; commit the design and this plan.</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>.claude-plugin/plugin.json</code> (name, version <code>0.1.0</code>, dependency on <code>ecc</code> <code>^2.2.0</code>) and <code>marketplace.json</code> (plugin source <code>./</code>, cross-marketplace allowlist for <code>ecc</code>).</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>hooks/hooks.json</code> wiring SessionStart and SubagentStart to <code>skills/standing-rules/inject.mjs</code>, PreToolUse (Bash, PowerShell) to <code>skills/autonomy/guard.mjs</code>.</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>package.json</code> with <code>&quot;test&quot;: &quot;node --test&quot;</code> and no dependencies; <code>README.md</code>; <code>CHANGELOG.md</code>.</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>.github/workflows/ci.yml</code>: ubuntu and windows, Node tests, actions pinned by SHA, read-only token.</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>docs/specs/hook-contracts.md</code>: exact input and output for SessionStart context, SubagentStart context, PreToolUse allow, ask and deny, the dependency syntax, and how to load a local plugin for testing. Taken from the current Claude Code docs, each with its URL.</li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary><code>git init -b main</code></summary><p><code>.gitignore</code>; commit the design and this plan.</p></details></li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary><code>.claude-plugin/plugin.json</code> (name, version <code>0.1.0</code>, dependency on <code>ecc</code> <code>^2.2.0</code>) and <code>marketplace.json</code> (plugin…</summary><p><code>.claude-plugin/plugin.json</code> (name, version <code>0.1.0</code>, dependency on <code>ecc</code> <code>^2.2.0</code>) and <code>marketplace.json</code> (plugin source <code>./</code>, cross-marketplace allowlist for <code>ecc</code>).</p></details></li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary><code>hooks/hooks.json</code> wiring SessionStart and SubagentStart to <code>skills/standing-rules/inject.mjs</code>, PreToolUse (Bash…</summary><p><code>hooks/hooks.json</code> wiring SessionStart and SubagentStart to <code>skills/standing-rules/inject.mjs</code>, PreToolUse (Bash, PowerShell) to <code>skills/autonomy/guard.mjs</code>.</p></details></li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary><code>package.json</code> with <code>&quot;test&quot;: &quot;node --test&quot;</code> and no dependencies</summary><p><code>README.md</code>; <code>CHANGELOG.md</code>.</p></details></li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary><code>.github/workflows/ci.yml</code></summary><p>ubuntu and windows, Node tests, actions pinned by SHA, read-only token.</p></details></li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary><code>docs/specs/hook-contracts.md</code></summary><p>exact input and output for SessionStart context, SubagentStart context, PreToolUse allow, ask and deny, the dependency syntax, and how to load a local plugin for testing. Taken from the current Claude Code docs, each with its URL.</p></details></li>
 </ul>
-<p>Acceptance: <code>claude plugin validate .</code> passes; <code>npm test</code> runs with zero tests; every contract has a source URL or is marked unsupported with the fallback from the design.
-Roles: Haiku for files; claude-code-guide agent for contracts.</p>
-</section>
-<section class="milestone done">
-<h3 id="m1-rules-and-position">M1 Rules and position</h3>
-<div class="ms-progress"><progress value="4" max="4">4 of 4</progress> <span>4 of 4 tasks done</span></div>
+<details class="fold"><summary>Acceptance and roles</summary>
+<p>Acceptance: <code>claude plugin validate .</code> passes; <code>npm test</code> runs with zero tests; every contract has a source URL or is marked unsupported with the fallback from the design.</p>
+<p>Roles: Haiku for files; claude-code-guide agent for contracts.</p>
+</details>
+</details>
+<details class="milestone done"><summary><h3 id="m1-rules-and-position">M1 Rules and position</h3><span class="ms-progress"><progress value="4" max="4" aria-label="M1 Rules and position">4 of 4</progress> <span>4 of 4</span></span></summary>
 <ul>
-<li class="task done"><input type="checkbox" disabled checked> Tests first: size caps, tag validity, full and light mode, each SessionStart source, SubagentStart subset, position from fixture plans (no plan, all ticked, mid-milestone, dirty tree).</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>skills/standing-rules/core.md</code>: the 14 rules, tagged, each pointing to its skill.</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>skills/standing-rules/inject.mjs</code> and <code>skills/context-keeper/position.mjs</code>.</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>skills/context-keeper/SKILL.md</code>.</li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary>Tests first: size caps, tag validity, full and light mode, each SessionStart source, SubagentStart subset, position…</summary><p>Tests first: size caps, tag validity, full and light mode, each SessionStart source, SubagentStart subset, position from fixture plans (no plan, all ticked, mid-milestone, dirty tree).</p></details></li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary><code>skills/standing-rules/core.md</code></summary><p>the 14 rules, tagged, each pointing to its skill.</p></details></li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head"><code>skills/standing-rules/inject.mjs</code> and <code>skills/context-keeper/position.mjs</code>.</span></li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head"><code>skills/context-keeper/SKILL.md</code>.</span></li>
 </ul>
-<p>Acceptance: tests green on Windows; rules at or under 7,000 characters; rules plus largest position block under 9,500.
-Roles: Sonnet.</p>
-</section>
-<section class="milestone done">
-<h3 id="m2-autonomy-guard">M2 Autonomy guard</h3>
-<div class="ms-progress"><progress value="2" max="2">2 of 2</progress> <span>2 of 2 tasks done</span></div>
+<details class="fold"><summary>Acceptance and roles</summary>
+<p>Acceptance: tests green on Windows; rules at or under 7,000 characters; rules plus largest position block under 9,500.</p>
+<p>Roles: Sonnet.</p>
+</details>
+</details>
+<details class="milestone done"><summary><h3 id="m2-autonomy-guard">M2 Autonomy guard</h3><span class="ms-progress"><progress value="2" max="2" aria-label="M2 Autonomy guard">2 of 2</progress> <span>2 of 2</span></span></summary>
 <ul>
-<li class="task done"><input type="checkbox" disabled checked> Tests first: a command table per level (<code>ask</code>, <code>push</code>, <code>merge</code>), covering git and gh forms, PowerShell and Bash quoting, chained commands, default-branch detection, missing or malformed config.</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>skills/autonomy/guard.mjs</code>; <code>skills/autonomy/SKILL.md</code>.</li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary>Tests first: a command table per level (<code>ask</code>, <code>push</code>, <code>merge</code>), covering git and gh forms, PowerShell and Bash…</summary><p>Tests first: a command table per level (<code>ask</code>, <code>push</code>, <code>merge</code>), covering git and gh forms, PowerShell and Bash quoting, chained commands, default-branch detection, missing or malformed config.</p></details></li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary><code>skills/autonomy/guard.mjs</code></summary><p><code>skills/autonomy/SKILL.md</code>.</p></details></li>
 </ul>
-<p>Acceptance: tests green; malformed config falls back to <code>ask</code>; an internal error never blocks an unrelated command and never allows an outward one.
-Roles: Sonnet; <code>ecc:security-reviewer</code> on Opus.</p>
-</section>
-<section class="milestone done">
-<h3 id="m3-agents-and-skills">M3 Agents and skills</h3>
-<div class="ms-progress"><progress value="4" max="4">4 of 4</progress> <span>4 of 4 tasks done</span></div>
+<details class="fold"><summary>Acceptance and roles</summary>
+<p>Acceptance: tests green; malformed config falls back to <code>ask</code>; an internal error never blocks an unrelated command and never allows an outward one.</p>
+<p>Roles: Sonnet; <code>ecc:security-reviewer</code> on Opus.</p>
+</details>
+</details>
+<details class="milestone done"><summary><h3 id="m3-agents-and-skills">M3 Agents and skills</h3><span class="ms-progress"><progress value="4" max="4" aria-label="M3 Agents and skills">4 of 4</progress> <span>4 of 4</span></span></summary>
 <ul>
-<li class="task done"><input type="checkbox" disabled checked> Tests first (<code>tests/</code>): agent and skill frontmatter valid; every <code>guidebook:</code> and <code>ecc:</code> name resolves; no rule sentence appears in two files.</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>agents/</code>: planner, implementer, chore-runner, gate-reviewer, bug-analyst.</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>skills/workflow</code>, <code>skills/model-routing</code>, <code>skills/ask-first</code>, <code>skills/ecc-map</code>.</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>skills/ponytail</code>: project-a copy without its project section, compared with upstream v5.3.3, with the MIT licence text.</li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary>Tests first (<code>tests/</code>)</summary><p>agent and skill frontmatter valid; every <code>guidebook:</code> and <code>ecc:</code> name resolves; no rule sentence appears in two files.</p></details></li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head"><code>agents/</code>: planner, implementer, chore-runner, gate-reviewer, bug-analyst.</span></li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head"><code>skills/workflow</code>, <code>skills/model-routing</code>, <code>skills/ask-first</code>, <code>skills/ecc-map</code>.</span></li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head"><code>skills/ponytail</code>: project-a copy without its project section, compared with upstream v5.3.3, with the MIT licence text.</span></li>
 </ul>
-<p>Acceptance: tests green; ECC names checked against the installed ECC 2.2.3.
-Roles: Sonnet for agents and skills; Haiku for the ponytail copy.</p>
-</section>
-<section class="milestone done">
-<h3 id="m4-gate">M4 Gate</h3>
-<div class="ms-progress"><progress value="3" max="3">3 of 3</progress> <span>3 of 3 tasks done</span></div>
+<details class="fold"><summary>Acceptance and roles</summary>
+<p>Acceptance: tests green; ECC names checked against the installed ECC 2.2.3.</p>
+<p>Roles: Sonnet for agents and skills; Haiku for the ponytail copy.</p>
+</details>
+</details>
+<details class="milestone done"><summary><h3 id="m4-gate">M4 Gate</h3><span class="ms-progress"><progress value="3" max="3" aria-label="M4 Gate">3 of 3</progress> <span>3 of 3</span></span></summary>
 <ul>
-<li class="task done"><input type="checkbox" disabled checked> <code>ecc:code-reviewer</code> on the whole diff, on Opus. Fix HIGH and CRITICAL; list the rest.</li>
-<li class="task done"><input type="checkbox" disabled checked> Runtime check in a scratch project with the plugin loaded: rules present; five agents listed; a subagent receives the <code>all</code> rules; <code>git push</code> raises the permission prompt at level <code>ask</code>; force-push is blocked; position block correct after <code>/compact</code>. Record expected against actual in <code>docs/specs/core-runtime-check.md</code>.</li>
-<li class="task done"><input type="checkbox" disabled checked> <code>claude plugin validate .</code>; <code>npm test</code>; CHANGELOG entry; tag <code>guidebook--v0.1.0</code>.</li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary><code>ecc:code-reviewer</code> on the whole diff, on Opus.</summary><p>Fix HIGH and CRITICAL; list the rest.</p></details></li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary>Runtime check in a scratch project with the plugin loaded</summary><p>rules present; five agents listed; a subagent receives the <code>all</code> rules; <code>git push</code> raises the permission prompt at level <code>ask</code>; force-push is blocked; position block correct after <code>/compact</code>. Record expected against actual in <code>docs/specs/core-runtime-check.md</code>.</p></details></li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary><code>claude plugin validate .</code></summary><p><code>npm test</code>; CHANGELOG entry; tag <code>guidebook--v0.1.0</code>.</p></details></li>
 </ul>
-<p>Acceptance: all five design gate conditions met.
-Roles: Opus.</p>
-</section>
-<section class="milestone done">
-<h3 id="m5-publish-and-install-each-step-asks-first">M5 Publish and install (each step asks first)</h3>
-<div class="ms-progress"><progress value="4" max="4">4 of 4</progress> <span>4 of 4 tasks done</span></div>
+<details class="fold"><summary>Acceptance and roles</summary>
+<p>Acceptance: all five design gate conditions met.</p>
+<p>Roles: Opus.</p>
+</details>
+</details>
+<details class="milestone done"><summary><h3 id="m5-publish-and-install-each-step-asks-first">M5 Publish and install (each step asks first)</h3><span class="ms-progress"><progress value="4" max="4" aria-label="M5 Publish and install (each step asks first)">4 of 4</progress> <span>4 of 4</span></span></summary>
 <ul>
-<li class="task done"><input type="checkbox" disabled checked> Create private GitHub repo <code>guidebook</code>; push <code>main</code> and the tag.</li>
-<li class="task done"><input type="checkbox" disabled checked> Install <code>guidebook@guidebook</code> at user level on this PC; repeat the runtime check once.</li>
-<li class="task done"><input type="checkbox" disabled checked> Install on the dev VM; confirm <code>node</code> is reachable by hooks there.</li>
-<li class="task done"><input type="checkbox" disabled checked> Owner switches superpowers off.</li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary>Create private GitHub repo <code>guidebook</code></summary><p>push <code>main</code> and the tag.</p></details></li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary>Install <code>guidebook@guidebook</code> at user level on this PC</summary><p>repeat the runtime check once.</p></details></li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary>Install on the dev VM</summary><p>confirm <code>node</code> is reachable by hooks there.</p></details></li>
+<li class="task done"><input type="checkbox" disabled checked> <span class="head">Owner switches superpowers off.</span></li>
 </ul>
-</section>
-<section class="milestone done">
-<h3 id="m6-finish-the-goal">M6 Finish the goal</h3>
-<div class="ms-progress"><progress value="1" max="1">1 of 1</progress> <span>1 of 1 tasks done</span></div>
+</details>
+<details class="milestone done"><summary><h3 id="m6-finish-the-goal">M6 Finish the goal</h3><span class="ms-progress"><progress value="1" max="1" aria-label="M6 Finish the goal">1 of 1</progress> <span>1 of 1</span></span></summary>
 <ul>
-<li class="task done"><input type="checkbox" disabled checked> Rule 15 and the failure loop in <code>guidebook:workflow</code>: no stop on a failing check, red CI or review finding.</li>
+<li class="task done"><input type="checkbox" disabled checked> <details><summary>Rule 15 and the failure loop in <code>guidebook:workflow</code></summary><p>no stop on a failing check, red CI or review finding.</p></details></li>
 </ul>
-</section>
-<h2 id="decisions">Decisions</h2>
+</details>
+<details class="decisions"><summary><h2 id="decisions">Decisions <span class="count">(5)</span></h2></summary>
 <div class="cards">
-<div class="card decision"><time>2026-12-10</time> owner: &quot;update agentic ruleset so it would not stop implementation task until goal is achieved, if needed pass to bug analysis, fix, review, monitor tests and CI/CD for failures/passes - only stop when user input is required, no alternative solution can be found, foundational changes needed, etc.&quot; Recorded as rule 15.</div>
-<div class="card decision"><time>2026-12-10</time> owner: &quot;If script is executed in local scope / folder ask for confirm all/always and save it; add this to ruleset too&quot;. Answers: confirmation = &quot;Claude Code permission prompts&quot;; local scope = &quot;Any command that stays in the folder&quot;. Recorded as rule 16.</div>
+<details class="card decision"><summary><time>2026-12-10</time> owner: &quot;update agentic ruleset so it would not stop implementation task until goal is achieved, if needed pass to bug…</summary><p>owner: &quot;update agentic ruleset so it would not stop implementation task until goal is achieved, if needed pass to bug analysis, fix, review, monitor tests and CI/CD for failures/passes - only stop when user input is required, no alternative solution can be found, foundational changes needed, etc.&quot; Recorded as rule 15.</p></details>
+<details class="card decision"><summary><time>2026-12-10</time> owner: &quot;If script is executed in local scope / folder ask for confirm all/always and save it</summary><p>owner: &quot;If script is executed in local scope / folder ask for confirm all/always and save it; add this to ruleset too&quot;. Answers: confirmation = &quot;Claude Code permission prompts&quot;; local scope = &quot;Any command that stays in the folder&quot;. Recorded as rule 16.</p></details>
 <div class="card decision"><time>2026-12-10</time> owner: &quot;add to guidebook that every prompt for execution approval must have a short intro/header of what it will do, instead of sometimes giving just a plain script context&quot;. Recorded in rule 16, <code>guidebook:autonomy</code> and the subagent brief.</div>
 <div class="card decision"><time>2026-12-10</time> owner: &quot;remove all of the markings and notes &#39;Co-Authored-By: Claude&#39; and etc. - from here, and from all comments, notes, pushes, etc. - add this to the ruleset&quot;. Recorded in rule 8 and <code>guidebook:workflow</code>.</div>
-<div class="card decision"><time>2026-12-10</time> owner: &quot;update plugin skills and rules in a way, that after 10 consecutive confirms (and every 10 later on) for the same/similar script an option or suggestion would to update approval/config file either via button click or manually for the user; or to ignore such proposals for the type of command/execution request - that way it stays organic and adaptive if not disabled by the user&quot;. Designed and built in <a href="approvals.plan.md" rel="noopener noreferrer">approvals.plan.md</a>; recorded in rule 16, <code>guidebook:autonomy</code> and the <code>approvalSuggest</code> config key.</div>
+<details class="card decision"><summary><time>2026-12-10</time> owner: &quot;update plugin skills and rules in a way, that after 10 consecutive confirms (and every 10 later on) for the…</summary><p>owner: &quot;update plugin skills and rules in a way, that after 10 consecutive confirms (and every 10 later on) for the same/similar script an option or suggestion would to update approval/config file either via button click or manually for the user; or to ignore such proposals for the type of command/execution request - that way it stays organic and adaptive if not disabled by the user&quot;. Designed and built in <a href="approvals.plan.md" rel="noopener noreferrer">approvals.plan.md</a>; recorded in rule 16, <code>guidebook:autonomy</code> and the <code>approvalSuggest</code> config key.</p></details>
 </div>
+</details>
 <h2 id="risks">Risks</h2>
-<div class="tablewrap"><table>
+<div class="tablewrap"><table class="risk">
 <thead><tr><th>Risk</th><th>Likelihood</th><th>Mitigation</th></tr></thead>
 <tbody>
-<tr><td>A hook contract differs from what the design assumes</td><td>Medium</td><td>M0 confirms contracts before any hook is written; fallbacks are in the design</td></tr>
-<tr><td>Parallel agents edit the same file</td><td>Low</td><td>M0 owns shared files; M1 to M3 own separate folders</td></tr>
-<tr><td>Guard misreads PowerShell quoting</td><td>Medium</td><td>Command table includes PowerShell forms; unknown commands pass, outward ones never pass on error</td></tr>
-<tr><td>The runtime check needs interactive steps</td><td>Medium</td><td>Owner is asked to press through the permission prompt once; the rest is scripted</td></tr>
+<tr><td>A hook contract differs from what the design assumes</td><td class="level"><span class="badge medium"><span class="dot" aria-hidden="true"></span>Medium</span></td><td data-label="Mitigation">M0 confirms contracts before any hook is written; fallbacks are in the design</td></tr>
+<tr><td>Guard misreads PowerShell quoting</td><td class="level"><span class="badge medium"><span class="dot" aria-hidden="true"></span>Medium</span></td><td data-label="Mitigation">Command table includes PowerShell forms; unknown commands pass, outward ones never pass on error</td></tr>
+<tr><td>The runtime check needs interactive steps</td><td class="level"><span class="badge medium"><span class="dot" aria-hidden="true"></span>Medium</span></td><td data-label="Mitigation">Owner is asked to press through the permission prompt once; the rest is scripted</td></tr>
+<tr><td>Parallel agents edit the same file</td><td class="level"><span class="badge low"><span class="dot" aria-hidden="true"></span>Low</span></td><td data-label="Mitigation">M0 owns shared files; M1 to M3 own separate folders</td></tr>
 </tbody>
 </table></div>
 <h2 id="acceptance">Acceptance</h2>
 <ul>
-<li class="task"><input type="checkbox" disabled> All tasks ticked</li>
-<li class="task"><input type="checkbox" disabled> <code>npm test</code> and <code>claude plugin validate .</code> pass</li>
-<li class="task"><input type="checkbox" disabled> Runtime check recorded with no mismatch</li>
-<li class="task"><input type="checkbox" disabled> No HIGH or CRITICAL finding open</li>
+<li class="task"><input type="checkbox" disabled> <span class="head">All tasks ticked</span></li>
+<li class="task"><input type="checkbox" disabled> <span class="head"><code>npm test</code> and <code>claude plugin validate .</code> pass</span></li>
+<li class="task"><input type="checkbox" disabled> <span class="head">Runtime check recorded with no mismatch</span></li>
+<li class="task"><input type="checkbox" disabled> <span class="head">No HIGH or CRITICAL finding open</span></li>
 </ul>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js" integrity="sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2" crossorigin="anonymous"></script>
-<script>if (window.mermaid) { mermaid.initialize({ startOnLoad: false, theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default' }); mermaid.run({ querySelector: 'pre.mermaid' }); }</script>
+<script>(() => {
+  const MIN = 0.75, PADDING = 24, KEY = 'guidebook-theme';
+  const root = document.documentElement;
+  const dark = () => (root.dataset.theme || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+  // Mermaid shrinks a wide diagram until it fits, text included. Here no diagram goes below 3/4 of its size
+  // (16px text stays 12px): a left-to-right flowchart that would is drawn top to bottom, any other scrolls.
+  // Each diagram keeps its source to redraw from. One in a closed block has no width: it is drawn when the block opens.
+  const diagrams = window.mermaid ? [...document.querySelectorAll('pre.mermaid')].map((pre) => ({ pre, source: pre.textContent, stale: true })) : [];
+  const render = async (d) => {
+    const { pre, source } = d;
+    d.stale = !pre.clientWidth;
+    if (d.stale) return;
+    const draw = async (text) => {
+      pre.removeAttribute('data-processed');
+      pre.textContent = text;
+      await window.mermaid.run({ nodes: [pre], suppressErrors: true });
+      return pre.querySelector('svg');
+    };
+    const least = (svg) => svg.viewBox.baseVal.width * MIN;
+    let svg = await draw(source);
+    if (svg && least(svg) > pre.clientWidth - PADDING && /^\s*(flowchart|graph)\s+LR\b/.test(source)) svg = await draw(source.replace('LR', 'TB'));
+    if (svg) svg.style.minWidth = least(svg) + 'px';
+  };
+  let queue = Promise.resolve();
+  const refresh = (onlyClosed) => {
+    if (onlyClosed && !diagrams.some((d) => d.stale)) return queue;
+    queue = queue.then(async () => {
+      window.mermaid.initialize({ startOnLoad: false, theme: dark() ? 'dark' : 'default' });
+      for (const d of diagrams) if (!onlyClosed || d.stale) await render(d);
+    });
+    return queue;
+  };
+  if (diagrams.length) {
+    document.addEventListener('toggle', () => refresh(true), true);
+    refresh(false);
+  }
+
+  // The label and the diagrams follow the theme in force, however it changed: the button, the system setting or data-theme set from outside.
+  const button = document.getElementById('theme');
+  let shown = dark();
+  const label = () => {
+    const to = dark() ? 'Light' : 'Dark';
+    button.textContent = to;
+    button.setAttribute('aria-label', `Switch to ${to.toLowerCase()} theme`);
+  };
+  const sync = () => {
+    if (dark() === shown) return undefined;
+    shown = dark();
+    label();
+    return diagrams.length ? refresh(false) : undefined;
+  };
+  button.hidden = false;
+  label();
+  button.addEventListener('click', () => {
+    const next = dark() ? 'light' : 'dark';
+    root.dataset.theme = next;
+    try { window.localStorage.setItem(KEY, next); } catch (e) { /* storage blocked: the choice lasts for this visit */ }
+    return sync();
+  });
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', sync);
+  new window.MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+
+  // A link to a heading inside a closed block opens the blocks around it.
+  const reveal = () => {
+    let id = window.location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch (e) { /* a malformed escape: use the text as it is */ }
+    for (let n = id ? document.getElementById(id) : null; n; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true;
+  };
+  window.addEventListener('hashchange', reveal);
+  reveal();
+  return queue;
+})();
+</script>
 </body>
 </html>

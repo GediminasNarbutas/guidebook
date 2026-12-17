@@ -2,16 +2,24 @@
 <html lang="en">
 <head><title>Guidebook harness map: guidebook</title>
 <meta name="claude:search" content="Guidebook harness map: guidebook. 0 of 0 tasks done.">
-<meta name="guidebook:hash" content="406e04dd7403c1301bef2ce2dc237c06493766021f275f0a6f3782299137bb31">
+<meta name="guidebook:hash" content="3943ecdf93a78cddd5c82a716ceb5c87af4d3da756c9b831a4a1ef678e7c9d5d">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<script>try{var t=localStorage.getItem('guidebook-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
-:root { --bg: #fafaf9; --fg: #1c1917; --muted: #57534e; --line: #d6d3d1; --card: #fff; --accent: #2563eb; --done: #16a34a; --code: #f1f5f9; }
-@media (prefers-color-scheme: dark) { :root { --bg: #14110f; --fg: #e7e5e4; --muted: #a8a29e; --line: #44403c; --card: #1c1917; --accent: #60a5fa; --done: #4ade80; --code: #1e293b; } }
+:root { --bg: #fafaf9; --fg: #1c1917; --muted: #57534e; --line: #d6d3d1; --card: #ffffff; --accent: #1d4ed8; --done: #16a34a; --code: #f1f5f9; --red: #dc2626; --amber: #d97706; --green: #16a34a; --grey: #78716c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #14110f; --fg: #e7e5e4; --muted: #a8a29e; --line: #44403c; --card: #1c1917; --accent: #60a5fa; --done: #4ade80; --code: #1e293b; --red: #f87171; --amber: #fbbf24; --green: #4ade80; --grey: #a8a29e; } }
+:root[data-theme="dark"] { --bg: #14110f; --fg: #e7e5e4; --muted: #a8a29e; --line: #44403c; --card: #1c1917; --accent: #60a5fa; --done: #4ade80; --code: #1e293b; --red: #f87171; --amber: #fbbf24; --green: #4ade80; --grey: #a8a29e; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
 main { max-width: 56rem; margin: 0 auto; padding: 1rem; overflow-wrap: anywhere; }
+.bar { max-width: 56rem; margin: 0 auto; padding: .5rem 1rem 0; display: flex; justify-content: flex-end; }
+.theme { min-height: 44px; min-width: 44px; padding: 0 1rem; font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.theme[hidden] { display: none; }
+.theme:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 h1, h2, h3, h4 { line-height: 1.25; }
 h1 { font-size: 1.7rem; }
 h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
@@ -21,31 +29,66 @@ code { background: var(--code); padding: .1em .3em; border-radius: 4px; font: .9
 pre { background: var(--code); padding: .75rem; border-radius: 6px; overflow-x: auto; }
 pre code { background: none; padding: 0; }
 pre.mermaid { white-space: pre; }
+pre.mermaid svg { display: block; margin: 0 auto; }
 .tablewrap { overflow-x: auto; margin: 1rem 0; border: 1px solid var(--line); border-radius: 6px; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; vertical-align: top; padding: .4rem .6rem; border-bottom: 1px solid var(--line); }
+th, td { overflow-wrap: break-word; } /* a column is never narrower than its longest word; code may still break */
+td code { overflow-wrap: anywhere; }
 th { background: var(--card); }
+.badge { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; font-weight: 600; }
+.dot { width: .7rem; height: .7rem; border-radius: 50%; background: var(--c); flex: none; }
+.badge.high { --c: var(--red); }
+.badge.medium { --c: var(--amber); }
+.badge.low { --c: var(--green); }
+.badge.happened { --c: var(--grey); }
 ul, ol { padding-left: 1.5rem; }
-li.task { list-style: none; margin-left: -1.25rem; }
+li.task { list-style: none; margin-left: -1.25rem; display: flex; gap: .5rem; align-items: baseline; }
+li.task details, li.task > .head { flex: 1; min-width: 0; }
 li.task.done { color: var(--muted); }
+details > summary { cursor: pointer; padding: .2rem 0; }
+details > summary > h2, details > summary > h3 { display: inline; margin: 0; border: 0; padding: 0; }
+.fold, .card details { margin: .5rem 0; }
 progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; accent-color: var(--done); }
-.plan-progress, .ms-progress { margin: .5rem 0 1rem; color: var(--muted); font-size: .9rem; }
-.milestone { background: var(--card); border: 1px solid var(--line); border-left-width: 6px; border-radius: 6px; padding: .25rem 1rem .5rem; margin: 1rem 0; }
+.plan-progress { margin: .5rem 0 1rem; color: var(--muted); font-size: .9rem; }
+.ms-progress { margin-left: .75rem; color: var(--muted); font-size: .9rem; white-space: nowrap; }
+.milestone, .decisions { background: var(--card); border: 1px solid var(--line); border-left-width: 6px; border-radius: 6px; padding: .25rem 1rem .5rem; margin: 1rem 0; }
 .milestone.done { border-left-color: var(--done); }
 .milestone.current { border-left-color: var(--accent); }
-.milestone.waiting { border-left-color: var(--line); opacity: .85; }
-.milestone h3 { margin: .5rem 0 0; }
+.milestone.waiting { border-left-color: var(--line); }
+.milestone > summary, .decisions > summary { padding: .5rem 0; }
+.count { color: var(--muted); font-weight: 400; }
 .cards { display: grid; gap: .6rem; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .8rem; }
 .card time { font-weight: 600; margin-right: .4rem; color: var(--accent); }
-@media (max-width: 480px) { main { padding: .5rem; } .milestone { padding: .25rem .6rem .5rem; } }
+.card .num { font-weight: 600; color: var(--muted); }
+@media (min-width: 48rem) {
+  .milestone > summary { display: flex; align-items: center; gap: .5rem; }
+  .milestone > summary::-webkit-details-marker { display: none; }
+  .milestone > summary::before { content: "\25B6\FE0E"; flex: none; width: 1rem; font-size: .8rem; }
+  .milestone[open] > summary::before { content: "\25BC\FE0E"; }
+  .milestone > summary > h3 { flex: 1; min-width: 0; }
+  .ms-progress { width: 16rem; flex: none; display: flex; align-items: center; justify-content: flex-end; gap: .5rem; margin-left: 0; }
+  .ms-progress progress { width: 9rem; max-width: none; }
+  .ms-progress > span { min-width: 4.5rem; }
+}
+@media (min-width: 70rem) { pre.mermaid { margin-inline: -4rem; } }
+@media (max-width: 480px) { main { padding: .5rem; } .milestone, .decisions { padding: .25rem .6rem .5rem; } }
+@media (max-width: 480px) {
+  table.risk thead { display: none; }
+  table.risk tr { display: flex; flex-direction: column; padding: .5rem .6rem; border-bottom: 1px solid var(--line); }
+  table.risk td { display: block; border: 0; padding: .15rem 0; }
+  table.risk td.level { order: -1; }
+  table.risk td[data-label]::before { content: attr(data-label); display: block; font-size: .75rem; color: var(--muted); }
+}
 </style>
 </head>
 <body>
+<div class="bar"><button type="button" id="theme" class="theme" aria-label="Switch to dark theme" hidden></button></div>
 <main>
 <h1 id="guidebook-harness-map-guidebook">Guidebook harness map: guidebook</h1>
 <blockquote>
-<p>Project: guidebook | Mode: full | Autonomy: push | Plugin: 0.6.2 | Input hash: <code>deef84f7a267740bec051d7e7f17b9c6a20b04e3919b98474f870da5305e0803</code></p>
+<p>Project: guidebook | Mode: full | Autonomy: push | Plugin: 0.6.2 | Input hash: <code>16e4746de621ec3e045eb53308be50c17e42651426f2e7d3299e4d6af5e600bf</code></p>
 </blockquote>
 <p>Generated by <code>skills/visibility/map.mjs</code>. Never edit by hand.</p>
 <h2 id="work-loop">Work loop</h2>
@@ -150,6 +193,78 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <p>No gaps.</p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js" integrity="sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2" crossorigin="anonymous"></script>
-<script>if (window.mermaid) { mermaid.initialize({ startOnLoad: false, theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default' }); mermaid.run({ querySelector: 'pre.mermaid' }); }</script>
+<script>(() => {
+  const MIN = 0.75, PADDING = 24, KEY = 'guidebook-theme';
+  const root = document.documentElement;
+  const dark = () => (root.dataset.theme || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+  // Mermaid shrinks a wide diagram until it fits, text included. Here no diagram goes below 3/4 of its size
+  // (16px text stays 12px): a left-to-right flowchart that would is drawn top to bottom, any other scrolls.
+  // Each diagram keeps its source to redraw from. One in a closed block has no width: it is drawn when the block opens.
+  const diagrams = window.mermaid ? [...document.querySelectorAll('pre.mermaid')].map((pre) => ({ pre, source: pre.textContent, stale: true })) : [];
+  const render = async (d) => {
+    const { pre, source } = d;
+    d.stale = !pre.clientWidth;
+    if (d.stale) return;
+    const draw = async (text) => {
+      pre.removeAttribute('data-processed');
+      pre.textContent = text;
+      await window.mermaid.run({ nodes: [pre], suppressErrors: true });
+      return pre.querySelector('svg');
+    };
+    const least = (svg) => svg.viewBox.baseVal.width * MIN;
+    let svg = await draw(source);
+    if (svg && least(svg) > pre.clientWidth - PADDING && /^\s*(flowchart|graph)\s+LR\b/.test(source)) svg = await draw(source.replace('LR', 'TB'));
+    if (svg) svg.style.minWidth = least(svg) + 'px';
+  };
+  let queue = Promise.resolve();
+  const refresh = (onlyClosed) => {
+    if (onlyClosed && !diagrams.some((d) => d.stale)) return queue;
+    queue = queue.then(async () => {
+      window.mermaid.initialize({ startOnLoad: false, theme: dark() ? 'dark' : 'default' });
+      for (const d of diagrams) if (!onlyClosed || d.stale) await render(d);
+    });
+    return queue;
+  };
+  if (diagrams.length) {
+    document.addEventListener('toggle', () => refresh(true), true);
+    refresh(false);
+  }
+
+  // The label and the diagrams follow the theme in force, however it changed: the button, the system setting or data-theme set from outside.
+  const button = document.getElementById('theme');
+  let shown = dark();
+  const label = () => {
+    const to = dark() ? 'Light' : 'Dark';
+    button.textContent = to;
+    button.setAttribute('aria-label', `Switch to ${to.toLowerCase()} theme`);
+  };
+  const sync = () => {
+    if (dark() === shown) return undefined;
+    shown = dark();
+    label();
+    return diagrams.length ? refresh(false) : undefined;
+  };
+  button.hidden = false;
+  label();
+  button.addEventListener('click', () => {
+    const next = dark() ? 'light' : 'dark';
+    root.dataset.theme = next;
+    try { window.localStorage.setItem(KEY, next); } catch (e) { /* storage blocked: the choice lasts for this visit */ }
+    return sync();
+  });
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', sync);
+  new window.MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+
+  // A link to a heading inside a closed block opens the blocks around it.
+  const reveal = () => {
+    let id = window.location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch (e) { /* a malformed escape: use the text as it is */ }
+    for (let n = id ? document.getElementById(id) : null; n; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true;
+  };
+  window.addEventListener('hashchange', reveal);
+  reveal();
+  return queue;
+})();
+</script>
 </body>
 </html>

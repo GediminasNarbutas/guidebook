@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Plan pages: a wide diagram is no longer shrunk until its text is unreadable. A left-to-right flowchart that does not fit is drawn top to bottom, any other wide diagram scrolls, and table columns no longer break inside a word.
+- Guard: fewer questions, more send-backs. PowerShell `cd..`, `cd\` and a bare drive word now count as folder changes before a push. No longer asked: a quoted search pattern with a glob character for a program that never runs it (`grep`, `rg`, `find` without `-exec`, `node` or `python` after a script path), `timeout` before `git -C <path> push`, `GIT_SSH_COMMAND` set to `ssh` with only listed `-o` options, `git check-ignore` on the autonomy config, and a linked worktree without a config (it takes the main work tree's). Sent back to the agent instead of asked: a script the guard cannot read (a heredoc, inline code, a variable script path). Details in `skills/autonomy/limits.md`.
+- Plan pages are made to be read at a glance: collapsible stages and decisions, one header per task with its details one click deeper, risk traffic lights, and a light/dark switch. Plan tasks are written as `- [ ] **<header>.** <details>`; setup generates them that way.
+
 ## 0.6.2 - 2026-12-17
 
 Changed:

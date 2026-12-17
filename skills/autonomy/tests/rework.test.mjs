@@ -107,6 +107,9 @@ function rework(command, root, { text, branch = 'feat/x', dyn, rewritten: given,
     assert.match(a.permissionDecisionReason, text, command);
     assert.match(a.permissionDecisionReason, /judged by the normal rules/, command);
     assert.doesNotMatch(a.permissionDecisionReason, BLOCKED, command);
+    // the cause is said once: the label already says the guard cannot resolve or see it
+    assert.doesNotMatch(a.permissionDecisionReason, /so the guard cannot tell what this command will do/, command);
+    assert.equal((a.permissionDecisionReason.match(/guard cannot/g) || []).length, 1, a.permissionDecisionReason);
     reason = a.permissionDecisionReason;
   }
   const { text: rewritten, p, form } = given ? { text: given, p: null, form: null } : rewriteFrom(command, reason, branch, dyn);
@@ -635,13 +638,15 @@ test('in PowerShell a push in this repository is sent back as in Bash', { skip: 
   asks('$env:B = "x"; git push origin $b', ROOT, ALL, 'PowerShell');
   asks("${b} = 'x'; git push origin $b", ROOT, ALL, 'PowerShell');
   asks("$b ??= 'x'; git push origin $b", ROOT, ALL, 'PowerShell');
-  // known limits (limits.md): these are not read as an assignment, a loop or a folder change
-  for (const command of ["Set-Variable b 'x'; git push origin $b", "'a','b' | % { git push origin $_ }", 'cd..; git push origin $b']) {
+  // known limits (limits.md): these are not read as an assignment or a loop
+  for (const command of ["Set-Variable b 'x'; git push origin $b", "'a','b' | % { git push origin $_ }"]) {
     const a = answer(command, ROOT, 'push', undefined, 'PowerShell');
     assert.equal(a.permissionDecision, 'deny', command);
     assert.match(a.permissionDecisionReason, UNCLEAR, command);
   }
-  assert.equal(answer('cd..; git push origin feat/x', ROOT, 'push', undefined, 'PowerShell').permissionDecision, 'pass');
+  // cd.. and cd\ are folder changes in PowerShell: the push asks
+  asks('cd..; git push origin $b', ROOT, ALL, 'PowerShell');
+  asks('cd..; git push origin feat/x', ROOT, ALL, 'PowerShell');
   asks('cd\\; git push origin $b', ROOT, ALL, 'PowerShell');
   asks('cd\\; git push origin feat/x', ROOT, ALL, 'PowerShell');
   asks("foreach ($b in 'a','b') { git push origin $b }", ROOT, ALL, 'PowerShell');
