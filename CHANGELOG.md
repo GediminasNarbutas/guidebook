@@ -8,7 +8,7 @@ Changed:
 
 Fixed:
 
-- Guard: at autonomy level `push` and above, `cd <repository root> && git push origin <feature branch>` is judged as the push alone, so it is no longer asked. Force-push, a push to the default branch and skipped checks stay blocked. Other forms of `cd` are described in `skills/autonomy/limits.md`.
+- Guard: at autonomy level `push` and above, `cd <repository root> && git push origin <feature branch>` is judged as the push alone in Bash, so it is no longer asked. Force-push, a push to the default branch and skipped checks stay blocked. Other forms of `cd` are described in `skills/autonomy/limits.md`.
 
 ## 0.6.1 - 2026-12-15
 
