@@ -1493,7 +1493,16 @@ function settleRework(findings, { text, level, root, rework }) {
   return needsOwner ? settled.map(strip) : settled;
 }
 
-export function classify(command, opts = {}) {
+// Bash only: `timeout <number>[smhd]` in front of a command that is, as a whole, `git -C <path> push ...` (see plainGit) is
+// judged as that command alone. A timeout option, another wrapper or anything else in the text is left as it is.
+const TIMEOUT_FIRST = /^[ \t]*timeout[ \t]+\d+(?:\.\d+)?[smhd]?[ \t]+(?=git(?:\.exe)?[ \t]+-C[ \t])/i;
+const untimed = (text, resplit) => {
+  const m = resplit ? null : TIMEOUT_FIRST.exec(text);
+  return m && plainGit(text.slice(m[0].length)) ? text.slice(m[0].length) : text;
+};
+
+export function classify(rawCommand, opts = {}) {
+  const command = untimed(String(rawCommand), opts.resplit === true);
   const level = LEVELS.includes(opts.level) ? opts.level : 'ask';
   const memo = {};
   const lazy = (k, fn) => () => (k in memo ? memo[k] : (memo[k] = fn()));
