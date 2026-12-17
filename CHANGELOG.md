@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Changed:
+
+- Guard: an unclear command with a known clear form is no longer asked. It is denied at every level and sent back to the agent with that form: a push whose target is unclear, and a plain `sed -i` edit beside a local check. Only exact shapes are sent back; everything else asks as before, and nothing that is blocked or needs the owner is hidden. The shapes and forms are listed in `skills/autonomy/limits.md`.
+
+Fixed:
+
+- Guard: at autonomy level `push` and above, `cd <repository root> && git push origin <feature branch>` is judged as the push alone, so it is no longer asked. Force-push, a push to the default branch and skipped checks stay blocked. Other forms of `cd` are described in `skills/autonomy/limits.md`.
+
 ## 0.6.1 - 2026-12-15
 
 - A lesson whose content, as committed, the lessons checker rejects may be removed, but only after your recorded decision that cites it; its number is never reused and the text stays in git history. The gate reviewer reports a lesson removed or rewritten (its Status line excepted) without that decision as HIGH.

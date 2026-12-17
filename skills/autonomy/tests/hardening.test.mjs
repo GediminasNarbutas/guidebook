@@ -10,6 +10,7 @@ const MERGY = ['ask', 'ask', 'pass', 'pass'];
 const ASKALL = ['ask', 'ask', 'ask', 'ask'];
 const TAGGY = ['ask', 'ask', 'ask', 'pass'];
 const DENY = ['deny', 'deny', 'deny', 'deny'];
+const REWORK = Object.assign([...DENY], { rework: true }); // denied as unclear and sent back, not blocked for good
 const LEVELS = ['ask', 'push', 'merge', 'auto'];
 const STRICT = { pass: 0, ask: 1, deny: 2 };
 const BASE = { defaults: ['main', 'master'], current: 'feature/x', remoteHas: true };
@@ -17,7 +18,7 @@ const BASE = { defaults: ['main', 'master'], current: 'feature/x', remoteHas: tr
 const ROWS = [
   // 0. a foreign push whose target repository the guard cannot resolve
   [ASKALL, 'git -C F push origin trunk && echo ok', {}, 'not one plain git -C push'],
-  [ASKALL, 'git --git-dir=F/.git push origin feature/x'],
+  [REWORK, 'git --git-dir=F/.git push origin feature/x'],
   // 1. -n is --no-verify only on git commit
   [PUSHY, 'git push -n origin feature/x', {}, '-n on push is a dry run'],
   [PUSHY, 'git push -nu origin feature/x'],
@@ -262,7 +263,7 @@ ROWS.push(
   [DENY, 'git checkout -B main && git push'],
   [DENY, 'git switch -C main; git push origin HEAD'],
   [DENY, 'git checkout main && git push origin HEAD'],
-  [ASKALL, 'git push origin feature:HEAD', {}, 'a source pushed to HEAD: target unresolved'],
+  [REWORK, 'git push origin feature:HEAD', {}, 'a source pushed to HEAD: target unresolved'],
   [PASS, 'git log --oneline | head -n 5'],
   [PASS, 'git status | grep -c modified'],
   [PASS, 'npm test 2>&1 | tail -20'],
@@ -401,6 +402,7 @@ for (const [expected, command, over = {}, note = ''] of ROWS) {
         level, defaultBranches: ctx.defaults, currentBranch: ctx.current, remoteHasBranch: ctx.remoteHas, pushConfig: ctx.config,
       });
       assert.equal(got.decision, expected[i], `reason: ${got.reason}`);
+      assert.equal(Boolean(got.rework), Boolean(expected.rework), `rework: ${got.reason}`);
     });
   }
 }

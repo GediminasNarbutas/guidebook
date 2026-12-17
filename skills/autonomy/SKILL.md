@@ -25,11 +25,11 @@ Local commits, fetch, pull, branch, checkout and read-only commands pass.
 - A push with no refspec, or one without `:`, that git config (`remote.<r>.mirror`, `remote.<r>.push`, `push.default`) mirrors or sends to the default branch.
 - Skipping checks: `--no-verify` on any git command, or `-n` on `git commit` (on `push` it is a dry run, on `merge` no stat); `gh pr merge --admin`; `git -c core.hooksPath=...`; `git config core.hooksPath`.
 
-Exception: a missing `refs/remotes/<remote>/<branch>` may mean a first push, so it is asked at every level. Another repository is read only for one plain `git -C <path> push`; otherwise a push there is asked, or denied for a default branch. Force still blocks.
+Exception: a missing `refs/remotes/<remote>/<branch>` may mean a first push, so it is asked at every level. Another repository is read only for one plain `git -C <path> push`; otherwise a push there is denied, or asked with no clear form. Force still blocks.
 
 ## Still asked at `auto`
 
-- Hook: the destructive and approval rows, a first push, a command it cannot resolve or a repository it cannot read in time.
+- Hook: the destructive and approval rows, a first push, a command with no clear form or a repository it cannot read in time.
 - Hook: edits of `.guidebook/config.json`, the trust record, Claude settings, `.claude.json` and `.claude/plugins/`. Running a plugin script with `node` passes.
 - Instruction: other settings, permissions and hooks, new dependencies, a missing secret, destructive actions outside the repository. Merge only after green CI; required checks back this.
 
@@ -38,7 +38,7 @@ Under `bypassPermissions` only the guard's own asks at `auto` are blocked: the o
 ## When the guard asks or denies
 
 - Asked: say what you will do and why; the owner decides in the prompt.
-- Denied: stop. Do not rephrase, split, wrap or script the command to get past the guard. Tell the owner what you wanted to do; they can run it.
+- Denied as unclear: split or rewrite it as told, once. Otherwise stop: never reword, split, wrap or script past it. Tell the owner; they can run it.
 
 ## Before a tag or release
 

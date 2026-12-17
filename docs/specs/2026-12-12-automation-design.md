@@ -49,7 +49,7 @@ A fourth autonomy level, `auto`, above `merge`. Cell words: allowed (the guard i
 | `gh api` write, plain | asked | asked | asked | allowed | hook | Below `auto` the owner decides |
 | `gh api` write, sensitive or unreadable (section 2) | asked | asked | asked | asked | hook | May weaken protection or security, delete, or put a commit on the default branch without a push |
 | First push of a default branch | asked | asked | asked | asked | hook | The guard cannot confirm the remote lacks the branch |
-| A command the guard cannot resolve | asked | asked | asked | asked | hook | The guard cannot tell what runs. Blocked instead when its text carries an always-blocked marker |
+| A command the guard cannot resolve | asked | asked | asked | asked | hook | The guard cannot tell what runs. Blocked instead when its text carries an always-blocked marker. Denied, not asked, and sent back to the agent when a clear form is known (decision 41, `skills/autonomy/limits.md`) |
 | Edit of `.guidebook/config.json` | asked | asked | asked | asked | hook | The autonomy setting changes only with the owner's approval (decisions 1, 2) |
 | Edit of the trust record | asked | asked | asked | asked | hook | It is the owner's grant of a level on this machine (decisions 4, 31) |
 | Edit of a Claude settings file, of `.claude.json`, or under a `.claude/plugins/` folder | asked | asked | asked | asked | hook for the files in section 5; instruction for the rest | Settings, permissions, hooks and the installed guard are the owner's (decisions 1, 19, rule 16) |

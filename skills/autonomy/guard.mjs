@@ -16,6 +16,7 @@ import { SAFE_GIT_ARGS } from '../setup/detect.mjs';
 
 const LEVELS = ['ask', 'push', 'merge', 'auto'];
 const RANK = { pass: 0, ask: 1, deny: 2 };
+const REWORK_DISCOUNT = 0.5; // a rework deny outranks an ask and yields to a real block
 const MAX_LEN = 50000;
 const MAX_DEPTH = 5;
 const MAX_NODES = 3000;
@@ -301,6 +302,26 @@ function chdirLiteral(base, arg) {
   }
 }
 
+// A command that starts with `cd <path> &&` (or ;) where the path is exactly the repository root: the shell stays in the same
+// repository, so a push resolves as before. Decided on the raw text, not on tokens (the tokenizer ends a word at
+// an unquoted } or CR, bash does not): the path is bare or quoted and made only of the ASCII characters below, a
+// backslash only inside quotes and before a plain character. No .., ~, variable, glob or option. On Windows a drive
+// path in either slash style or Git Bash's /c/..., compared without case. Returns the path as written, or null
+const CD_CHARS = String.raw`[A-Za-z0-9_./:+@,=-]`;
+const CD_QUOTED = String.raw`(?:${CD_CHARS}| |\\[A-Za-z0-9_. -])+`;
+const CD_FIRST = new RegExp(String.raw`^[ \t]*cd[ \t]+(?:(${CD_CHARS}+)|"(${CD_QUOTED})"|'(${CD_QUOTED})')[ \t]*(?:&&|;)`);
+function rootCdPath(text, root) {
+  const m = root ? CD_FIRST.exec(text) : null;
+  const raw = m && (m[1] ?? m[2] ?? m[3]);
+  if (!raw || /^[-+=]/.test(raw)) return null;
+  const win = process.platform === 'win32';
+  const p = win ? raw.replace(/\\/g, '/').replace(/^\/([a-z])(?=\/|$)/i, '$1:') : raw;
+  if (!(win ? /^[a-z]:\//i : /^\//).test(p) || p.slice(win ? 2 : 0).includes(':')) return null;
+  if (p.split('/').includes('..')) return null;
+  const [x, y] = [resolve(p), root].map((v) => (win ? v.toLowerCase() : v));
+  return x === y ? raw : null;
+}
+
 // git settings that name a program to run or change where a push goes
 const PROG_KEY = new RegExp('^(core\\.(editor|pager|sshcommand|fsmonitor|askpass|gitproxy)|sequence\\.editor|pager\\..+'
   + '|diff\\.external|diff\\..+\\.(textconv|command)|merge\\..+\\.driver|filter\\..+|credential\\..*|include\\..+'
@@ -383,14 +404,17 @@ function parseGit(args, c, out) {
     out.push(F('unsure', 'unknown-target', 'A -c override changes where this push goes, so the guard cannot resolve the target'));
   }
   if (sub === 'push' && rest.some(isSplat)) out.push(F('unsure', 'splat', UNRESOLVED_ARGS));
-  if (sub === 'push' && rest.some((w) => !w.lit)) out.push(F('unsure', 'dynamic-command', UNRESOLVED_ARGS));
+  const rwOK = sub === 'push' && reworkable(args.slice(0, i), flags, pos, rest, foreign, c);
+  if (sub === 'push' && rest.some((w) => !w.lit)) {
+    out.push(F('unsure', 'dynamic-command', UNRESOLVED_ARGS, rwOK ? { rework: REWORK_VAR } : {}));
+  }
   if (sub === 'subtree' && rest.some((w) => w.v.toLowerCase() === 'push')) {
     out.push(F('unsure', 'unknown-target', 'git subtree push has a target the guard cannot resolve'));
   }
   if (sub === 'send-pack') out.push(F('unsure', 'unknown-target', 'git send-pack has a target the guard cannot resolve'));
 
   if (movesHead(sub, rest, c.defaults())) c.moved = true;
-  if (sub === 'push') parsePush(flags, pos, { ...c, foreign, dir }, out);
+  if (sub === 'push') parsePush(flags, pos, { ...c, foreign, dir, rwOK }, out);
   else if (sub === 'tag') parseTag(flags, pos, out);
   else if (sub === 'config') {
     const key = pos.find((w) => /^core\.hookspath$/i.test(w.v));
@@ -413,6 +437,55 @@ function retargeted(text) {
   return null;
 }
 
+// What an unclear push is sent back with: a clear form of the same command. The reworked command is judged by the normal rules
+// Only a short list of known-safe shapes is sent back (see reworkable); the form keeps the push's own flags, remote and refspec.
+const KEEP = 'keep the same flags, remote and source:destination';
+const AT_ROOT = 'with forward slashes in the path and nothing else in the command';
+const TAILS = { BRANCH: '<branch>', HEAD: 'HEAD:refs/heads/<branch>', SRC: '<src>:refs/heads/<branch>' };
+const reworkIn = (tail) => `write the push as \`git push <flags> <remote> ${TAILS[tail]}\`, rewriting only the push and keeping the rest of the command; ${KEEP}`;
+const reworkAt = (tail) => `write the whole command as \`git -C <path> push <flags> <remote> ${TAILS[tail]}\`, ${AT_ROOT}; ${KEEP}`;
+const REWORK_VAR = 'write the branch name out instead of the variable or special character, replacing only the variable and keeping the rest of the push and of the command as it is; never write out a secret';
+const PUSH_FLAGS = new Set(['u', 'set-upstream', 'q', 'quiet', 'v', 'verbose']);
+const REMOTE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
+// Another repository: the whole raw text is ONE `cd <path>` (ending in &&, ; or a newline) and then exactly the push, or
+// exactly `git --git-dir=<path> push ...` alone. Literal path, remote and refspec; nothing after the push. The path must
+// not start with `-`, go back up (`..`) after a named folder, or hold a `worktrees` folder (see plainPath).
+const PATH_WORD = String.raw`(?:[A-Za-z0-9_./:+@,=-]+|"[A-Za-z0-9_./:+@,=-]+"|'[A-Za-z0-9_./:+@,=-]+')`;
+const PUSH_SHAPE = String.raw`push(?:[ ]+(?:-u|--set-upstream|-q|--quiet|-v|--verbose))*[ ]+[A-Za-z0-9_][A-Za-z0-9._-]*`
+  + String.raw`(?:[ ]+[A-Za-z0-9_./-][A-Za-z0-9_./:-]*)?[ \t]*\n?$`;
+const ELSEWHERE = new RegExp(String.raw`^cd[ ]+(?<cd>${PATH_WORD})[ ]*(?:&&|;|\n)[ ]*git[ ]+${PUSH_SHAPE}|^git[ ]+--git-dir(?:=|[ ]+)(?<gd>${PATH_WORD})[ ]+${PUSH_SHAPE}`);
+function plainPath(word) {
+  const p = word.replace(/^(["'])(.*)\1$/, '$2');
+  if (p.startsWith('-')) return false;
+  let named = false;
+  for (const seg of p.split('/')) {
+    if (seg.toLowerCase() === 'worktrees') return false;
+    if (seg === '..' && named) return false;
+    if (seg !== '..' && seg !== '.' && seg !== '') named = true;
+  }
+  return true;
+}
+function elsewhereShape(text) {
+  const m = ELSEWHERE.exec(text);
+  return Boolean(m) && plainPath(m.groups.cd ?? m.groups.gd);
+}
+// Does this push have a shape that is safe to send back? Everything else asks, as without the rework.
+function reworkable(before, flags, pos, rest, elsewhere, c) {
+  // exactly these flags: any other (--repo in any spelling, an abbreviation, -o, --dry-run, --tags ...) changes what the push does
+  if (!flags.every((f) => f.value === null && PUSH_FLAGS.has(f.name) && (f.long ? f.name.length > 1 : f.name.length === 1))) return false;
+  // the first plain argument is the remote: a literal, plain name; at most one refspec after it, never a bare colon
+  if (!pos[0] || !pos[0].lit || !REMOTE_NAME.test(pos[0].v) || pos.length > 2 || pos.some((w) => w.v === ':')) return false;
+  // a variable only in the refspec, one that holds no URL, user or assignment, and whose destination is not left to HEAD
+  const dyn = rest.filter((w) => !w.lit);
+  if (!dyn.every((w) => w === pos[1] && !/:\/\/|@|=/.test(w.v) && !/:(?:HEAD|@)?$/.test(w.v))) return false;
+  const text = c.text || '';
+  // another repository: Bash only (PowerShell has no cd form the guard reads)
+  if (elsewhere) return !c.resplit && dyn.length === 0 && elsewhereShape(text);
+  // this repository: no option before push, no assignment before a command (Bash NAME=, PowerShell $name =), no loop around
+  // it (a loop word anywhere in the text, quotes included, asks)
+  if (before.length || /(?:^|[;&|(\n])[ \t]*[A-Za-z_]\w*=/.test(text) || /\b(?:for|foreach|while|until|select)\b/i.test(text)) return false;
+  return !(c.resplit && /\$[\w:]+[ \t]*[-+*/]?=/.test(text));
+}
 function parsePush(flags, pos, c, out) {
   let force = false, tags = false, follow = false, mirror = false, all = false, del = false, repo = null;
   for (const f of flags) {
@@ -455,14 +528,27 @@ function parsePush(flags, pos, c, out) {
 
   const defaultPush = (branch, deleting, r = remote || 'origin') => {
     if (deleting) { out.push(F('deny', 'default-branch-delete', 'Deleting the default branch')); return; }
-    if (resolved && c.remoteHas(r, branch, target) === false) {
+    if (resolved && !c.rootCdUsed && c.remoteHas(r, branch, target) === false) {
       out.push(F('firstpush', 'first-push',
         `The remote-tracking branch '${r}/${branch}' does not exist here, so this may be the first push of the default branch; the guard cannot confirm the remote lacks it`));
     } else out.push(F('deny', 'default-branch-push', 'Pushing to the default branch'));
   };
-  const unsure = () => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve'));
+  // rework: the clear form of this push, only for a shape reworkable() accepts (in another repository git -C <path> must lead)
+  const unsure = (tail) => out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve',
+    tail && c.rwOK ? { rework: (c.foreign ? reworkAt : reworkIn)(tail) } : {}));
+  // which tail names the destination: HEAD, or no branch, with HEAD as the source; <src>:HEAD or <src>: with a named source
+  const tailOf = (x) => {
+    const w = x.v.replace(/^\+/, '');
+    const ci = w.indexOf(':');
+    const src = ci < 0 ? w : w.slice(0, ci);
+    const noSrc = src === '' || src === 'HEAD' || src === '@';
+    if (ci < 0) return noSrc ? 'HEAD' : 'BRANCH';
+    const dst = w.slice(ci + 1);
+    return dst === '' || dst === 'HEAD' || dst === '@' ? (noSrc ? 'HEAD' : 'SRC') : 'BRANCH';
+  };
+  const firstTail = refs.length === 0 ? 'HEAD' : (refs.map(tailOf).find((t) => t !== 'BRANCH') || 'BRANCH');
   // another repository the guard could not read (no literal -C, a cd, not a repository, a timeout, the call budget): any branch may be its default
-  if (c.foreign && !resolved) unsure();
+  if (c.foreign && !resolved) unsure(target === null && !c.plain ? firstTail : undefined);
   const rt = retargeted(c.text || '');
   if (rt === 'config' || (c.moved && (refs.length === 0 || refs.some((x) => /(^|:)(HEAD|@)$/.test(x.v))))) {
     out.push(F('unsure', 'retarget', 'An earlier part of this command changes where this push goes'));
@@ -540,7 +626,7 @@ function parsePush(flags, pos, c, out) {
   if (refs.length === 0) {
     followConfig();
     if ((tags && !follow) || all || mirror) return;
-    if (!usable) unsure();
+    if (!usable) unsure('HEAD');
     else if (defaults.has(usable.toLowerCase())) defaultPush(usable, false);
     return;
   }
@@ -549,11 +635,11 @@ function parsePush(flags, pos, c, out) {
     if (r.v === 'tag' && refs[k + 1]) { out.push(F('tag', 'tag', 'Pushing a tag')); k++; continue; }
     let s = r.v;
     if (s.startsWith('+')) { out.push(F('deny', 'force-push', 'Force-pushing (+ refspec)')); s = s.slice(1); }
-    if (r.dyn) { unsure(); continue; }
+    if (r.dyn) { out.push(F('unsure', 'unknown-target', 'This push has a target the guard cannot resolve', c.rwOK ? { rework: REWORK_VAR } : {})); continue; }
     let src = s, dst = s, deleting = del;
     const ci = s.indexOf(':');
     if (ci >= 0) { src = s.slice(0, ci); dst = s.slice(ci + 1); if (src === '') deleting = true; }
-    if (dst === '') { unsure(); continue; }
+    if (dst === '') { unsure(tailOf(r)); continue; }
     // the destination decides what is a tag (without a colon it is the source)
     const tagged = () => out.push(F('tag', 'tag', 'Creating, deleting or pushing a tag'));
     if (/^refs\/tags\//i.test(dst) || (ci < 0 && /^v?\d+\.\d+/.test(s))) { tagged(); continue; }
@@ -562,8 +648,8 @@ function parsePush(flags, pos, c, out) {
     if (ci < 0 && !deleting) mappedPush(s);
     if (dst.includes('*')) { out.push(F('deny', 'default-branch-push', 'Pushing a wildcard refspec (it includes the default branch)')); continue; }
     let branch = dst.replace(/^(?:refs\/)?heads\//i, ''); // git reads heads/x as refs/heads/x
-    if (dst === 'HEAD' && ci >= 0) { unsure(); continue; } // <src>:HEAD
-    if (dst === 'HEAD') { if (!usable) { unsure(); continue; } branch = usable; }
+    if (dst === 'HEAD' && ci >= 0) { unsure(tailOf(r)); continue; } // <src>:HEAD
+    if (dst === 'HEAD') { if (!usable) { unsure(tailOf(r)); continue; } branch = usable; }
     else if (/^refs\/(?!heads\/)/i.test(dst)) continue; // other namespaces, e.g. refs/for/main
     branch = branch.replace(/(?:[~^]\d*)+$/, ''); // main~0, main^0
     if (defaults.has(branch.toLowerCase())) defaultPush(branch, deleting);
@@ -812,9 +898,15 @@ function evalString(str, c, depth, weak, out) {
   }
   for (const mode of ['bash', 'ps']) {
     const { segments, subs } = tokenize(str, mode);
-    for (const seg of segments) evalSegment(seg, c, depth, weak, out);
+    segments.forEach((seg, k) => { c.atStart = depth === 0 && k === 0; evalSegment(seg, c, depth, weak, out); });
+    c.atStart = false;
     for (const s of subs) evalString(s, c, depth + 1, weak, out);
   }
+}
+
+// a push inside another program or a nested string is not a command the agent can rewrite: it stays an ask
+function dropRework(out, from) {
+  for (let k = from; k < out.length; k++) if (out[k].rework) out[k] = { ...out[k], rework: undefined };
 }
 
 function withWeak(out, from, weak) {
@@ -953,7 +1045,7 @@ function plainSed(c, ws) {
   if (!scripts.length) scripts.push(...files.splice(0, 1));
   const plain = scripts.length && files.length && scripts.every((w) => w.lit && w.v.length <= SED_MAX && SED_SCRIPT.test(w.v))
     && files.every((w) => projectPath(c.root, w));
-  return plain ? { inPlace } : null;
+  return plain ? { inPlace, files: files.map((w) => w.v) } : null;
 }
 // Commands that run nothing and load nothing, whatever file they get. Only beside these is a sed -i a text edit and
 // inline code inert: anything else could run the edited file or change what the code loads. Not printf: -v sets a variable
@@ -1004,6 +1096,41 @@ function onlyEditsText(c) {
     if (sed) { edits ||= sed.inPlace; return true; }
     return plainRead(ws) || (ws[0].v === 'cd' && ws.length === 2 && projectPath(c.root, ws[1]));
   }) && edits;
+}
+// A plain sed -i edit beside programs that are all local checks, in a command with no git or gh text, no cd and no
+// heredoc: sent back to be run as two calls. A program is matched whole from its first word (nothing before it such as
+// env, time or sudo, no option that loads a file) and is not the edited file under any spelling (resolved against the
+// working folder). Not on macOS, where the edit asks on its own
+// files that a check reads as its own setup: editing one is how a check is made to run something else
+// a file a check loads or is configured by: editing it beside the check changes what the check runs
+const SETUP = /(?:^|\/)(?:package(?:-lock)?\.json|npm-shrinkwrap\.json|pnpm-workspace\.yaml|turbo\.json|tsconfig[^/]*\.json|cargo\.(?:toml|lock)|go\.(?:mod|sum)|pytest\.ini|pyproject\.toml|setup\.(?:cfg|py)|tox\.ini|conftest\.py|(?:gnu)?makefile|build\.rs|[^/]*\.setup\.[^/]*|\.pnp\.cjs|rust-toolchain(?:\.toml)?|vitest\.workspace\.[^/]*|\.env[^/]*|[^/]*\.config\.[^/]*|\.[\w-]*rc(?:\.[^/]*)?)$|(?:^|\/)(?:\.cargo|\.husky|node_modules)\//i;
+const SHIPPY = /publish|deploy|release|push|upload|ship/i; // a program path that names a release step
+const CHECKS = /^(?:npm test|npm run (?:test|lint|build|check)|node --test|node [\w.][\w./-]*\.(?:mjs|cjs|js)|pytest|cargo test|go test(?: \.\/\.\.\.)?)$/;
+function separateCalls(c) {
+  if (c.sep !== undefined) return c.sep;
+  c.sep = false;
+  if (!c.root || c.cwd === null || process.platform === 'darwin' || CD_RE.test(c.text)
+    || /\b(git|gh)\b/i.test(c.text) || !/\bsed\b/.test(c.text)) return false;
+  const text = plainShell(c.text, c.resplit);
+  if (text === null) return false;
+  const win = process.platform === 'win32';
+  const at = (p) => {
+    const q = resolve(c.cwd, win ? p.replace(/\\/g, '/').replace(/^\/([a-z])(?=\/)/i, '$1:') : p);
+    // Windows ignores trailing dots and spaces in every part of a name
+    return win ? q.toLowerCase().split(/[\\/]/).map((seg) => seg.replace(/[. ]+$/, '')).join('\\') : q;
+  };
+  const noExt = (p) => p.replace(/\.[^./\\]+$/, '');
+  const prog = [];
+  const edited = [];
+  let edits = false;
+  for (const ws of tokenize(text, 'bash').segments) {
+    if (!plainWords(ws)) return false;
+    const sed = plainSed(c, ws);
+    if (sed) { edits ||= sed.inPlace; edited.push(...sed.files.flatMap((v) => [at(v), noExt(at(v))])); } else if (!plainRead(ws)) prog.push(ws);
+  }
+  c.sep = edits && prog.length > 0 && !edited.some((p) => SETUP.test(p.replace(/\\/g, '/'))) && prog.every((ws) => CHECKS.test(ws.map((w) => w.v).join(' '))
+    && !ws.some((w) => writtenHere(c, w.v) || SHIPPY.test(w.v) || edited.includes(at(w.v)) || edited.includes(noExt(at(w.v)))));
+  return c.sep;
 }
 // commands that only read a path as data: a written path handed to them is not a run
 const DATA_GIT = new Set(['add', 'diff', 'apply', 'commit']);
@@ -1222,17 +1349,24 @@ function evalSegment(words, c, depth, weak, out) {
   const ghExt = c0 === 'gh' && /^ext(ension)?s?$/.test(sub || '') && ['install', 'create', 'upgrade'].includes(verb)
     && ws.slice(3).some((w) => !w.v.startsWith('-') && (!w.lit || /^(\.\.?|~)([\\/]|$)|^[\\/]|^[A-Za-z]:/.test(w.v)
       || [...collectWrites(c)].some((t) => t === normPath(w.v) || t.startsWith(`${normPath(w.v)}/`))));
-  if (!c.textEdit && ((ws[0].lit && writtenHere(c, ws[0].v)) || ghExt
+  // a file written in this command and then run or handed to a program, or a build tool told to read a file: the guard
+  // cannot see what the file holds (a plain sed edit beside a local check is sent back to be split, see separateCalls)
+  const ranWritten = !c.textEdit && ((ws[0].lit && writtenHere(c, ws[0].v)) || ghExt
     || (!dataOnly && ws.slice(1).some((w) => w.lit && writtenHere(c, w.v)))
-    || (MAKERS.has(c0) && (ws.some((w) => /^(-f|--file|--makefile|--justfile)/.test(w.v)) || collectWrites(c).size > 0)))
-    || (c0 === 'sort' && ws.some((w) => /^--comp/.test(w.v)))
-    || ((c0 === 'rg' || c0 === 'grep') && ws.some((w) => /^--pr/.test(w.v)))) {
-    out.push(F('unsure', 'stdin-code', 'This runs a program or file the guard cannot see'));
+    || (MAKERS.has(c0) && (ws.some((w) => /^(-f|--file|--makefile|--justfile)/.test(w.v)) || collectWrites(c).size > 0)));
+  const namesProgram = (c0 === 'sort' && ws.some((w) => /^--comp/.test(w.v)))
+    || ((c0 === 'rg' || c0 === 'grep') && ws.some((w) => /^--pr/.test(w.v)));
+  if (ranWritten || namesProgram) {
+    out.push(F('unsure', 'stdin-code', 'This runs a program or file the guard cannot see',
+      ranWritten && !namesProgram && separateCalls(c) ? { rework: 'run the program in a call of its own, apart from the edit' } : {}));
     c.complex = true;
   }
   const from = out.length;
-  if (CD.has(c0)) { c.dir = null; c.foreign = true; }
-  if (c0 === 'git') parseGit(ws.slice(1), c, out);
+  // the first command of the whole text, as written there: the one cd that leaves the repository as it is
+  const rootCd = depth === 0 && c.atStart && c.rootCd && ws[0].v === 'cd' && ws.length === 2 && ws[1].v === c.rootCd;
+  if (rootCd) c.rootCdUsed = true;
+  if (CD.has(c0) && !rootCd) { c.dir = null; c.foreign = true; }
+  if (c0 === 'git') { parseGit(ws.slice(1), c, out); if (depth > 0 || weak) dropRework(out, from); }
   else if (c0 === 'gh') parseGh(ws.slice(1), out);
   else if (TEXT.has(c0)) return;
   else {
@@ -1269,6 +1403,7 @@ function evalSegment(words, c, depth, weak, out) {
           for (let k = out.length - 1; k >= f0; k--) if (out[k].action === 'gh-alias') out.splice(k, 1);
         }
         withWeak(out, f0, w2);
+        dropRework(out, f0); // git run by another program (ssh, docker exec, wsl, sudo ...) is not the command to rewrite
         if (['xargs', 'find', 'parallel'].includes(c0)) {
           out.push(F('unsure', 'piped-args', 'This push gets its arguments from another command', { weak: true }));
         }
@@ -1307,10 +1442,17 @@ function decide(f, level) {
   else if (f.kind === 'push') decision = level === 'ask' ? 'ask' : 'pass';
   else if (f.kind === 'tag') decision = level === 'auto' ? 'pass' : 'ask';
   else decision = 'ask';
+  // an unclear command with a known clear form is sent back, at every level; a nested (weak) one stays an ask
+  const rework = f.kind === 'unsure' && Boolean(f.rework) && !f.weak;
+  if (rework) decision = 'deny';
   const where = `autonomy level '${level}', set in ${CFG}, key autonomy`;
   let reason = null;
-  if (decision === 'deny') {
-    reason = `${f.label} is always blocked by guidebook at every autonomy level; if you intend it, run it yourself.`;
+  if (rework) {
+    reason = `${f.label}, so the guard cannot tell what this command will do. This command is unclear, not always blocked: it is sent back unrun. Rework it: ${f.rework}. The reworked command is then judged by the normal rules and may still ask the owner or be blocked.`;
+  } else if (decision === 'deny') {
+    reason = f.label.startsWith('Always blocked:')
+      ? `${f.label}; if you intend it, run it yourself.`
+      : `${f.label} is always blocked by guidebook at every autonomy level; if you intend it, run it yourself.`;
   } else if (decision === 'ask') {
     if (f.kind === 'deny') {
       reason = `${f.label} was found inside a quoted or wrapped string and is normally always blocked, so it needs your approval instead (${where}).`;
@@ -1326,7 +1468,7 @@ function decide(f, level) {
     decision = 'ask';
     reason = `${f.label} was found inside a quoted or wrapped string and is normally always blocked, so it needs your approval instead (${where}).`;
   }
-  return { decision, action: decision === 'pass' ? null : f.action, reason };
+  return { decision, action: decision === 'pass' ? null : f.action, reason, rework };
 }
 
 export function classify(command, opts = {}) {
@@ -1338,6 +1480,7 @@ export function classify(command, opts = {}) {
   const rhRaw = opts.remoteHasBranch;
   const root = typeof opts.root === 'string' && typeof opts.cwd === 'string' && !opts.resplit ? resolve(opts.root) : null;
   const c = {
+    cwd: typeof opts.cwd === 'string' ? opts.cwd : null,
     nodes: 0,
     // Windows PowerShell splits an argument again at its double quotes
     resplit: opts.resplit === true,
@@ -1378,6 +1521,7 @@ export function classify(command, opts = {}) {
   const out = [];
   const text = String(command);
   c.text = text;
+  c.rootCd = rootCdPath(text, c.root);
   // no git or gh text and nothing fed on stdin: a script path built at run time is not a concern
   c.quiet = !/\b(git|gh)\b/i.test(text) && !/[|<]/.test(text.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '_'));
   collectWrites(c);
@@ -1389,6 +1533,9 @@ export function classify(command, opts = {}) {
   if (PROG_ENV.test(text) && /\b(git|rg)\b/i.test(text)) out.push(F('unsure', 'git-program', PROG_LABEL));
   if (PS_CALL.test(text)) out.push(F('unsure', 'dynamic-command', 'This command calls a program computed at run time, which the guard cannot resolve'));
   evalString(text, c, 0, false, out);
+  if (opts.rework === false) dropRework(out, 0); // the caller asks what the command would be without a send-back
+  if (opts.root === null) dropRework(out, 0); // outside a repository nothing can be rewritten into a form the guard reads
+  if (text.includes('<<')) dropRework(out, 0); // a heredoc may hold what the guard cannot read: no rework, the owner decides
   // catch-all: a runner, pipe, redirect, background job, subshell or unresolved finding with git or gh text
   const unresolved = out.some((f) => UNRESOLVED.has(f.action));
   const complex = unresolved || c.complex || triggers(text);
@@ -1398,16 +1545,22 @@ export function classify(command, opts = {}) {
   const retarget = out.some((f) => f.action === 'retarget')
     && new RegExp(`\\b(${names})\\b|\\bmirror\\b|\\+refs\\/|\\s\\+\\S`, 'i').test(text);
   if (retarget || (unresolved && dangerous(text, c.defaults())) || (complex && gitText && dangerous(scan, c.defaults()))) {
-    out.push(F('deny', 'unresolved-dangerous', 'A command the guard cannot resolve, carrying a force-push, default-branch push or skipped checks,'));
+    out.push(F('deny', 'unresolved-dangerous', 'Always blocked: a command the guard cannot resolve, carrying a force-push, default-branch push or skipped checks'));
   } else if (complex && gitText && OUTWARD_TEXT.test(scan)
     && !out.some((f) => ['push', 'merge', 'approve', 'tag', 'firstpush', 'deny'].includes(f.kind))) {
     out.push(F('unsure', 'unresolved-outward', 'This command has an outward git or gh step the guard cannot resolve'));
   }
+  // a rework is for a command whose only problem is its form: when something else in it needs the owner, it asks as before
+  // (a plain push finding is the push itself, or a clear push beside it: the rework still stands)
+  const needsOwner = out.some((f) => f.kind !== 'push' && !f.rework && decide(f, level).decision === 'ask');
+  if (needsOwner) dropRework(out, 0);
   let best = { decision: 'pass', action: null, reason: null };
   for (const f of out) {
     const d = decide(f, level);
     // among equal asks, the destructive one gives the reason
-    if (RANK[d.decision] > RANK[best.decision] || (f.kind === 'destructive' && d.decision === best.decision)) best = d;
+    // a real block is shown before a rework request
+    const rank = (x) => RANK[x.decision] - (x.rework ? REWORK_DISCOUNT : 0);
+    if (rank(d) > rank(best) || (f.kind === 'destructive' && d.decision === best.decision)) best = d;
   }
   return best;
 }
@@ -1798,16 +1951,18 @@ export function run(raw, deps = {}) {
     const guarded = commandReason(command, below(root, cwd));
     // outside a repository there is no project to stay in
     const base = existsSync(join(root, '.git')) ? root : null;
-    const judge = (at) => (deps.classify || classify)(command, { level: at, cwd, root: base, resplit: tool === 'PowerShell', ...gitContext(root, clock) });
+    const judge = (at, extra) => (deps.classify || classify)(command, { level: at, cwd, root: base, resplit: tool === 'PowerShell', ...gitContext(root, clock), ...extra });
     const res = judge(level);
-    if (res.decision === 'deny') return format('deny', res.reason);
+    // a send-back must not hide a guarded file: that is asked, as without the rework
+    if (res.decision === 'deny' && !(guarded && res.rework)) return format('deny', res.reason);
     if (guarded) return ask(guarded);
     if (clock.late && /\b(git|gh)(\.exe)?\b/i.test(command)) {
       return ask('Looking up the repository took too long, so the guard cannot tell what this does and it needs your approval.');
     }
     if (res.decision === 'pass') return '';
     if (bypass) {
-      const top = level === 'auto' ? res : judge('auto');
+      // an ask that dropped its send-back stays that ask at auto: the higher level must not bring the rework back
+      const top = level === 'auto' ? res : judge('auto', { rework: false });
       if (top.decision !== 'pass') return ask(top.reason);
     }
     const grant = missing ? ` The config is above 'ask', but no trust record grants it on this clone: the owner grants the level in ${missing} (re-run guidebook setup, or write { "autonomy": "<level>" } there).` : '';
