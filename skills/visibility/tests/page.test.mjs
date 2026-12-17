@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { planFacts } from '../../context-keeper/position.mjs';
 import { build, MAX_BYTES, plans, render } from '../page.mjs';
 import { textHash } from '../status.mjs';
 import { cleanup, makeProject, write } from './fixtures.mjs';
@@ -82,8 +83,8 @@ test('headings, blockquotes, lists, tables, code, inline code, bold and links re
 
 test('task lines render as checked and unchecked boxes', () => {
   const h = page('# T\n\n- [x] done task\n- [ ] open task\n');
-  assert.match(h, /<li class="task done"><input type="checkbox" disabled checked> done task<\/li>/);
-  assert.match(h, /<li class="task"><input type="checkbox" disabled> open task<\/li>/);
+  assert.match(h, /<li class="task done"><input type="checkbox" disabled checked> <span class="head">done task<\/span><\/li>/);
+  assert.match(h, /<li class="task"><input type="checkbox" disabled> <span class="head">open task<\/span><\/li>/);
 });
 
 test('markup in plan text, in a code fence and in a link target is escaped', () => {
@@ -127,7 +128,7 @@ async function browser(markdown, { source = '', naturalWidth = () => 900, width 
   const listeners = {};
   let svg = null;
   const pre = { textContent: `${source}\n`, clientWidth: width, removeAttribute() {}, querySelector: () => svg };
-  const button = { hidden: true, textContent: '', addEventListener(t, f) { this.click = f; } };
+  const button = { hidden: true, textContent: '', addEventListener(t, f) { this.click = f; }, setAttribute(k, v) { this[k] = v; } };
   const root = { dataset: dataTheme ? { theme: dataTheme } : {} };
   const target = { tagName: 'H3', parentElement: { tagName: 'DETAILS', set open(v) { opened.push(v); }, parentElement: null } };
   const mermaid = {
@@ -376,16 +377,16 @@ test('a stage is a details block with name, progress bar and done of total; only
   const blocks = [...h.matchAll(/<details class="milestone (\w+)"( open)?><summary>(.*?)<\/summary>/g)];
   assert.deepEqual(blocks.map((m) => [m[1], Boolean(m[2])]), [['done', false], ['current', true], ['waiting', false]]);
   assert.match(blocks[1][3], /<h3 id="m1-now">M1 Now<\/h3>/);
-  assert.match(blocks[1][3], /<progress value="1" max="2">[^<]*<\/progress>[\s\S]*1 of 2/);
-  assert.match(blocks[2][3], /<h3 id="m2b-later-part">M2b Later part<\/h3>[\s\S]*<progress value="0" max="1">/, 'M2b has a bar');
+  assert.match(blocks[1][3], /<progress value="1" max="2"[^>]*>[^<]*<\/progress>[\s\S]*1 of 2/);
+  assert.match(blocks[2][3], /<h3 id="m2b-later-part">M2b Later part<\/h3>[\s\S]*<progress value="0" max="1"/, 'M2b has a bar');
   assert.equal((h.match(/<\/details>/g) || []).length, (h.match(/<details/g) || []).length, 'every block is closed');
 });
 
 test('a task shows its header; the details sit in a nested details block', () => {
   const h = page('# T\n\n### M0 S\n\n- [ ] **Do the thing.** Edit `a.mjs` and run the test.\n- [x] **Only a header.**\n- [ ] plain short task\n');
   assert.match(h, /<li class="task"><input type="checkbox" disabled> <details><summary>Do the thing\.<\/summary><p>Edit <code>a\.mjs<\/code> and run the test\.<\/p><\/details><\/li>/);
-  assert.match(h, /<li class="task done"><input type="checkbox" disabled checked> Only a header\.<\/li>/);
-  assert.match(h, /<li class="task"><input type="checkbox" disabled> plain short task<\/li>/);
+  assert.match(h, /<li class="task done"><input type="checkbox" disabled checked> <span class="head">Only a header\.<\/span><\/li>/);
+  assert.match(h, /<li class="task"><input type="checkbox" disabled> <span class="head">plain short task<\/span><\/li>/);
 });
 
 test('a task without a bold lead uses its first sentence, ending at ". ", ": " or "; " outside backticks', () => {
@@ -486,7 +487,10 @@ test('the switch names what it switches to, flips data-theme, stores the choice 
   const b = await browser('# T\n');
   assert.equal(b.button.hidden, false);
   assert.equal(b.button.textContent, 'Dark');
+  assert.equal(b.button['aria-label'], 'Switch to dark theme');
+  assert.match(page('# T\n'), /<button[^>]*aria-label="Switch to dark theme"/);
   await b.button.click();
+  assert.equal(b.button['aria-label'], 'Switch to light theme');
   assert.deepEqual([b.root.dataset.theme, b.button.textContent, b.stored['guidebook-theme']], ['dark', 'Light', 'dark']);
   await b.button.click();
   assert.deepEqual([b.root.dataset.theme, b.button.textContent], ['light', 'Dark']);
@@ -520,6 +524,56 @@ test('a link to a heading inside a closed block opens every block around it', as
   assert.equal(typeof b.listeners.hashchange, 'function');
   const none = await browser('# T\n', { hash: '#missing' });
   assert.deepEqual(none.opened, []);
+});
+
+test('a malformed hash does not throw', async () => {
+  const b = await browser('# T\n', { hash: '#%' });
+  assert.deepEqual(b.opened, []);
+});
+
+test('a table row with more cells than the header renders, and a later plan is still built', () => {
+  const md = '# T\n\n| a | b |\n|---|---|\n| 1 | 2 | 3 |\n\n| Risk | Likelihood |\n|---|---|\n| x | High | extra |\n';
+  const h = page(md);
+  assert.ok(h.includes('<td>3</td>') && h.includes('extra'));
+  const root = makeProject('full');
+  write(root, 'docs/plans/a.plan.md', md);
+  write(root, 'docs/plans/b.plan.md', '# B\n');
+  const run = JSON.parse(execFileSync('node', [PAGE, root], { encoding: 'utf8' }));
+  assert.ok(run.length >= 2 && run.every((r) => r.action === 'created'), JSON.stringify(run));
+  assert.ok(fs.existsSync(path.join(root, 'docs/plans/b.plan.html')));
+});
+
+test('tasks in a task\'s sub-list count for the stage and the plan, as planFacts sees them, and render as tasks', () => {
+  const md = '# T\n\n### M0 A\n\n- [x] **Top.** Done:\n  - [x] sub done\n  - [ ] sub open\n\n### M1 B\n\n- [ ] later\n';
+  const bars = [...page(md).matchAll(/<progress value="(\d+)" max="(\d+)"/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  assert.deepEqual(bars, [[2, 4], [2, 3], [0, 1]]);
+  assert.equal(planFacts(md).milestone, 'M0 A', 'planFacts finds the open sub-task in the same stage');
+  assert.deepEqual(planFacts(md).task, 'sub open');
+  assert.match(page(md), /<li class="task"><input type="checkbox" disabled> <span class="head">sub open<\/span><\/li>/);
+  assert.match(page(md), /<details class="milestone current" open>/);
+});
+
+test('an undated item in a numbered Decisions list keeps its number', () => {
+  const h = page('# T\n\n## Decisions\n\n1. 2026-12-10, owner: a.\n2. no date here.\n');
+  assert.ok(h.includes('<div class="card decision"><span class="num">2 ·</span> no date here.</div>'));
+});
+
+test('a Review paragraph folds with Acceptance and Roles', () => {
+  const h = page('# T\n\n### M0 S\n\nAcceptance: ok.\nRoles: me.\n\nReview: you.\n\n- [ ] a\n');
+  assert.match(h, /<summary>Acceptance, review and roles<\/summary>\n<p>Acceptance: ok\.<\/p>\n<p>Roles: me\.<\/p>\n<p>Review: you\.<\/p>/);
+  assert.ok(page(STAGES).includes('<summary>Acceptance and roles</summary>'));
+});
+
+test('progress elements and the theme button carry a name', () => {
+  const h = page(STAGES);
+  assert.match(h, /<progress value="1" max="2" aria-label="M1 Now">/);
+  assert.match(h, /<div class="plan-progress"><progress value="\d+" max="\d+" aria-label="T">/);
+});
+
+test('a task without details keeps its header in one flexible element', () => {
+  const h = page('# T\n\n- [ ] Tag `a` on `main` and push\n');
+  assert.ok(h.includes('<span class="head">Tag <code>a</code> on <code>main</code> and push</span>'));
+  assert.match(h, /li\.task > \.head \{[^}]*flex: 1[^}]*min-width: 0/);
 });
 
 test('the CLI follows the error contract of map.mjs', () => {

@@ -92,17 +92,28 @@ function parse(text) {
       const ordered = /\d/.test(ITEM.exec(line)[1]);
       while (i < lines.length) {
         const m = ITEM.exec(lines[i]);
-        const deeper = m && items.length && indent(lines[i]) > base;
-        if (m && !deeper && (/\d/.test(m[1]) !== ordered || indent(lines[i]) < base)) break;
         const last = items.at(-1);
-        if (deeper) { last.sub.push(lines[i]); i++; } else if (m) { items.push({ text: m[2], num: ordered ? parseInt(m[1], 10) : null, sub: [] }); i++; } else if (/^\s{2,}\S/.test(lines[i]) && items.length) {
-          if (last.sub.length) last.sub[last.sub.length - 1] += ` ${lines[i].trim()}`; else last.text += ` ${lines[i].trim()}`;
+        const deeper = m && last && indent(lines[i]) > base;
+        if (m && !deeper && (/\d/.test(m[1]) !== ordered || indent(lines[i]) < base)) break;
+        if (deeper) {
+          last.sub.push(lines[i]);
+          i++;
+        } else if (m) {
+          items.push({ text: m[2], num: ordered ? parseInt(m[1], 10) : null, sub: [] });
+          i++;
+        } else if (/^\s{2,}\S/.test(lines[i]) && last) {
+          // a continuation line extends the last sub-item, else the item itself
+          if (last.sub.length) last.sub[last.sub.length - 1] += ` ${lines[i].trim()}`;
+          else last.text += ` ${lines[i].trim()}`;
           i++;
         } else if (!lines[i].trim()) {
+          // a blank line ends the list unless the next line is an item of this list or a deeper one
           let j = i;
           while (j < lines.length && !lines[j].trim()) j++;
           const next = j < lines.length ? ITEM.exec(lines[j]) : null;
-          if (next && (indent(lines[j]) > base || (indent(lines[j]) === base && /\d/.test(next[1]) === ordered))) i = j; else break;
+          const sameList = next && indent(lines[j]) === base && /\d/.test(next[1]) === ordered;
+          if (!next || !(indent(lines[j]) > base || sameList)) break;
+          i = j;
         } else break;
       }
       const dedent = (sub) => { const min = Math.min(...sub.map(indent)); return sub.map((l) => l.slice(min)).join('\n'); };
@@ -122,6 +133,15 @@ const plain = (s) => s.replace(/[`*]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$
 const DECISIONS = /^decisions$/i;
 const DATED = /^\d{4}-\d\d-\d\d\b/;
 
+// Checkboxes count at any depth, as the plan position reads them.
+function countTasks(items, counters) {
+  for (const t of items) {
+    const m = TASK.exec(t.text);
+    if (m) for (const c of counters) if (c) { c.total++; if (m[1] !== ' ') c.done++; }
+    for (const s of t.sub) if (s.type === 'list') countTasks(s.items, counters);
+  }
+}
+
 // Stages are "### M<n>" headings (also M2b); their tasks run to the next heading of level 3 or less.
 // The Decisions heading learns how many decisions follow it.
 function milestones(blocks) {
@@ -136,19 +156,16 @@ function milestones(blocks) {
     if (b.type === 'heading' && b.level === 3 && /^M\d+[a-z]*\b/.test(b.text)) { cur = { done: 0, total: 0 }; list.push(cur); b.ms = cur; }
     if (b.type !== 'list') continue;
     if (decisions) decisions.decisions += b.items.filter((t) => DATED.test(t.text)).length;
-    for (const t of b.items) {
-      const m = TASK.exec(t.text);
-      if (!m) continue;
-      for (const c of [plan, cur]) if (c) { c.total++; if (m[1] !== ' ') c.done++; }
-    }
+    countTasks(b.items, [plan, cur]);
   }
   const open = list.find((m) => m.total > 0 && m.done < m.total);
   for (const m of list) m.state = m.total > 0 && m.done === m.total ? 'done' : m === open ? 'current' : 'waiting';
   return { list, plan };
 }
 
-const progress = (c, cls) => (c.total ? `<div class="${cls}"><progress value="${c.done}" max="${c.total}">${c.done} of ${c.total}</progress> <span>${c.done} of ${c.total} tasks done</span></div>` : '');
-const stageBar = (c) => (c.total ? `<span class="ms-progress"><progress value="${c.done}" max="${c.total}">${c.done} of ${c.total}</progress> <span>${c.done} of ${c.total}</span></span>` : '');
+const bar = (c, name) => `<progress value="${c.done}" max="${c.total}" aria-label="${esc(name)}">${c.done} of ${c.total}</progress>`;
+const progress = (c, cls, name) => (c.total ? `<div class="${cls}">${bar(c, name)} <span>${c.done} of ${c.total} tasks done</span></div>` : '');
+const stageBar = (c, name) => (c.total ? `<span class="ms-progress">${bar(c, name)} <span>${c.done} of ${c.total}</span></span>` : '');
 
 // The first sentence of a text: it ends at ". ", "; " or, after at least `colonMin` characters, ": " outside backticks
 // (the dot stays, the colon and semicolon go). A label before a colon is no sentence, so folds never end at one.
@@ -190,7 +207,8 @@ function tableHtml(b) {
   // On a phone a risk table stacks: the levels first, then the other columns, each after the first with its name as a label.
   const cell = (c, i) => {
     const isRisk = risk.includes(i);
-    const label = i > 0 && (!isRisk || risk.length > 1) ? ` data-label="${esc(plain(b.head[i]))}"` : '';
+    const name = risk.length && b.head[i] ? plain(b.head[i]) : '';
+    const label = name && i > 0 && (!isRisk || risk.length > 1) ? ` data-label="${esc(name)}"` : '';
     return `<td${isRisk ? ' class="level"' : ''}${label}>${isRisk && LEVELS.includes(c) ? badge(c) : inline(c)}</td>`;
   };
   return `<div class="tablewrap"><table${risk.length ? ' class="risk"' : ''}>\n<thead><tr>${b.head.map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead>\n<tbody>\n${rows.map((r) => `<tr>${r.map(cell).join('')}</tr>`).join('\n')}\n</tbody>\n</table></div>`;
@@ -202,13 +220,13 @@ function taskHtml(t, m, state) {
   const subs = t.sub.map((s) => blockHtml(s, state)).join('\n');
   const box = `<input type="checkbox" disabled${on ? ' checked' : ''}>`;
   const body = `${details ? `<p>${inline(details)}</p>` : ''}${subs}`;
-  return `<li class="task${on ? ' done' : ''}">${box} ${body ? `<details><summary>${inline(head)}</summary>${body}</details>` : inline(head)}</li>`;
+  return `<li class="task${on ? ' done' : ''}">${box} ${body ? `<details><summary>${inline(head)}</summary>${body}</details>` : `<span class="head">${inline(head)}</span>`}</li>`;
 }
 
 function decisionHtml(t, state) {
   const m = /^(\d{4}-\d\d-\d\d)\b[,\s]*(.*)$/.exec(t.text);
   const num = t.num === null ? '' : `<span class="num">${t.num} ·</span> `;
-  const [date, text] = m ? [`${num}<time>${m[1]}</time> `, m[2]] : ['', t.text];
+  const [date, text] = m ? [`${num}<time>${m[1]}</time> `, m[2]] : [num, t.text];
   const subs = t.sub.map((s) => blockHtml(s, state)).join('\n');
   if (text.length <= FOLD_MIN && !subs) return `<div class="card decision">${date}${inline(text)}</div>`;
   return `<details class="card decision"><summary>${date}${inline(cutWord(firstSentence(text).head))}</summary><p>${inline(text)}</p>${subs}</details>`;
@@ -252,17 +270,20 @@ export function render(markdown, pin) {
   const state = { mermaid: false, inDecisions: false };
   const stack = []; // levels of the open stage and Decisions blocks
   let acc = null; // the Acceptance and Roles lines of the open stage, and where their block goes
-  let planBar = progress(plan, 'plan-progress');
+  const h1 = blocks.find((b) => b.type === 'heading' && b.level === 1);
+  let title = (h1 ? plain(h1.text) : 'Plan').trim().slice(0, 200) || 'Plan';
+  let planBar = progress(plan, 'plan-progress', title);
   const close = (level) => {
     if (acc) {
-      out[acc.at] = fold('Acceptance and roles', `\n${acc.lines.map((l) => `<p>${inline(l)}</p>`).join('\n')}\n`);
+      const name = acc.lines.some((l) => /^Review:/.test(l)) ? 'Acceptance, review and roles' : 'Acceptance and roles';
+      out[acc.at] = fold(name, `\n${acc.lines.map((l) => `<p>${inline(l)}</p>`).join('\n')}\n`);
       acc = null;
     }
     while (stack.length && stack.at(-1) >= level) { stack.pop(); out.push('</details>'); }
   };
   for (const b of blocks) {
     if (b.type !== 'heading') {
-      if (b.type === 'para' && stack.at(-1) === 3 && /^(Acceptance|Roles):/.test(b.text)) {
+      if (b.type === 'para' && stack.at(-1) === 3 && /^(Acceptance|Review|Roles):/.test(b.text)) {
         if (!acc) { acc = { at: out.length, lines: [] }; out.push(''); }
         acc.lines.push(...b.text.split('\n'));
       } else out.push(blockHtml(b, state));
@@ -276,14 +297,24 @@ export function render(markdown, pin) {
     if (n) id += `-${n}`;
     const count = b.decisions === undefined ? '' : ` <span class="count">(${b.decisions})</span>`;
     const h = `<h${b.level} id="${esc(id)}">${inline(b.text)}${count}</h${b.level}>`;
-    if (b.ms) { out.push(`<details class="milestone ${b.ms.state}"${b.ms.state === 'current' ? ' open' : ''}><summary>${h}${stageBar(b.ms)}</summary>`); stack.push(3); } else if (b.decisions !== undefined) { out.push(`<details class="decisions"><summary>${h}</summary>`); stack.push(2); } else out.push(h);
-    if (b.level === 1 && planBar) { out.push(planBar); planBar = ''; }
+    if (b.ms) {
+      const open = b.ms.state === 'current' ? ' open' : '';
+      out.push(`<details class="milestone ${b.ms.state}"${open}><summary>${h}${stageBar(b.ms, plain(b.text))}</summary>`);
+      stack.push(3);
+    } else if (b.decisions !== undefined) {
+      out.push(`<details class="decisions"><summary>${h}</summary>`);
+      stack.push(2);
+    } else {
+      out.push(h);
+    }
+    if (b.level === 1 && planBar) {
+      out.push(planBar);
+      planBar = '';
+    }
   }
   close(0);
   if (planBar) out.unshift(planBar);
 
-  const h1 = blocks.find((b) => b.type === 'heading' && b.level === 1);
-  let title = (h1 ? plain(h1.text) : 'Plan').trim().slice(0, 200) || 'Plan';
   // The charset meta must sit within the first 1024 bytes: bound the escaped title and description by bytes.
   while (Buffer.byteLength(esc(title)) > 240) title = title.slice(0, -5);
   let search = `${title}. ${plan.done} of ${plan.total} tasks done${list.length ? ` in ${list.length} milestones` : ''}.`.slice(0, 300);

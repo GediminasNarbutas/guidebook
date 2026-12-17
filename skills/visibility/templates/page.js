@@ -38,7 +38,11 @@
   // The label and the diagrams follow the theme in force, however it changed: the button, the system setting or data-theme set from outside.
   const button = document.getElementById('theme');
   let shown = dark();
-  const label = () => { button.textContent = dark() ? 'Light' : 'Dark'; };
+  const label = () => {
+    const to = dark() ? 'Light' : 'Dark';
+    button.textContent = to;
+    button.setAttribute('aria-label', `Switch to ${to.toLowerCase()} theme`);
+  };
   const sync = () => {
     if (dark() === shown) return undefined;
     shown = dark();
@@ -58,8 +62,9 @@
 
   // A link to a heading inside a closed block opens the blocks around it.
   const reveal = () => {
-    const id = window.location.hash.slice(1);
-    for (let n = id ? document.getElementById(decodeURIComponent(id)) : null; n; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true;
+    let id = window.location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch (e) { /* a malformed escape: use the text as it is */ }
+    for (let n = id ? document.getElementById(id) : null; n; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true;
   };
   window.addEventListener('hashchange', reveal);
   reveal();

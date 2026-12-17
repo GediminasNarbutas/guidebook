@@ -44,7 +44,7 @@ th { background: var(--card); }
 .badge.happened { --c: var(--grey); }
 ul, ol { padding-left: 1.5rem; }
 li.task { list-style: none; margin-left: -1.25rem; display: flex; gap: .5rem; align-items: baseline; }
-li.task details { flex: 1; min-width: 0; }
+li.task details, li.task > .head { flex: 1; min-width: 0; }
 li.task.done { color: var(--muted); }
 details > summary { cursor: pointer; padding: .2rem 0; }
 details > summary > h2, details > summary > h3 { display: inline; margin: 0; border: 0; padding: 0; }
@@ -84,7 +84,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 </style>
 </head>
 <body>
-<div class="bar"><button type="button" id="theme" class="theme" hidden></button></div>
+<div class="bar"><button type="button" id="theme" class="theme" aria-label="Switch to dark theme" hidden></button></div>
 <main>
 {{body}}
 </main>
