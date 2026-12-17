@@ -21,6 +21,8 @@ const folderChanges = [
   `D:; ${PUSH}`,
   `d:\n${PUSH}`,
   `cd..\\sub; ${PUSH}`,
+  `Pop-Location; ${PUSH}`,
+  `pop-location\n${PUSH}`,
 ];
 for (const command of folderChanges) {
   for (const level of LEVELS) {

@@ -5,7 +5,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readLevel, run } from '../guard.mjs';
@@ -77,6 +77,15 @@ test('a broken own config of a worktree is ask, with no fallback', opts, () => {
     config(wt, broken);
     assert.equal(readLevel(wt), 'ask', JSON.stringify(broken));
   }
+});
+
+test('a dangling link as the own config is a config that cannot be read: ask, with no fallback', opts, (t) => {
+  const { main, wt } = withWorktree();
+  config(main, { autonomy: 'auto' });
+  trust(main, { autonomy: 'auto' });
+  mkdirSync(join(wt, '.guidebook'), { recursive: true });
+  try { symlinkSync(join(wt, 'missing.json'), join(wt, '.guidebook', 'config.json')); } catch { t.skip('no symbolic links here'); return; }
+  assert.equal(readLevel(wt), 'ask');
 });
 
 test('no config anywhere is ask', opts, () => {

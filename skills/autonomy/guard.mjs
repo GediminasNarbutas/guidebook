@@ -10,7 +10,7 @@
 // holds only as far as the trust record <git common dir>/guidebook/trust.json grants it on this clone; the lower of
 // the session project's and the cwd repository's level wins. A subagent gets merge at auto unless "autoSubagents"
 // is true in both files. Under bypassPermissions, what auto would still ask is denied.
-import { readFileSync, existsSync, realpathSync, statSync } from 'node:fs';
+import { readFileSync, existsSync, realpathSync, statSync, lstatSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, posix } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -893,7 +893,7 @@ function triggers(text) {
   });
 }
 // a heredoc read by cat or git is data (a commit message), not code
-const DATA_HEREDOC = /\b(?:cat|git)\b[^\n]*<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s|$|\))/g;
+const DATA_HEREDOC = /\b(?:cat|git)\b[^\n]*<<-?\s*(['"]?)(\w{1,64})\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s|$|\))/g;
 
 function evalString(str, c, depth, weak, out) {
   if (++c.nodes > MAX_NODES) throw new Error('command too complex');
@@ -945,8 +945,8 @@ function flattenStartProcess(rest) {
 
 // the guard does not track directories: any cd-family word in the text makes a `git -C` target untrusted; only a cd-family command (or one inside a
 // function or alias definition) makes a push foreign, so a commit message saying "cd" changes nothing
-const CD_RE = /\b(?:cd|pushd|popd|chdir|set-location|sl|push-location)\b/i;
-const CD = new Set(['cd', 'pushd', 'popd', 'chdir', 'set-location', 'sl', 'push-location']);
+const CD_RE = /\b(?:cd|pushd|popd|chdir|set-location|sl|push-location|pop-location)\b/i;
+const CD = new Set(['cd', 'pushd', 'popd', 'chdir', 'set-location', 'sl', 'push-location', 'pop-location']);
 // PowerShell also reads cd.., cd\, cd/, cd~ (no space) and a bare drive word such as D: as a change of folder
 const PS_CD = /^(?:cd(?:\.\.|[\\/~])|[a-z]:$)/i;
 // a `git -C` target is trusted only when the whole command is, token by token, `git -C <path>... push <args>`:
@@ -1028,7 +1028,7 @@ function writesIn(text) {
 }
 // The file this command runs was written by a heredoc in it: outside the heredoc bodies, every write is the redirect of a
 // line that opens a heredoc (`cat > file <<EOF`). Memoised on c.
-const HEREDOC = /(?<!<)<<-?[ \t]*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2(?=\s|$|\))/g;
+const HEREDOC = /(?<!<)<<-?[ \t]*(['"]?)(\w{1,64})\1[^\n]*\n[\s\S]*?\n[ \t]*\2(?=\s|$|\))/g;
 function heredocScript(c) {
   if (c.hd !== undefined) return c.hd;
   const head = c.text.replace(HEREDOC, (m) => m.slice(0, m.indexOf('\n')));
@@ -1440,13 +1440,17 @@ function evalSegment(words, c, depth, weak, out) {
     let back = null;
     const pathAt = run && run.path !== undefined ? run.path : -1;
     // a plain variable in the script path (not a substitution), nothing piped or read in
-    const varPath = pathAt >= 0 && sendBack && !ws[pathAt].lit && ws[pathAt].dyn && /\$[\w{]/.test(ws[pathAt].v)
-      && !/\$\(|`/.test(ws[pathAt].v) && noInput(c);
-    if (pathAt >= 0) {
-      const w = ws[pathAt];
-      run = (!w.lit && c.quiet) || !(badPath(w) || writtenHere(c, w.v)) ? {} : UNSURE;
-      if (run === UNSURE && sendBack) back = varPath ? PATH_FORM : w.lit && !specialPath(w) && heredocScript(c) ? SCRIPT_FORM : null; // or a file a heredoc here wrote
-    } else if (run && run.unsure && sendBack && c.text.includes('<<') && !ws.some(specialPath)) back = SCRIPT_FORM; // fed by a heredoc or here-string
+    const pathWord = pathAt >= 0 ? ws[pathAt] : null;
+    const plainVariable = pathWord && !pathWord.lit && pathWord.dyn && /\$[\w{]/.test(pathWord.v) && !/\$\(|`/.test(pathWord.v);
+    const varPath = Boolean(sendBack && plainVariable && noInput(c));
+    if (pathWord) {
+      const trusted = (!pathWord.lit && c.quiet) || !(badPath(pathWord) || writtenHere(c, pathWord.v));
+      run = trusted ? {} : UNSURE;
+      const wroteByHeredoc = pathWord.lit && !specialPath(pathWord) && heredocScript(c); // a file a heredoc here wrote
+      if (run === UNSURE && sendBack) back = varPath ? PATH_FORM : wroteByHeredoc ? SCRIPT_FORM : null;
+    } else if (run && run.unsure && sendBack && c.text.includes('<<') && !ws.some(specialPath)) {
+      back = SCRIPT_FORM; // fed by a heredoc or here-string
+    }
     if (run || PRE.has(c0) || wrapper) c.complex = true;
     if (run && run.unsure) {
       out.push(F('unsure', 'stdin-code', 'This runs code from its input or a special file, which the guard cannot see', back ? script(back) : {}));
@@ -1631,7 +1635,7 @@ export function classify(rawCommand, opts = {}) {
   c.text = text;
   c.rootCd = rootCdPath(text, c.root);
   // no git or gh text and nothing fed on stdin: a script path built at run time is not a concern
-  c.quiet = !/\b(git|gh)\b/i.test(text) && !/[|<]/.test(text.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '_'));
+  c.quiet = !/\b(git|gh)\b/i.test(text) && noInput(c);
   collectWrites(c);
   c.textEdit = onlyEditsText(c);
   if (c.gitInternal) {
@@ -1705,8 +1709,6 @@ function gitClock(limit = GIT_LIMIT_MS) {
   return clock;
 }
 
-// The owner's grant of a level on this clone. It sits outside the work tree, so no commit or clone carries it.
-// Returns the record's path (null when git cannot tell) and its content ({} when there is none).
 // The git common dir of the clone, looked up once per call: the trust record and a worktree's fallback config both use it.
 // The environment must not point git at another repository.
 function commonDirLookup(root, clock) {
@@ -1725,6 +1727,8 @@ function commonDirLookup(root, clock) {
   };
 }
 
+// The owner's grant of a level on this clone. It sits outside the work tree, so no commit or clone carries it.
+// Returns the record's path (null when git cannot tell) and its content ({} when there is none).
 function trustRecord(root, commonDir) {
   if (!existsSync(join(root, '.git'))) return { file: null, record: {} };
   let file = null;
@@ -1738,10 +1742,10 @@ function trustRecord(root, commonDir) {
 
 // The autonomy config of this work tree. Only a linked worktree (.git is a file) with no config of its own takes the main
 // work tree's: the parent of the common dir, and only when that dir is named .git (a submodule's is not). A config that
-// exists but cannot be read throws: there is no fallback for it.
+// exists but cannot be read throws: there is no fallback for it, and a dangling link counts as one that exists.
 function readConfig(root, commonDir) {
   const own = join(root, '.guidebook', 'config.json');
-  if (existsSync(own) || !statSync(join(root, '.git')).isFile()) return jsonObject(own);
+  if (lstatSync(own, { throwIfNoEntry: false }) || !statSync(join(root, '.git')).isFile()) return jsonObject(own);
   const common = commonDir();
   if (basename(common) !== '.git') throw new Error('no config');
   return jsonObject(join(dirname(common), '.guidebook', 'config.json'));
@@ -1890,14 +1894,19 @@ function writesTo(command, { dir, refers, apart, runs, gitReads, gitAdds, gitIgn
   if (!dir.test(text)) return false;
   if (runs) text = text.replace(/\s2>&1(?![\w&])/g, '');
   let found = false;
-  for (const part of text.split(/[;&|\n\r(){}`]/)) {
+  const pieces = text.split(/([;&|\n\r(){}`])/); // parts at even places, the separator before and after each at the odd ones
+  for (let at = 0; at < pieces.length; at += 2) {
+    const part = pieces[at];
+    // a check-ignore is a read only as a command of its own: not inside $( ) or backticks, and not with a pipe after it
+    const alone = pieces[at - 1] !== '`' && pieces[at + 1] !== '`' && pieces[at + 1] !== '|'
+      && !(pieces[at - 1] === '(' && /\$$/.test(pieces[at - 2] || ''));
     if (runs && runsPluginScript(part.replace(/\/+/g, '/'))) continue;
     const ch = part.replace(/['"]/g, '').replace(/\/+/g, '/');
     if (!refers.test(ch)) continue;
     found = true;
     if (gitReads?.test(ch) && GIT_READ.test(ch) && !/>|\s--ou/.test(ch)) continue; // --output writes
     if (gitAdds && GIT_ADD.test(ch) && !BY_HAND.test(ch) && !/>/.test(ch)) continue;
-    if (gitIgnores && GIT_CHECK_IGNORE.test(ch) && !/>/.test(ch)) continue; // a read: it only says whether a path is ignored
+    if (gitIgnores && alone && GIT_CHECK_IGNORE.test(ch) && !/>/.test(ch)) continue; // a read: it only says whether a path is ignored
     const first = ch.split(/[\s\u200b]+/).find((x) => x) || '';
     if (!READERS.has(exeName(first)) || /[>]/.test(ch)) return true;
   }

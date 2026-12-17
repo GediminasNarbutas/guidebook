@@ -37,6 +37,10 @@ test('git check-ignore with a redirect to a file, or beside a write, asks', () =
     'git check-ignore .guidebook/config.json > out.txt',
     'git check-ignore .guidebook/config.json && echo x > .guidebook/config.json',
     'git check-ignore .guidebook/config.json; sed -i s/a/b/ .guidebook/config.json',
+    'echo $(git check-ignore .guidebook/config.json)',
+    'echo `git check-ignore .guidebook/config.json`',
+    'git check-ignore .guidebook/config.json | tee out.txt',
+    'git check-ignore .guidebook/config.json | sh',
   ]) assert.equal(decide(command), 'ask', command);
 });
 
