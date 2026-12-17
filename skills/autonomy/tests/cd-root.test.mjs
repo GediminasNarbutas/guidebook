@@ -81,16 +81,20 @@ test('cd to the root at level ask asks as a plain push does', { skip: skipGit },
 
 rows('cd elsewhere', [
   `cd ${slashed}/sub && git push origin feat/x`,
-  `cd ${slashed}/.. && git push origin feat/x`,
-  `cd ${slashed}/sub/.. && git push origin feat/x`,
   `cd ${other} && git push origin feat/y`,
-  'cd - && git push origin feat/x',
   `cd ${slashed}x && git push origin feat/x`,
   'cd .. && git push origin feat/x',
   'cd . && git push origin feat/x',
+], 'deny');
+// round eight: a path that starts with a dash or goes back up after a named folder, and a second cd, are not a shape
+// that is sent back either: they ask, as on main
+rows('cd elsewhere, a dash path, a path back up after a folder, or two cds', [
+  `cd ${slashed}/.. && git push origin feat/x`,
+  `cd ${slashed}/sub/.. && git push origin feat/x`,
+  'cd - && git push origin feat/x',
   `cd ${slashed}; cd ${other}; git push origin feat/x`,
   `cd ${other}; cd ${slashed}; git push origin feat/x`,
-], 'deny');
+], 'ask');
 // a cd that is not a plain cd (a variable, a substitution, pushd, builtin, command) is not a shape that is sent back: it asks
 rows('cd elsewhere, not a plain cd', [
   'cd ~ && git push origin feat/x',
@@ -152,8 +156,7 @@ rows('cd to the root, not the first command, in another program', [
 rows('cd to the root, not the first command, unclear', [
   `cd ${R} && cd ${R} && git push origin feat/x`,
   `cd ${R} && cd sub && git push origin feat/x`,
-
-], 'deny');
+], 'ask');
 // in another repository every other command in the text must be a cd: a group or another program asks
 rows('cd to the root, not the first command, another program or a group', [
   `(cd ${R} && git push origin feat/x)`,
@@ -165,7 +168,7 @@ rows('cd to the root, not the first command, another program or a group', [
 rows('cd to the root beside an alias for git', [`alias git=true; cd ${R} && git push origin feat/x`], 'ask');
 // a push that already leads with git -C is its own clear form: it asks, not sent back
 rows('cd to the root, then another repository by -C', [`cd ${R} && git -C ../x push origin feat/x`], 'ask', join(ROOT, 'sub'));
-rows('cd to the root, then cd sub', [`cd ${R} && cd sub && git push origin feat/x`], 'deny', join(ROOT, 'sub'));
+rows('cd to the root, then cd sub', [`cd ${R} && cd sub && git push origin feat/x`], 'ask', join(ROOT, 'sub'));
 test('cd to the root in PowerShell asks: PowerShell is not a shape that is sent back', { skip: skipGit }, () => {
   assert.equal(decide(`cd ${R}; git push origin feat/x`, ROOT, 'merge', 'PowerShell'), 'ask');
 });

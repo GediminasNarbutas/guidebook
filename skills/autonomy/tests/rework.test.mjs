@@ -48,8 +48,8 @@ const ALL = [...LEVELS, 'auto'];
 const UNCLEAR = /This command is unclear, not always blocked/;
 const BLOCKED = /is always blocked by guidebook at every autonomy level/;
 
-const answer = (command, root = ROOT, level = 'merge', mode) => {
-  const out = run(JSON.stringify({ cwd: root, tool_name: 'Bash', permission_mode: mode, tool_input: { command } }),
+const answer = (command, root = ROOT, level = 'merge', mode, tool = 'Bash') => {
+  const out = run(JSON.stringify({ cwd: root, tool_name: tool, permission_mode: mode, tool_input: { command } }),
     { findRoot: () => root, readLevel: () => level, env: {} });
   return out ? JSON.parse(out).hookSpecificOutput : { permissionDecision: 'pass', permissionDecisionReason: '' };
 };
@@ -135,9 +135,9 @@ const staysAsk = (command, root = ROOT) => {
   }
 };
 // the three rows the reviews found: it asks at the given levels, as on main
-const asks = (command, root = ROOT, levels = ALL) => {
+const asks = (command, root = ROOT, levels = ALL, tool = 'Bash') => {
   for (const level of levels) {
-    const a = answer(command, root, level);
+    const a = answer(command, root, level, undefined, tool);
     assert.equal(a.permissionDecision, 'ask', `${level}: ${command}`);
     assert.doesNotMatch(a.permissionDecisionReason, UNCLEAR, `${level}: ${command}`);
   }
@@ -553,7 +553,9 @@ test('another repository: only cds and the push, nothing around it, are sent bac
     `cd ${o} && cd ${o} && git push origin :`,
   ]) asks(command);
   // one or more cds, each ending in &&, ; or a newline, then the push: sent back
-  rework(`cd ${o} && cd ${o} && git push origin feat/y`, ROOT, { text: FORM_AT, branch: 'feat/y' });
+  // only ONE cd before the push: two ask, as on main
+  asks(`cd ${o} && cd ${o} && git push origin feat/y`);
+  asks(`cd ${o}; cd ${o}; git push origin feat/y`);
   rework(`cd ${o}; git push -u origin feat/y`, ROOT, { text: FORM_AT, branch: 'feat/y' });
   rework(`cd ${o}\ngit push origin feat/y`, ROOT, { text: FORM_AT, branch: 'feat/y' });
   rework(`cd "${o}" && git push upstream feat/y:HEAD`, ROOT, { text: /<src>:refs\/heads\/<branch>/, branch: 'feat/y' });
@@ -597,4 +599,68 @@ test('under bypassPermissions a dropped send-back is not brought back by the che
 test('piecesOf refuses a command shape it does not know', () => {
   assert.throws(() => piecesOf('git push origin a b'), /does not know/);
   assert.throws(() => piecesOf('echo x && git push origin a'), /does not know/);
+});
+
+// ---- round eight
+test('item 1: two cds before the push ask', { skip: skipGit }, () => {
+  asks('cd ../a && cd b && git push origin HEAD', DETACHED);
+  asks('cd ../a && cd b && git push origin feat/y');
+  asks('cd ../a; cd ../b\ngit push origin feat/y');
+});
+
+const NOT_YET = { ask: 'ask', push: 'ask', merge: 'ask' }; // a relative -C path cannot be resolved: the rewrite asks
+test('item 2: in PowerShell a push in this repository is sent back as in Bash', { skip: skipGit }, () => {
+  for (const [command, text] of [['git push origin $b', /write the branch name out instead of the variable/],
+    ['git push origin feat/a:HEAD', /<src>:refs\/heads\/<branch>/]]) {
+    for (const level of ALL) {
+      const a = answer(command, ROOT, level, undefined, 'PowerShell');
+      assert.equal(a.permissionDecision, 'deny', `${level}: ${command}`);
+      assert.match(a.permissionDecisionReason, UNCLEAR, command);
+      assert.match(a.permissionDecisionReason, text, command);
+    }
+  }
+  // another repository from PowerShell, an assignment and a loop still ask
+  asks(`cd ${fwd(OTHER)}; git push origin feat/y`, ROOT, ALL, 'PowerShell');
+  asks(`git --git-dir=${fwd(OTHER)}/.git push origin feat/y`, ROOT, ALL, 'PowerShell');
+  asks("$b = 'x'; git push origin $b", ROOT, ALL, 'PowerShell');
+  asks("$b='x'; git push origin $b", ROOT, ALL, 'PowerShell');
+  asks('$env:B = "x"; git push origin $b', ROOT, ALL, 'PowerShell');
+  asks("foreach ($b in 'a','b') { git push origin $b }", ROOT, ALL, 'PowerShell');
+  asks("ForEach ($b in 'a','b') { git push origin $b }", ROOT, ALL, 'PowerShell');
+});
+
+test('item 3: a path that starts with a dash, goes back up after a folder, or holds worktrees asks', { skip: skipGit }, () => {
+  const o = fwd(OTHER);
+  const paths = ['-', '--', '-P', '"-P"', "'-'", 'link/..', 'a/../b', '"a/../b"', `${o}/..`, `${o}/../x`, `'${o}/..'`,
+    `${o}/worktrees/x`, `${o}/Worktrees`, 'WORKTREES/a', '"a/worktrees/b"', `'${o}/WorkTrees/x'`, 'worktrees'];
+  for (const p of paths) {
+    asks(`cd ${p} && git push origin feat/y`);
+    asks(`cd ${p}; git push origin feat/y`);
+    const g = p.replace(/^(["'])(.*)\1$/, '$2');
+    asks(`git --git-dir=${g}/.git push origin feat/y`);
+    asks(`git --git-dir ${p} push origin feat/y`);
+  }
+  // a leading ../ is still sent back, quoted or not
+  for (const p of ['../a', '../../a', '"../a"', "'../../a'"]) {
+    rework(`cd ${p} && git push origin feat/y`, ROOT, { text: FORM_AT, branch: 'feat/y', expected: NOT_YET });
+  }
+  for (const p of ['../a', '../../a']) {
+    rework(`git --git-dir=${p}/.git push origin feat/y`, ROOT, { text: FORM_AT, branch: 'feat/y', expected: NOT_YET });
+  }
+});
+
+test('item 4: a select loop around the push asks, like for, while and until', { skip: skipGit }, () => {
+  asks('select b in a b; do git push origin "$b"; done');
+  asks('select b in a b; do git push origin feat/a:HEAD; done');
+  // loop words inside quotes ask too
+  asks('echo "for" && git push origin "$B"');
+  asks("echo 'while' && git push origin feat/a:HEAD");
+});
+
+test('item 5: these are not read as assignments, so they can still be sent back', { skip: skipGit }, () => {
+  for (const command of ['export B=x; git push origin "$B"', 'declare B=x; git push origin "$B"', 'B+=x; git push origin "$B"', 'if X=1 git push origin "$B"; then :; fi']) {
+    const a = answer(command, ROOT, 'merge');
+    assert.equal(a.permissionDecision, 'deny', command);
+    assert.match(a.permissionDecisionReason, UNCLEAR, command);
+  }
 });

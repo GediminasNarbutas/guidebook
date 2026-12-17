@@ -447,12 +447,28 @@ const reworkAt = (tail) => `write the whole command as \`git -C <path> push <fla
 const REWORK_VAR = 'write the branch name out instead of the variable or special character, replacing only the variable and keeping the rest of the push and of the command as it is; never write out a secret';
 const PUSH_FLAGS = new Set(['u', 'set-upstream', 'q', 'quiet', 'v', 'verbose']);
 const REMOTE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
-// Another repository: the whole raw text is one or more `cd <path>` (each ending in &&, ; or a newline) and then exactly
-// the push, or exactly `git --git-dir=<path> push ...` alone. Literal paths, remote and refspec; nothing after the push.
+// Another repository: the whole raw text is ONE `cd <path>` (ending in &&, ; or a newline) and then exactly the push, or
+// exactly `git --git-dir=<path> push ...` alone. Literal path, remote and refspec; nothing after the push. The path must
+// not start with `-`, go back up (`..`) after a named folder, or hold a `worktrees` folder (see plainPath).
 const PATH_WORD = String.raw`(?:[A-Za-z0-9_./:+@,=-]+|"[A-Za-z0-9_./:+@,=-]+"|'[A-Za-z0-9_./:+@,=-]+')`;
 const PUSH_SHAPE = String.raw`push(?:[ ]+(?:-u|--set-upstream|-q|--quiet|-v|--verbose))*[ ]+[A-Za-z0-9_][A-Za-z0-9._-]*`
   + String.raw`(?:[ ]+[A-Za-z0-9_./-][A-Za-z0-9_./:-]*)?[ \t]*\n?$`;
-const ELSEWHERE = new RegExp(String.raw`^(?:cd[ ]+${PATH_WORD}[ ]*(?:&&|;|\n)[ ]*)+git[ ]+${PUSH_SHAPE}|^git[ ]+--git-dir(?:=|[ ]+)${PATH_WORD}[ ]+${PUSH_SHAPE}`);
+const ELSEWHERE = new RegExp(String.raw`^cd[ ]+(?<cd>${PATH_WORD})[ ]*(?:&&|;|\n)[ ]*git[ ]+${PUSH_SHAPE}|^git[ ]+--git-dir(?:=|[ ]+)(?<gd>${PATH_WORD})[ ]+${PUSH_SHAPE}`);
+function plainPath(word) {
+  const p = word.replace(/^(["'])(.*)\1$/, '$2');
+  if (p.startsWith('-')) return false;
+  let named = false;
+  for (const seg of p.split('/')) {
+    if (seg.toLowerCase() === 'worktrees') return false;
+    if (seg === '..' && named) return false;
+    if (seg !== '..' && seg !== '.' && seg !== '') named = true;
+  }
+  return true;
+}
+function elsewhereShape(text) {
+  const m = ELSEWHERE.exec(text);
+  return Boolean(m) && plainPath(m.groups.cd ?? m.groups.gd);
+}
 // Does this push have a shape that is safe to send back? Everything else asks, as without the rework.
 function reworkable(before, flags, pos, rest, elsewhere, c) {
   // exactly these flags: any other (--repo in any spelling, an abbreviation, -o, --dry-run, --tags ...) changes what the push does
@@ -463,10 +479,12 @@ function reworkable(before, flags, pos, rest, elsewhere, c) {
   const dyn = rest.filter((w) => !w.lit);
   if (!dyn.every((w) => w === pos[1] && !/:\/\/|@|=/.test(w.v) && !/:(?:HEAD|@)?$/.test(w.v))) return false;
   const text = c.text || '';
-  if (c.resplit) return false;
-  if (elsewhere) return dyn.length === 0 && ELSEWHERE.test(text);
-  // this repository: no option before push, no assignment before a command, no loop around it
-  return before.length === 0 && !/(?:^|[;&|(\n])[ \t]*[A-Za-z_]\w*=/.test(text) && !/\b(?:for|while|until)\b/.test(text);
+  // another repository: Bash only (PowerShell has no cd form the guard reads)
+  if (elsewhere) return !c.resplit && dyn.length === 0 && elsewhereShape(text);
+  // this repository: no option before push, no assignment before a command (Bash NAME=, PowerShell $name =), no loop around
+  // it (a loop word anywhere in the text, quotes included, asks)
+  if (before.length || /(?:^|[;&|(\n])[ \t]*[A-Za-z_]\w*=/.test(text) || /\b(?:for|foreach|while|until|select)\b/i.test(text)) return false;
+  return !(c.resplit && /\$[\w:]+[ \t]*[-+*/]?=/.test(text));
 }
 function parsePush(flags, pos, c, out) {
   let force = false, tags = false, follow = false, mirror = false, all = false, del = false, repo = null;
