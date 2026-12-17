@@ -37,6 +37,7 @@ const FORCE = '--for' + 'ce';
 const LEVELS = ['ask', 'push', 'merge', 'auto'];
 const UNCLEAR = /This command is unclear, not always blocked/;
 const SCRIPT = /change files with the edit tools, read them with the read tools, or write the script to a file and run it in a call of its own by its full path/;
+const STEP = /a git, GitHub, deploy or settings step does not go into a script: run it as its own command, where it is judged/;
 const PATH = /write the script path out in full instead of the variable/;
 
 const answer = (command, level = 'merge', mode, tool = 'Bash') => {
@@ -50,6 +51,7 @@ const sentBack = (command, form) => {
     assert.equal(a.permissionDecision, 'deny', `${level}: ${JSON.stringify(command)}`);
     assert.match(a.permissionDecisionReason, UNCLEAR, command);
     assert.match(a.permissionDecisionReason, form, command);
+    if (form === SCRIPT) assert.match(a.permissionDecisionReason, STEP, command);
     assert.doesNotMatch(a.permissionDecisionReason, /is always blocked by guidebook/, command);
   }
   assert.equal(answer(command, 'ask', 'bypassPermissions').permissionDecision, 'deny', `bypass: ${command}`);

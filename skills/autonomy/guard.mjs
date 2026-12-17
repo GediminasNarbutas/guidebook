@@ -1345,10 +1345,18 @@ function runner(ws) {
   return a[k] ? script(k) : UNSURE;
 }
 
+// The programs whose quoted argument is data, never run (a trust list; a text tool that can run a program is not on it):
+// find without -exec, -execdir, -ok and -okdir, and node, python or python3 after a literal script path that follows them
+// directly. The text tools grep, rg, ls, cat, head, tail and wc return before their arguments are read.
+function neverRuns(ws, j, pathAt) {
+  if (ws[0].v === 'find') return !ws.some((x) => /^-(exec|execdir|ok|okdir)$/.test(x.v));
+  return ['node', 'python', 'python3'].includes(ws[0].v) && pathAt === 1 && ws[1].lit && j > pathAt;
+}
+
 // ---------------------------------------------------------------- scripts sent back
 // The forms an unreadable script is sent back with: neither names a way past a check, and a script written to a file and
 // run by its full path is judged by the normal rules like any other command.
-const SCRIPT_FORM = 'change files with the edit tools, read them with the read tools, or write the script to a file and run it in a call of its own by its full path';
+const SCRIPT_FORM = 'change files with the edit tools, read them with the read tools, or write the script to a file and run it in a call of its own by its full path; a git, GitHub, deploy or settings step does not go into a script: run it as its own command, where it is judged';
 const PATH_FORM = 'write the script path out in full instead of the variable';
 const script = (rework) => ({ rework, script: true });
 // git or gh as a word, unless it is a folder inside a path (C:/WORK/git/x); `/usr/bin/git` as a program counts
@@ -1385,7 +1393,7 @@ function evalSegment(words, c, depth, weak, out) {
   if (!ws.length) return;
   // a program named by $, a substitution, a glob or an unexpanded brace: the guard cannot tell what runs
   const cond = PS_COND.test(ws[0].v) && ws[1] && PS_OP.test(ws[1].v);
-  if (!ws[0].lit && !LIT_OK.has(ws[0].v) && !cond) out.push(F('unsure', 'dynamic-command', DYNAMIC));
+  if (!ws[0].lit && !LIT_OK.has(ws[0].v) && !cond) out.push(F('unsure', 'dynamic-command', DYNAMIC, { program: true }));
   const c0 = exeName(ws[0].v);
   if (c.textEdit && depth === 0 && c0 === 'sed') return;
   // a code runner that starts its command, at the top level and not fed by another program, in a text with no git, gh,
@@ -1479,15 +1487,18 @@ function evalSegment(words, c, depth, weak, out) {
       }
       const f1 = out.length;
       if (j === codeAt || /\s/.test(w.v) || /[;|&`]|\$\(/.test(w.v)) evalString(w.v, c, depth + 1, w2, out);
-      const dropDynamic = () => { for (let k = out.length - 1; k >= f1; k--) if (out[k].action === 'dynamic-command') out.splice(k, 1); };
+      const dropDynamic = (only = () => true) => {
+        for (let k = out.length - 1; k >= f1; k--) if (out[k].action === 'dynamic-command' && only(out[k])) out.splice(k, 1);
+      };
       if (j === codeAt && depth === 0 && out.slice(f1).some((f) => f.action === 'dynamic-command') && onlyInertCode(c)) dropDynamic();
       // inline code the guard cannot read: sent back to be written to a file or edited with the tools
       if (j === codeAt && sendBack) {
         for (let k = f1; k < out.length; k++) if (out[k].action === 'dynamic-command' && !out[k].weak) out[k] = { ...out[k], ...script(SCRIPT_FORM) };
       }
-      // a quoted argument that is no code (a pattern with ? * [ { % or ! at the start of a word): the glob alone is no program
-      if (depth === 0 && j > 0 && j !== codeAt && w.q && w.lit && !wrapper && !PRE.has(c0) && !(run && run.unsure) && !/[$`]/.test(w.v)
-        && !OUTWARD_TEXT.test(w.v) && !dangerous(w.v, c.defaults())) dropDynamic();
+      // a quoted pattern (a ? * [ { % or ! at the start of a word) for a program that never runs its argument: the glob alone is no
+      // program. Only the finding for that glob word goes; one from parseGit or parseGh stays
+      const quotedText = w.q && w.lit && !/[$`]/.test(w.v) && !OUTWARD_TEXT.test(w.v) && !dangerous(w.v, c.defaults());
+      if (depth === 0 && j > 0 && j !== codeAt && quotedText && neverRuns(ws, j, pathAt)) dropDynamic((f) => f.program && f.label === DYNAMIC);
       // inline code with outward text that gave no outward finding of its own: other findings do not cover it
       if (j === codeAt && OUTWARD_TEXT.test(w.v) && /\b(git|gh)\b/i.test(c.text) && !out.slice(f1).some((f) => OUTWARD_KINDS.has(f.kind))) {
         out.push(F('unsure', 'unresolved-outward', 'This inline code has an outward git or gh step the guard cannot resolve'));

@@ -47,6 +47,49 @@ rows('it stays unresolved', [
   'env node scripts/search.mjs "x |?y"',
 ], 'ask');
 
+// a program that can run its quoted argument is not trusted: only a text tool, find without -exec and the like, or node and
+// python with a literal script path first, are
+rows('a program that runs its argument stays unresolved', [
+  'trap "gi? pus? origin main" EXIT',
+  'docker exec app sh -c "*/deploy.sh prod"',
+  'tmux new-session -d "git pu{s..s}h origin main"',
+  'uv run bash -c "git pu{s..s}h origin main"',
+  'uv run bash -c "gh repo del{e..e}te o/r --yes"',
+  'tmux new-session -d "/usr/bin/g?h repo delete o/r --yes"',
+  'watch -n 5 "*/deploy.sh prod"',
+  'npx tool "*/deploy.sh prod"',
+  'kubectl exec pod -- sh -c "*/deploy.sh prod"',
+  'poetry run bash -c "*/deploy.sh prod"',
+  'make "*/deploy.sh prod"',
+  'awk "BEGIN{system(\\"*/deploy.sh prod\\")}"',
+  'find . -exec "*/deploy.sh prod" \\;',
+  'find . -execdir "*/deploy.sh prod" \\;',
+  'find . -ok "*/deploy.sh prod" \\;',
+  'find . -okdir "*/deploy.sh prod" \\;',
+  'parallel "*/deploy.sh prod"',
+  'at -f "*/deploy.sh prod" now',
+  'su -c "*/deploy.sh prod" root',
+  'screen -dm "*/deploy.sh prod"',
+  'node -r ./x scripts/a.mjs "x |?y"',
+  'node "x |?y"',
+  'python3 -m mod "x |?y"',
+  'ruby scripts/a.rb "x |?y"',
+  'perl scripts/a.pl "x |?y"',
+  'node $S/a.mjs "x |?y"',
+  'find content -name "a |?b" -exec "*/x y" \\;',
+], 'ask');
+
+rows('text tools, find without -exec, node and python with a script path pass', [
+  'find content -name "a b?"',
+  'find content -name "a |?b"',
+  'grep -rn "a |?b" content',
+  'ls "a |?b"',
+  'tail -n 5 "a |?b"',
+  'python3 scripts/a.py "x |?y"',
+  'python scripts/a.py "x |?y"',
+  'node scripts/a.mjs "x |?y"',
+], 'pass');
+
 // the code of a shell is no pattern: it stays unresolved, and is sent back as unreadable inline code
 rows('shell code stays unresolved, sent back', [
   'bash -c "x |?y"',
