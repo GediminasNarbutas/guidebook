@@ -136,7 +136,7 @@ Estimates and limits: before a run expected to take over about a minute, the age
 ## See the project
 
 - Map: `docs/plans/harness.plan.md` is generated from the rules, hooks, agents and config. Committed; never edited by hand.
-- Plan pages: each `docs/plans/<name>.plan.md` has a generated `<name>.plan.html` next to it, committed in the same commit as the plan change.
+- Plan pages: each `docs/plans/<name>.plan.md` has a generated `<name>.plan.html` next to it, committed in the same commit as the plan change. A page is made to be read at a glance: stages and decisions collapse to a name and a progress bar, each task shows one header with its details one click deeper, risks carry a traffic light, and a button switches light and dark.
 - Artifact: after a plan merges to the default branch, the agent publishes the plan page as a private artifact, once you approve, or unasked at `auto`. You share it; the agent cannot. The slug and address are committed once in `.guidebook/artifacts.json`. The published version and hash are per machine, not committed.
 - Panel: on request, the agent starts a local, read-only page on 127.0.0.1 (default port 4519) and gives you its address. It exits after 30 minutes without a request. Per machine; nothing is committed.
 

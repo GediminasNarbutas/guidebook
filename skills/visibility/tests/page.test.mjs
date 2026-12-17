@@ -117,20 +117,43 @@ test('a mermaid fence keeps its source and the page loads only the pinned url wi
   assert.ok(scripts[0][0].includes('crossorigin="anonymous"'));
 });
 
-// runs the page's own diagram script against a stand-in for the browser and returns what was drawn
-async function drawn(source, naturalWidth) {
-  const script = /<script>(if \(window\.mermaid\)[\s\S]*?)<\/script>/.exec(page(`# T\n\n\`\`\`mermaid\n${source}\n\`\`\`\n`))[1];
+// Runs the page's own script against a stand-in for the browser. Returns the stand-in's parts to look at.
+async function browser(markdown, { source = '', naturalWidth = () => 900, width = 800, dark = false, dataTheme, hash = '', blockStorage = false } = {}) {
+  const script = /<script>(\(\(\) =>[\s\S]*?)<\/script>/.exec(page(markdown))[1];
   const texts = [];
+  const themes = [];
+  const stored = {};
+  const opened = [];
+  const listeners = {};
   let svg = null;
-  const pre = { textContent: `${source}\n`, clientWidth: 800, removeAttribute() {}, querySelector: () => svg };
+  const pre = { textContent: `${source}\n`, clientWidth: width, removeAttribute() {}, querySelector: () => svg };
+  const button = { hidden: true, textContent: '', addEventListener(t, f) { this.click = f; } };
+  const root = { dataset: dataTheme ? { theme: dataTheme } : {} };
+  const target = { tagName: 'H3', parentElement: { tagName: 'DETAILS', set open(v) { opened.push(v); }, parentElement: null } };
   const mermaid = {
-    initialize() {},
+    initialize(o) { themes.push(o.theme); },
     async run() { texts.push(pre.textContent); svg = { viewBox: { baseVal: { width: naturalWidth(pre.textContent) } }, style: {} }; },
   };
-  await new Function('window', 'mermaid', 'document', 'matchMedia', `return ${script.replace('if (window.mermaid) ', '')}`)(
-    { mermaid }, mermaid, { querySelectorAll: () => [pre] }, () => ({ matches: false }));
-  return { texts, minWidth: svg.style.minWidth };
+  const win = {
+    mermaid: source ? mermaid : undefined,
+    matchMedia: () => ({ matches: dark }),
+    localStorage: { setItem(k, v) { if (blockStorage) throw new Error('blocked'); stored[k] = v; } },
+    location: { hash },
+    addEventListener(t, f) { listeners[t] = f; },
+  };
+  const doc = {
+    documentElement: root,
+    getElementById: (id) => (id === 'theme' ? button : id === 'target' ? target : null),
+    querySelectorAll: () => [pre],
+    addEventListener(t, f) { listeners[t] = f; },
+  };
+  const ready = await new Function('window', 'document', `return ${script}`)(win, doc);
+  return { texts, themes, stored, opened, listeners, button, root, pre, ready, get minWidth() { return svg.style.minWidth; }, set width(w) { pre.clientWidth = w; } };
 }
+const drawn = async (source, naturalWidth) => {
+  const b = await browser(`# T\n\n\`\`\`mermaid\n${source}\n\`\`\`\n`, { source, naturalWidth });
+  return { texts: b.texts, minWidth: b.minWidth };
+};
 
 test('a left-to-right diagram too wide to read is drawn top to bottom', async () => {
   const { texts, minWidth } = await drawn('flowchart LR\n  A --> B', (t) => (t.includes('LR') ? 1600 : 300));
@@ -166,7 +189,7 @@ test('progress per milestone and for the plan equals the checkbox counts', () =>
 
 test('milestone state is done, current or waiting', () => {
   const h = page(SAMPLE);
-  const states = [...h.matchAll(/<section class="milestone (done|current|waiting)">/g)].map((m) => m[1]);
+  const states = [...h.matchAll(/<details class="milestone (done|current|waiting)"/g)].map((m) => m[1]);
   assert.deepEqual(states, ['done', 'current', 'waiting']);
   const allDone = page('# T\n\n### M0 A\n\n- [x] a\n\n### M1 B\n\n- [x] b\n');
   assert.deepEqual([...allDone.matchAll(/class="milestone (\w+)"/g)].map((m) => m[1]), ['done', 'done']);
@@ -296,6 +319,154 @@ test('the CLI writes a page per plan, or only the named plan, and prints path an
   assert.deepEqual(run(), [{ path: OUT, action: 'unchanged' }, { path: 'docs/plans/b.plan.html', action: 'unchanged' }]);
   write(root, 'docs/plans/b.plan.md', '# B2\n');
   assert.deepEqual(run('docs/plans/b.plan.md'), [{ path: 'docs/plans/b.plan.html', action: 'updated' }]);
+});
+
+const STAGES = '# T\n\n### M0 Done\n\n- [x] a\n\n### M1 Now\n\nAcceptance: checks green.\nRoles: Sonnet.\n\n- [x] one\n- [ ] two\n\n### M2b Later part\n\n- [ ] x\n';
+
+test('a stage is a details block with name, progress bar and done of total; only the current one is open', () => {
+  const h = page(STAGES);
+  const blocks = [...h.matchAll(/<details class="milestone (\w+)"( open)?><summary>(.*?)<\/summary>/g)];
+  assert.deepEqual(blocks.map((m) => [m[1], Boolean(m[2])]), [['done', false], ['current', true], ['waiting', false]]);
+  assert.match(blocks[1][3], /<h3 id="m1-now">M1 Now<\/h3>/);
+  assert.match(blocks[1][3], /<progress value="1" max="2">[^<]*<\/progress>[\s\S]*1 of 2/);
+  assert.match(blocks[2][3], /<h3 id="m2b-later-part">M2b Later part<\/h3>[\s\S]*<progress value="0" max="1">/, 'M2b has a bar');
+  assert.equal((h.match(/<\/details>/g) || []).length, (h.match(/<details/g) || []).length, 'every block is closed');
+});
+
+test('a task shows its header; the details sit in a nested details block', () => {
+  const h = page('# T\n\n### M0 S\n\n- [ ] **Do the thing.** Edit `a.mjs` and run the test.\n- [x] **Only a header.**\n- [ ] plain short task\n');
+  assert.match(h, /<li class="task"><input type="checkbox" disabled> <details><summary>Do the thing\.<\/summary><p>Edit <code>a\.mjs<\/code> and run the test\.<\/p><\/details><\/li>/);
+  assert.match(h, /<li class="task done"><input type="checkbox" disabled checked> Only a header\.<\/li>/);
+  assert.match(h, /<li class="task"><input type="checkbox" disabled> plain short task<\/li>/);
+});
+
+test('a task without a bold lead uses its first sentence, ending at ". ", ": " or "; " outside backticks', () => {
+  const sum = (md) => /<li class="task"><input type="checkbox" disabled> <details><summary>(.*?)<\/summary>(.*?)<\/details>/.exec(page(`# T\n\n- [ ] ${md}\n`));
+  assert.deepEqual(sum('Run `a. b` now. Then stop.').slice(1), ['Run <code>a. b</code> now.', '<p>Then stop.</p>']);
+  assert.deepEqual(sum('Add a file: it holds x.').slice(1), ['Add a file', '<p>it holds x.</p>']);
+  assert.deepEqual(sum('Do one; do two.').slice(1), ['Do one', '<p>do two.</p>']);
+  const long = `${'word '.repeat(40)}end. Next.`;
+  const m = sum(long);
+  assert.ok(m[1].endsWith('…') && m[1].length <= 121 && !m[1].includes('end.'), m[1]);
+  assert.ok(m[2].includes('end. Next.'), 'the whole text is in the details');
+});
+
+test('an indented list under a task belongs to its details, bulleted or numbered', () => {
+  const h = page('# T\n\n### M0 S\n\n- [ ] **Head.** Do:\n  1. first\n  2. second\n  - third\n- [ ] **Next.**\n');
+  assert.match(h, /<summary>Head\.<\/summary><p>Do:<\/p>\n?<ol>\n<li>first<\/li>\n<li>second<\/li>\n<\/ol>\n<ul>\n<li>third<\/li>\n<\/ul><\/details>/);
+  assert.deepEqual([...h.matchAll(/<progress value="(\d+)" max="(\d+)"/g)].map((m) => [m[1], m[2]]), [['0', '2'], ['0', '2']], 'only the two tasks count');
+  const plain = page('# T\n\n- one\n  - nested\n- two\n');
+  assert.match(plain, /<ul>\n<li>one\n<ul>\n<li>nested<\/li>\n<\/ul><\/li>\n<li>two<\/li>\n<\/ul>/);
+});
+
+test('a long paragraph, quote and decision fold to their first sentence; short ones stay', () => {
+  const long = `First part. ${'more words '.repeat(30)}`;
+  const h = page(`# T\n\n${long}\n\n> ${long}\n\n## Decisions\n\n1. 2026-12-10, owner: ${long}\n2. 2026-12-11, owner: short.\n`);
+  assert.match(h, /<details class="fold"><summary>First part\.<\/summary><p>First part\. more words/);
+  assert.match(h, /<blockquote>\n?<details class="fold"><summary>First part\.<\/summary>/);
+  assert.match(h, /<details class="card decision"><summary><time>2026-12-10<\/time> owner<\/summary>/);
+  assert.match(h, /<div class="card decision"><time>2026-12-11<\/time> owner: short\.<\/div>/);
+  assert.ok(!/<details class="fold">/.test(page('# T\n\nA short paragraph.\n')));
+});
+
+test('Acceptance and Roles paragraphs in a stage become one folded block', () => {
+  const h = page(STAGES);
+  assert.equal((h.match(/Acceptance and roles/g) || []).length, 1);
+  assert.match(h, /<details class="fold"><summary>Acceptance and roles<\/summary>\n<p>Acceptance: checks green\.<\/p>\n<p>Roles: Sonnet\.<\/p>\n<\/details>/);
+  assert.ok(!page('# T\n\nAcceptance: outside a stage.\n').includes('Acceptance and roles'));
+});
+
+test('the Decisions section is a collapsed details block whose summary carries the heading and the count', () => {
+  const h = page(SAMPLE);
+  assert.match(h, /<details class="decisions"><summary><h2 id="decisions">Decisions <span class="count">\(2\)<\/span><\/h2><\/summary>/);
+  assert.ok(!/<details class="decisions" open/.test(h));
+  assert.ok(h.indexOf('2026-12-10') > h.indexOf('class="decisions"'));
+});
+
+test('risk levels get a dot and the word, and rows are ordered High, Medium, Low, Happened', () => {
+  const h = page('# T\n\n| Risk | Likelihood | Impact |\n|---|---|---|\n| a | Low | High |\n| b | Happened | Low |\n| c | High | Low |\n| d | Medium | Medium |\n| e | High | High |\n| f | soon | x |\n');
+  const rows = [...h.matchAll(/<tr><td>(\w)<\/td>/g)].map((m) => m[1]);
+  assert.deepEqual(rows, ['c', 'e', 'd', 'a', 'b', 'f']);
+  assert.match(h, /<td><span class="badge high"><span class="dot" aria-hidden="true"><\/span>High<\/span><\/td>/);
+  for (const level of ['medium', 'low', 'happened']) assert.ok(h.includes(`class="badge ${level}"`), level);
+  assert.ok(h.includes('<td>soon</td>'), 'an unknown value stays plain');
+  const other = page('# T\n\n| Name | Note |\n|---|---|\n| z | High |\n| a | Low |\n');
+  assert.ok(!other.includes('class="badge') && other.indexOf('<td>z</td>') < other.indexOf('<td>a</td>'));
+});
+
+const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+const lum = (c) => { const [r, g, b] = hex(c); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const vars = (css) => Object.fromEntries([...css.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2]]));
+
+test('text colours reach 4.5:1 on the page and card in light, dark, and system dark', () => {
+  const h = page('# T\n');
+  const light = vars(/:root \{([^}]*)\}/.exec(h)[1]);
+  const dark = vars(/:root\[data-theme="dark"\] \{([^}]*)\}/.exec(h)[1]);
+  const system = vars(/@media \(prefers-color-scheme: dark\) \{ :root:not\(\[data-theme="light"\]\) \{([^}]*)\}/.exec(h)[1]);
+  assert.deepEqual(system, dark, 'system dark and chosen dark are the same colours');
+  for (const [name, set] of [['light', light], ['dark', dark]]) {
+    for (const fg of ['fg', 'muted', 'accent']) {
+      for (const bg of ['bg', 'card', 'code']) assert.ok(ratio(set[fg], set[bg]) >= 4.5, `${name} ${fg} on ${bg}: ${ratio(set[fg], set[bg]).toFixed(2)}`);
+    }
+  }
+});
+
+test('the theme switch is a hidden-until-script button of at least 44px; the theme is set before first paint', () => {
+  const h = page('# T\n');
+  assert.match(h, /<button[^>]*id="theme"[^>]*type="button"[^>]*hidden|<button[^>]*type="button"[^>]*id="theme"[^>]*hidden/);
+  assert.match(h, /\.theme \{[^}]*min-height: 44px/);
+  assert.match(h, /\.theme:focus-visible[^{]*\{/);
+  assert.ok(h.indexOf('id="theme"') < h.indexOf('<main>'), 'top of the page');
+  const early = /<script>(try\{[^<]*)<\/script>/.exec(h);
+  assert.ok(early && h.indexOf(early[0]) < h.indexOf('<body>'), 'a script in the head');
+  const root = { dataset: {} };
+  new Function('document', 'localStorage', early[1])({ documentElement: root }, { getItem: () => 'dark' });
+  assert.equal(root.dataset.theme, 'dark');
+  const kept = { dataset: { theme: 'light' } };
+  new Function('document', 'localStorage', early[1])({ documentElement: kept }, { getItem: () => null });
+  assert.equal(kept.dataset.theme, 'light', 'no stored choice keeps the viewer\'s data-theme');
+  new Function('document', 'localStorage', early[1])({ documentElement: root }, { getItem() { throw new Error('blocked'); } });
+});
+
+test('the switch names what it switches to, flips data-theme, stores the choice and survives blocked storage', async () => {
+  const b = await browser('# T\n');
+  assert.equal(b.button.hidden, false);
+  assert.equal(b.button.textContent, 'Dark');
+  await b.button.click();
+  assert.deepEqual([b.root.dataset.theme, b.button.textContent, b.stored['guidebook-theme']], ['dark', 'Light', 'dark']);
+  await b.button.click();
+  assert.deepEqual([b.root.dataset.theme, b.button.textContent], ['light', 'Dark']);
+  const sys = await browser('# T\n', { dark: true });
+  assert.equal(sys.button.textContent, 'Light', 'the system setting is the start');
+  const set = await browser('# T\n', { dark: true, dataTheme: 'light' });
+  assert.equal(set.button.textContent, 'Dark', 'data-theme set by the viewer wins over the system');
+  const blocked = await browser('# T\n', { blockStorage: true });
+  await blocked.button.click();
+  assert.equal(blocked.root.dataset.theme, 'dark', 'the switch works without storage');
+});
+
+test('diagrams are redrawn from their source in the new theme, and drawn when their block opens', async () => {
+  const md = '# T\n\n```mermaid\nflowchart TB\n  A --> B\n```\n';
+  const b = await browser(md, { source: 'flowchart TB\n  A --> B' });
+  assert.deepEqual([b.themes, b.texts.length], [['default'], 1]);
+  await b.button.click();
+  assert.deepEqual(b.themes, ['default', 'dark']);
+  assert.deepEqual(b.texts.map((t) => t.trim()), ['flowchart TB\n  A --> B', 'flowchart TB\n  A --> B'], 'drawn again from the source text');
+  const closed = await browser(md, { source: 'flowchart TB\n  A --> B', width: 0 });
+  assert.equal(closed.texts.length, 0, 'no width, no drawing');
+  closed.width = 800;
+  await closed.listeners.toggle();
+  assert.equal(closed.texts.length, 1, 'drawn when the block opens');
+});
+
+test('a link to a heading inside a closed block opens every block around it', async () => {
+  const b = await browser('# T\n', { hash: '#target' });
+  assert.deepEqual(b.opened, [true]);
+  b.opened.length = 0;
+  assert.equal(typeof b.listeners.hashchange, 'function');
+  const none = await browser('# T\n', { hash: '#missing' });
+  assert.deepEqual(none.opened, []);
 });
 
 test('the CLI follows the error contract of map.mjs', () => {

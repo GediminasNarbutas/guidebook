@@ -272,12 +272,12 @@ test('deployment milestone wording', () => {
   const dir = makeProject('empty');
   const text = (over) => find(plan(answers('node', over), dir, undefined, D), 'docs/PLAN.md').content;
   const empty = text({});
-  assert.match(empty, /- \[ \] Decide the deployment target, trigger and rollback with the owner\./);
+  assert.match(empty, /- \[ \] \*\*Decide the deployment target, trigger and rollback with the owner\.\*\*/);
   assert.doesNotMatch(empty, /not decided/);
   const some = text({ deployTarget: 'Unraid', deployTrigger: '', deployRollback: 'redeploy last tag' });
-  assert.match(some, /deployment to Unraid/);
+  assert.match(some, /\*\*Write and test the deployment\.\*\* Target: Unraid\./);
   assert.match(some, /Decide what triggers a deployment\./);
-  assert.match(some, /rollback: redeploy last tag/);
+  assert.match(some, /\*\*Test the rollback\.\*\* Rollback: redeploy last tag\./);
   assert.match(text({ deployTarget: 'Unraid', deployTrigger: 'tag' }), /Decide how a deployment is rolled back\./);
 });
 
@@ -312,7 +312,7 @@ test('a new empty node project: bootstrap files, no lockfile, lockfile task', ()
   assert.deepEqual(pkg, { name: 'my.app_1', private: true, type: 'module', scripts: { test: 'node --test' } });
   assert.equal(find(list, 'package.json').action, 'create');
   assert.ok(!paths(list).includes('package-lock.json'));
-  assert.match(find(list, 'docs/PLAN.md').content, /- \[ \] Run `npm install --package-lock-only` and commit the lockfile\./);
+  assert.match(find(list, 'docs/PLAN.md').content, /- \[ \] \*\*Run `npm install --package-lock-only` and commit the lockfile\.\*\*/);
   for (const repoName of ['Bad Name', '', '../x', '.hidden']) assert.equal(JSON.parse(find(plan(answers('node', { repoName }), dir, undefined, D), 'package.json').content).name, 'app', repoName);
   const has = makeProject('node');
   assert.ok(!paths(plan(answers('node'), has, undefined, D)).includes('package.json'));
@@ -326,7 +326,7 @@ test('a new empty python project: pyproject.toml with the dev group, no uv.lock,
   assert.match(toml, /^\[project\]\nname = "demo"\nversion = "0\.1\.0"\nrequires-python = ">=3\.12"\ndependencies = \[\]\n/);
   assert.match(toml, /\[dependency-groups\]\ndev = \["ruff"\]/);
   assert.ok(!paths(list).includes('uv.lock'));
-  assert.match(find(list, 'docs/PLAN.md').content, /- \[ \] Run `uv lock` and commit `uv\.lock`\./);
+  assert.match(find(list, 'docs/PLAN.md').content, /- \[ \] \*\*Run `uv lock` and commit `uv\.lock`\.\*\*/);
   assert.match(answers('python').cmdLint, /^uv run ruff check \.$/);
   assert.ok(!paths(plan(answers('python'), makeProject('python'), undefined, D)).includes('pyproject.toml'));
   assert.doesNotMatch(find(plan(answers('python'), makeProject('python'), undefined, D), 'docs/PLAN.md').content, /uv lock/);
@@ -335,12 +335,12 @@ test('a new empty python project: pyproject.toml with the dev group, no uv.lock,
 test('a new empty go project renders no go.mod and lists the go mod init task', () => {
   const list = plan(answers('go'), makeProject('empty'), undefined, D);
   assert.ok(!paths(list).some((p) => /go\.(mod|sum)$/.test(p)));
-  assert.match(find(list, 'docs/PLAN.md').content, /- \[ \] Run `go mod init <module path>` and commit `go\.mod`\./);
+  assert.match(find(list, 'docs/PLAN.md').content, /- \[ \] \*\*Create `go\.mod` and commit it\.\*\* Run `go mod init <module path>`\./);
   assert.doesNotMatch(find(plan(answers('go'), makeProject('go'), undefined, D), 'docs/PLAN.md').content, /go mod init/);
 });
 
 test('docker and other presets get a dependency audit task; others do not', () => {
-  for (const preset of ['docker', 'other']) assert.match(find(plan(answers(preset), makeProject('empty'), undefined, D), 'docs/PLAN.md').content, /- \[ \] Add a dependency audit for this stack to CI\./, preset);
+  for (const preset of ['docker', 'other']) assert.match(find(plan(answers(preset), makeProject('empty'), undefined, D), 'docs/PLAN.md').content, /- \[ \] \*\*Add a dependency audit for this stack to CI\.\*\*/, preset);
   for (const preset of ['node', 'python', 'go']) assert.doesNotMatch(find(plan(answers(preset), makeProject('empty'), undefined, D), 'docs/PLAN.md').content, /dependency audit for this stack/, preset);
 });
 
@@ -490,12 +490,12 @@ test('release is rendered against the detected CI file, and the plan asks to con
   assert.equal(release.action, 'create');
   assert.match(release.content, /actions\/workflows\/test\.yml\/runs/);
   assert.doesNotMatch(release.content, /workflows\/ci\.yml/);
-  assert.match(find(list, 'docs/PLAN.md').content, /- \[ \] Confirm `test\.yml` runs on pushes to the default branch; the release workflow requires a successful run for the tagged commit\./);
+  assert.match(find(list, 'docs/PLAN.md').content, /- \[ \] \*\*Confirm the CI workflow runs on pushes to the default branch\.\*\* `test\.yml` must: the release workflow requires a successful run for the tagged commit\./);
   const fresh = plan(answers('node'), makeProject('empty'), undefined, D);
   assert.match(find(fresh, '.github/workflows/release.yml').content, /workflows\/ci\.yml\/runs/);
-  assert.doesNotMatch(find(fresh, 'docs/PLAN.md').content, /Confirm `/);
+  assert.doesNotMatch(find(fresh, 'docs/PLAN.md').content, /Confirm the CI workflow/);
   const own = makeProject('adopt-custom');
-  assert.doesNotMatch(find(plan(answers('node', FACTS['adopt-custom']), own, undefined, D), 'docs/plans/app.plan.md').content, /Confirm `/);
+  assert.doesNotMatch(find(plan(answers('node', FACTS['adopt-custom']), own, undefined, D), 'docs/plans/app.plan.md').content, /Confirm the CI workflow/);
 });
 
 test('a CI file name outside [A-Za-z0-9._-]+.ya?ml is refused for the release query', () => {
@@ -507,8 +507,8 @@ test('a CI file name outside [A-Za-z0-9._-]+.ya?ml is refused for the release qu
 test('go mod init names the module path: GitHub remote owner, else a placeholder', () => {
   const task = (d, over) => find(plan(answers('go', over), makeProject('empty'), d, D), 'docs/PLAN.md').content;
   const base = { exists: () => false, hasTests: false };
-  assert.match(task({ ...base, owner: 'me' }), /Run `go mod init github\.com\/me\/demo` and commit `go\.mod`\./);
-  assert.match(task({ ...base, owner: null }), /Run `go mod init <module path>` and commit/);
+  assert.match(task({ ...base, owner: 'me' }), /Create `go\.mod` and commit it\.\*\* Run `go mod init github\.com\/me\/demo`\./);
+  assert.match(task({ ...base, owner: null }), /Run `go mod init <module path>`\./);
   assert.match(task({ ...base, owner: 'me' }, { repoName: 'bad name' }), /go mod init <module path>/);
   assert.match(task({ ...base, owner: 'a b' }), /go mod init <module path>/);
   const dir = makeProject('empty');
@@ -555,7 +555,7 @@ test('adopt-ci-tags: one workflow is CI and release, one exists row, no release.
   const dir = makeProject('adopt-ci-tags');
   const list = plan(answers('node', { mode: 'adopt', ...FACTS['adopt-ci-tags'] }), dir, undefined, D);
   assert.deepEqual(list.filter((e) => e.path.startsWith('.github/workflows/')).map((e) => [e.path, e.action]), [['.github/workflows/ci.yml', 'exists']]);
-  assert.doesNotMatch(find(list, 'docs/PLAN.md').content, /Confirm `/);
+  assert.doesNotMatch(find(list, 'docs/PLAN.md').content, /Confirm the CI workflow/);
 });
 
 test('planPath configured and missing: the plan is created at planPath, never at an existing docs/PLAN.md', () => {
@@ -584,7 +584,7 @@ test('test-and-publish.yml on push, pull_request and tags named for both facts: 
   put(dir, '.github/workflows/test-and-publish.yml', 'on:\n  push:\n    branches: [main]\n    tags: ["v*"]\n  pull_request:\n');
   const list = plan(answers('node', { ciWorkflow: 'test-and-publish.yml', releaseWorkflow: 'test-and-publish.yml' }), dir, undefined, D);
   assert.deepEqual(wfRows(list), [['.github/workflows/test-and-publish.yml', 'exists']]);
-  assert.doesNotMatch(find(list, 'docs/PLAN.md').content, /Confirm `/);
+  assert.doesNotMatch(find(list, 'docs/PLAN.md').content, /Confirm the CI workflow/);
   assertInvariant(list, dir, 'test-and-publish');
 });
 
@@ -596,7 +596,7 @@ test('only stale.yml and codeql.yml with both facts none: ci.yml and release.yml
   assert.deepEqual(wfRows(list), [['.github/workflows/ci.yml', 'create'], ['.github/workflows/release.yml', 'create']]);
   assert.match(find(list, '.github/workflows/release.yml').content, /actions\/workflows\/ci\.yml\/runs/);
   assert.doesNotMatch(find(list, '.github/workflows/release.yml').content, /codeql\.yml/);
-  assert.doesNotMatch(find(list, 'docs/PLAN.md').content, /Confirm `/);
+  assert.doesNotMatch(find(list, 'docs/PLAN.md').content, /Confirm the CI workflow/);
 });
 
 test('workflows present and a fact missing: the error names it and lists the files, suggestions first, then none', () => {
@@ -620,7 +620,7 @@ test('workflows present and a fact missing: the error names it and lists the fil
   const picked = plan(answers('node', { ciWorkflow: 'stale.yml', releaseWorkflow: 'none' }), dir, undefined, D);
   assert.deepEqual(wfRows(picked), [['.github/workflows/stale.yml', 'exists'], ['.github/workflows/release.yml', 'create']]);
   assert.match(find(picked, '.github/workflows/release.yml').content, /actions\/workflows\/stale\.yml\/runs/);
-  assert.match(find(picked, 'docs/PLAN.md').content, /- \[ \] Confirm `stale\.yml` runs on pushes to the default branch;/);
+  assert.match(find(picked, 'docs/PLAN.md').content, /- \[ \] \*\*Confirm the CI workflow runs on pushes to the default branch\.\*\* `stale\.yml` must:/);
   assert.ok(plan(answers('node', { ciWorkflow: '.github/workflows/codeql.yml', releaseWorkflow: 'none' }), dir, undefined, D));
 });
 
@@ -631,8 +631,8 @@ test('no workflow files: both facts default to none and nothing is asked', () =>
   assert.deepEqual(wfRows(own), [['.github/workflows/ci.yml', 'create'], ['.github/workflows/release.yml', 'create']]);
 });
 
-const CI_TASK = (f) => `- [ ] Add a CI workflow that runs the check command: \`${f}\` holds the name \`ci.yml\`, so setup did not create one.`;
-const REL_TASK = (f) => `- [ ] Add a tag release workflow: \`${f}\` holds the name \`release.yml\`, so setup did not create one.`;
+const CI_TASK = (f) => `- [ ] **Add a CI workflow that runs the check command.** \`${f}\` holds the name \`ci.yml\`, so setup did not create one.`;
+const REL_TASK = (f) => `- [ ] **Add a tag release workflow.** \`${f}\` holds the name \`release.yml\`, so setup did not create one.`;
 
 test('ciWorkflow none while ci.yml exists: no second CI file, no release file, two plan tasks', () => {
   const dir = makeProject('empty');
@@ -641,7 +641,7 @@ test('ciWorkflow none while ci.yml exists: no second CI file, no release file, t
   assert.deepEqual(wfRows(list), []);
   const text = find(list, 'docs/PLAN.md').content;
   assert.ok(text.includes(CI_TASK('ci.yml')), text);
-  assert.match(text, /- \[ \] Add a tag release workflow: .*CI/);
+  assert.match(text, /- \[ \] \*\*Add a tag release workflow\.\*\* .*CI/);
   assertInvariant(list, dir, 'ci-none-taken');
 });
 
@@ -689,9 +689,9 @@ test('the CI file name check accepts .yml and .yaml in any case', () => {
 test('a check with zero steps: a plan task says so, the script says the same and still exits 0', () => {
   const dir = makeProject('empty');
   const list = plan(answers('other'), dir, undefined, D);
-  const TASK = "Add the project's check commands to `scripts/check.mjs`: none are configured.";
+  const TASK = "**Add the project's check commands to `scripts/check.mjs`.** None are configured.";
   assert.ok(find(list, 'docs/PLAN.md').content.includes(`- [ ] ${TASK}`));
-  assert.ok(!find(plan(answers('node'), makeProject('empty'), undefined, D), 'docs/PLAN.md').content.includes(TASK));
+  assert.ok(!find(plan(answers('node'), makeProject('empty'), undefined, D), 'docs/PLAN.md').content.includes('None are configured'));
   write(list, dir);
   const r = spawnSync(process.execPath, ['scripts/check.mjs'], { cwd: dir, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -739,7 +739,7 @@ test('an existing .gitignore is exists and keeps its bytes', () => {
 });
 
 test('an existing .gitignore without the main entry adds an M0 task; with it, none', () => {
-  const task = (preset, entry) => new RegExp(`- \\[ \\] Add \`${entry}\` to \`\\.gitignore\`\\.`);
+  const task = (preset, entry) => new RegExp(`- \\[ \\] \\*\\*Add \`${entry}\` to \`\\.gitignore\`\\.\\*\\*`);
   const planOf = (preset, text) => {
     const dir = makeProject('empty');
     if (text !== null) put(dir, GI, text);
@@ -802,28 +802,44 @@ test('deployment wording for an undecided target, trigger and rollback, any case
   const dir = makeProject('empty');
   const text = (over) => find(plan(answers('node', over), dir, undefined, D), 'docs/PLAN.md').content;
   const undecided = text({ deployTarget: 'Not Decided', deployTrigger: 'NOT DECIDED', deployRollback: ' not decided ' });
-  assert.match(undecided, /- \[ \] Decide where the project is deployed\./);
-  assert.match(undecided, /- \[ \] Decide what triggers a deployment\./);
-  assert.match(undecided, /- \[ \] Decide how a deployment is rolled back\./);
+  assert.match(undecided, /- \[ \] \*\*Decide where the project is deployed\.\*\*/);
+  assert.match(undecided, /- \[ \] \*\*Decide what triggers a deployment\.\*\*/);
+  assert.match(undecided, /- \[ \] \*\*Decide how a deployment is rolled back\.\*\*/);
   assert.doesNotMatch(undecided.split('## Decisions')[0], /not decided/i);
   const blank = text({ deployTarget: 'Unraid', deployTrigger: '', deployRollback: '' });
-  assert.match(blank, /- \[ \] Decide what triggers a deployment\./);
-  assert.match(blank, /- \[ \] Decide how a deployment is rolled back\./);
-  const decided = text({ deployTarget: 'Unraid', deployTrigger: 'tag', deployRollback: 'redeploy last tag' });
-  assert.match(decided, /Write and test the deployment to Unraid\./);
-  assert.match(decided, /Set up the deployment trigger: tag\./);
-  assert.match(decided, /Test the rollback: redeploy last tag\./);
+  assert.match(blank, /- \[ \] \*\*Decide what triggers a deployment\.\*\*/);
+  assert.match(blank, /- \[ \] \*\*Decide how a deployment is rolled back\.\*\*/);
+  const decided = text({ deployTarget: 'Unraid', deployTrigger: 'tag', deployRollback: 'redeploy last tag', healthEndpoint: '/health' });
+  assert.match(decided, /\*\*Write and test the deployment\.\*\* Target: Unraid\./);
+  assert.match(decided, /\*\*Set up the deployment trigger\.\*\* Trigger: tag\./);
+  assert.match(decided, /\*\*Test the rollback\.\*\* Rollback: redeploy last tag\./);
+  assert.match(decided, /\*\*Check the health endpoint after each deployment\.\*\* Endpoint: \/health\./);
 });
 
 test('the M2 Security task names only the scans chosen', () => {
   const dir = makeProject('empty');
   const text = (scans) => find(plan(answers('node', { scans }), dir, undefined, D), 'docs/PLAN.md').content;
   const without = text(['securityMilestone', 'audit', 'secrets']);
-  assert.match(without, /- \[ \] Read the dependency audit and secret scan results and fix what they report\./);
+  assert.match(without, /- \[ \] \*\*Read the scan results and fix what they report\.\*\* Scans: dependency audit and secret scan\./);
   assert.doesNotMatch(without, /CodeQL/);
-  assert.match(text(['securityMilestone', 'codeql', 'audit', 'imageScan', 'secrets']), /Read the CodeQL, dependency audit, image scan and secret scan results and fix what they report\./);
-  assert.match(text(['securityMilestone', 'codeql']), /Read the CodeQL results and fix what they report\./);
+  assert.match(text(['securityMilestone', 'codeql', 'audit', 'imageScan', 'secrets']), /Scans: CodeQL, dependency audit, image scan and secret scan\./);
+  assert.match(text(['securityMilestone', 'codeql']), /Scans: CodeQL\./);
   assert.doesNotMatch(text(['securityMilestone', 'dependabot']), /results and fix/);
+});
+
+test('every generated plan task is "- [ ] **<header>.** <details>" with a header of at most 80 characters', () => {
+  const dir = makeProject('empty');
+  const over = { repoVisibility: 'public', image: 'yes', imageName: 'ghcr.io/o/app', startCommand: 'node app.js', port: '3000', deployTarget: 'a long target name'.repeat(5), deployTrigger: 'tag', deployRollback: 'redeploy', healthEndpoint: '/health', scans: ['securityMilestone', 'codeql', 'audit', 'imageScan', 'secrets'] };
+  let seen = 0;
+  for (const preset of ['node', 'python', 'go', 'docker', 'other']) {
+    const text = find(plan(answers(preset, over), dir, undefined, D), 'docs/PLAN.md').content;
+    for (const line of text.split('\n').filter((l) => l.startsWith('- [ ]'))) {
+      const m = /^- \[ \] \*\*(.+?\.)\*\*( .+)?$/.exec(line);
+      assert.ok(m && m[1].length <= 80, line);
+      seen++;
+    }
+  }
+  assert.ok(seen > 30, `${seen} tasks checked`);
 });
 
 // The owner's files: the trust record, Claude settings, .claude.json and installed plugins.

@@ -101,7 +101,7 @@ test('an unpinned runtime gets a Dockerfile task in the plan instead of a Docker
     const pinned = (preset === 'node' && runtime === '26.1');
     assert.equal(Boolean(find(list, 'Dockerfile')), pinned, `${preset} ${runtime}`);
     const tasks = find(list, 'docs/PLAN.md').content;
-    assert.equal(/- \[ \] Write the Dockerfile for the container image/.test(tasks), !pinned, `${preset} ${runtime}`);
+    assert.equal(/- \[ \] \*\*Write the Dockerfile for the container image/.test(tasks), !pinned, `${preset} ${runtime}`);
     assert.equal(/then add the image scan job to CI/.test(tasks), !pinned, `${preset} ${runtime}`);
   }
   const noImage = find(render('node', { runtime: '26', image: 'no' }), 'docs/PLAN.md').content;

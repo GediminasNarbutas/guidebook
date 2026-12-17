@@ -77,7 +77,8 @@ function fillLines(template, values) {
 const domainRuleLines = (a) => str(a.domainRules).split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 const str = (v) => (typeof v === 'string' ? v : '');
 const oneLine = (v) => str(v).split(/\r?\n/).map((s) => s.trim()).filter(Boolean).join('; ');
-const tick = (items) => items.map((t) => `- [ ] ${t}`).join('\n');
+// A task is `- [ ] **<header>.** <details>`: an item is the header, or [header, details]. The header stays within 80 characters.
+const tick = (items) => items.map((t) => { const [header, details] = [t].flat(); return `- [ ] **${header}**${details ? ` ${details}` : ''}`; }).join('\n');
 
 function checkSteps(a) {
   const keys = [['lint', 'cmdLint'], ['typecheck', 'cmdTypecheck'], ['test', 'cmdTest'], ['build', 'cmdBuild']];
@@ -158,12 +159,12 @@ function modulePath(a, d) {
   return typeof d.owner === 'string' && NAME_PART.test(d.owner) && NAME_PART.test(repo) ? `github.com/${d.owner}/${repo}` : '<module path>';
 }
 
-// Tasks M0 lists for setup. The no-steps task matches the message of a rendered check with zero steps.
-const NO_STEPS_TASK = "Add the project's check commands to `scripts/check.mjs`: none are configured.";
+// Tasks M0 lists for setup.
+const NO_STEPS_TASK = ["Add the project's check commands to `scripts/check.mjs`.", 'None are configured.'];
 const LOCK_TASKS = [
   ['node', 'package-lock.json', () => 'Run `npm install --package-lock-only` and commit the lockfile.'],
   ['python', 'uv.lock', () => 'Run `uv lock` and commit `uv.lock`.'],
-  ['go', 'go.mod', (a, d) => `Run \`go mod init ${modulePath(a, d)}\` and commit \`go.mod\`.`],
+  ['go', 'go.mod', (a, d) => ['Create `go.mod` and commit it.', `Run \`go mod init ${modulePath(a, d)}\`.`]],
 ];
 // The block of .gitignore entries per preset, and the entry whose absence from an existing .gitignore the plan names.
 const GITIGNORE_BLOCK = {
@@ -186,14 +187,14 @@ function setupTasks(a, d) {
   const main = GITIGNORE_MAIN[a.preset];
   if (main && Array.isArray(d.gitignore) && !d.gitignore.some((l) => main[1].test(l))) tasks.push(`Add \`${main[0]}\` to \`.gitignore\`.`);
   if (!str(a.check).trim() && !checkSteps(a).length && !d.exists('scripts/check.mjs')) tasks.push(NO_STEPS_TASK);
-  if (d.taken?.ci) tasks.push(`Add a CI workflow that runs the check command: \`${d.taken.ci}\` holds the name \`ci.yml\`, so setup did not create one.`);
-  if (d.taken?.release) tasks.push(`Add a tag release workflow: \`${d.taken.release}\` holds the name \`release.yml\`, so setup did not create one.`);
-  else if (skipRelease(d)) tasks.push(`Add a tag release workflow: setup did not create one, because no CI workflow of its own runs the check command (\`${d.taken.ci}\` holds the name \`ci.yml\`).`);
-  if (at(d, 'ci') && !at(d, 'release')) tasks.push(`Confirm \`${ciFileOf(d)}\` runs on pushes to the default branch; the release workflow requires a successful run for the tagged commit.`);
-  tasks.push('Harden the GitHub repository: ruleset on the default branch, tag protection for `v*`, and private vulnerability reporting where it applies.');
+  if (d.taken?.ci) tasks.push(['Add a CI workflow that runs the check command.', `\`${d.taken.ci}\` holds the name \`ci.yml\`, so setup did not create one.`]);
+  if (d.taken?.release) tasks.push(['Add a tag release workflow.', `\`${d.taken.release}\` holds the name \`release.yml\`, so setup did not create one.`]);
+  else if (skipRelease(d)) tasks.push(['Add a tag release workflow.', `Setup did not create one, because no CI workflow of its own runs the check command (\`${d.taken.ci}\` holds the name \`ci.yml\`).`]);
+  if (at(d, 'ci') && !at(d, 'release')) tasks.push(['Confirm the CI workflow runs on pushes to the default branch.', `\`${ciFileOf(d)}\` must: the release workflow requires a successful run for the tagged commit.`]);
+  tasks.push(['Harden the GitHub repository.', 'Ruleset on the default branch, tag protection for `v*`, and private vulnerability reporting where it applies.']);
   if (a.repoVisibility === 'public') tasks.push('Choose a licence and add the LICENSE file.');
   if (['docker', 'other'].includes(a.preset)) tasks.push('Add a dependency audit for this stack to CI.');
-  if (a.image === 'yes' && !dockerfileWanted(a) && !at(d, 'dockerfile')) tasks.push('Write the Dockerfile for the container image: multi-stage, base image pinned by digest, non-root user, a healthcheck and the start command. Setup only generates one for Node 26 and Python 3.12; then add the image scan job to CI.');
+  if (a.image === 'yes' && !dockerfileWanted(a) && !at(d, 'dockerfile')) tasks.push(['Write the Dockerfile for the container image.', 'Multi-stage, base image pinned by digest, non-root user, a healthcheck and the start command. Setup only generates one for Node 26 and Python 3.12; then add the image scan job to CI.']);
   return tasks;
 }
 
@@ -265,11 +266,11 @@ function deployment(a) {
   const decided = (v) => say(v) !== '' && say(v).toLowerCase() !== 'not decided';
   if (!say(a.deployTarget)) return tick(['Decide the deployment target, trigger and rollback with the owner.']);
   const tasks = [
-    decided(a.deployTarget) ? `Write and test the deployment to ${say(a.deployTarget)}.` : 'Decide where the project is deployed.',
-    decided(a.deployTrigger) ? `Set up the deployment trigger: ${say(a.deployTrigger)}.` : 'Decide what triggers a deployment.',
-    decided(a.deployRollback) ? `Test the rollback: ${say(a.deployRollback)}.` : 'Decide how a deployment is rolled back.',
+    decided(a.deployTarget) ? ['Write and test the deployment.', `Target: ${say(a.deployTarget)}.`] : 'Decide where the project is deployed.',
+    decided(a.deployTrigger) ? ['Set up the deployment trigger.', `Trigger: ${say(a.deployTrigger)}.`] : 'Decide what triggers a deployment.',
+    decided(a.deployRollback) ? ['Test the rollback.', `Rollback: ${say(a.deployRollback)}.`] : 'Decide how a deployment is rolled back.',
   ];
-  if (say(a.healthEndpoint)) tasks.push(`Check the health endpoint ${say(a.healthEndpoint)} after each deployment.`);
+  if (say(a.healthEndpoint)) tasks.push(['Check the health endpoint after each deployment.', `Endpoint: ${say(a.healthEndpoint)}.`]);
   return tick(tasks);
 }
 
@@ -282,7 +283,7 @@ function securityMilestone(a) {
   const named = SCAN_NAMES.filter(([id]) => scans.includes(id)).map(([, n]) => n);
   return `### M2 Security\n\n${tick([
     'Turn on GitHub private vulnerability reporting.',
-    ...(named.length ? [`Read the ${listOf(named)} results and fix what they report.`] : []),
+    ...(named.length ? [['Read the scan results and fix what they report.', `Scans: ${listOf(named)}.`]] : []),
   ])}\n\n`;
 }
 

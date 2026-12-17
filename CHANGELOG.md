@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Plan pages: a wide diagram is no longer shrunk until its text is unreadable. A left-to-right flowchart that does not fit is drawn top to bottom, any other wide diagram scrolls, and table columns no longer break inside a word.
+- Plan pages are made to be read at a glance: collapsible stages and decisions, one header per task with its details one click deeper, risk traffic lights, and a light/dark switch. Plan tasks are written as `- [ ] **<header>.** <details>`; setup generates them that way.
 
 ## 0.6.2 - 2026-12-17
 
