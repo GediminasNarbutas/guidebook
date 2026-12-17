@@ -61,8 +61,26 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 .cards { display: grid; gap: .6rem; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .8rem; }
 .card time { font-weight: 600; margin-right: .4rem; color: var(--accent); }
+.card .num { font-weight: 600; color: var(--muted); }
+@media (min-width: 48rem) {
+  .milestone > summary { display: flex; align-items: center; gap: .5rem; }
+  .milestone > summary::-webkit-details-marker { display: none; }
+  .milestone > summary::before { content: "\25B8"; flex: none; width: 1rem; }
+  .milestone[open] > summary::before { content: "\25BE"; }
+  .milestone > summary > h3 { flex: 1; min-width: 0; }
+  .ms-progress { width: 16rem; flex: none; display: flex; align-items: center; justify-content: flex-end; gap: .5rem; margin-left: 0; }
+  .ms-progress progress { width: 9rem; max-width: none; }
+  .ms-progress > span { min-width: 4.5rem; }
+}
 @media (min-width: 70rem) { pre.mermaid { margin-inline: -4rem; } }
 @media (max-width: 480px) { main { padding: .5rem; } .milestone, .decisions { padding: .25rem .6rem .5rem; } }
+@media (max-width: 480px) {
+  table.risk thead { display: none; }
+  table.risk tr { display: flex; flex-direction: column; padding: .5rem .6rem; border-bottom: 1px solid var(--line); }
+  table.risk td { display: block; border: 0; padding: .15rem 0; }
+  table.risk td.level { order: -1; }
+  table.risk td[data-label]::before { content: attr(data-label); display: block; font-size: .75rem; color: var(--muted); }
+}
 </style>
 </head>
 <body>

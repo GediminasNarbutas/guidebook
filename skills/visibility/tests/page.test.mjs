@@ -134,9 +134,13 @@ async function browser(markdown, { source = '', naturalWidth = () => 900, width 
     initialize(o) { themes.push(o.theme); },
     async run() { texts.push(pre.textContent); svg = { viewBox: { baseVal: { width: naturalWidth(pre.textContent) } }, style: {} }; },
   };
+  const state = { dark };
+  const mq = { get matches() { return state.dark; }, addEventListener(t, f) { this.change = f; } };
+  const observers = [];
   const win = {
     mermaid: source ? mermaid : undefined,
-    matchMedia: () => ({ matches: dark }),
+    matchMedia: () => mq,
+    MutationObserver: class { constructor(f) { observers.push(f); } observe() {} },
     localStorage: { setItem(k, v) { if (blockStorage) throw new Error('blocked'); stored[k] = v; } },
     location: { hash },
     addEventListener(t, f) { listeners[t] = f; },
@@ -148,7 +152,7 @@ async function browser(markdown, { source = '', naturalWidth = () => 900, width 
     addEventListener(t, f) { listeners[t] = f; },
   };
   const ready = await new Function('window', 'document', `return ${script}`)(win, doc);
-  return { texts, themes, stored, opened, listeners, button, root, pre, ready, get minWidth() { return svg.style.minWidth; }, set width(w) { pre.clientWidth = w; } };
+  return { texts, themes, stored, opened, listeners, button, root, pre, ready, state, mq, observers, get minWidth() { return svg.style.minWidth; }, set width(w) { pre.clientWidth = w; } };
 }
 const drawn = async (source, naturalWidth) => {
   const b = await browser(`# T\n\n\`\`\`mermaid\n${source}\n\`\`\`\n`, { source, naturalWidth });
@@ -199,8 +203,52 @@ test('milestone state is done, current or waiting', () => {
 
 test('decisions render as dated cards', () => {
   const h = page(SAMPLE);
-  const cards = [...h.matchAll(/<div class="card decision"><time>(\d{4}-\d\d-\d\d)<\/time>/g)].map((m) => m[1]);
-  assert.deepEqual(cards, ['2026-12-10', '2026-12-11']);
+  const cards = [...h.matchAll(/<div class="card decision"><span class="num">(\d+) ·<\/span> <time>(\d{4}-\d\d-\d\d)<\/time>/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(cards, [['1', '2026-12-10'], ['2', '2026-12-11']]);
+  const numbered = page('# T\n\n## Decisions\n\n23. 2026-12-12, owner: kept.\n24. 2026-12-13, owner: next.\n\n- 2026-12-14, owner: bullet.\n');
+  assert.deepEqual([...numbered.matchAll(/<span class="num">(\d+) ·/g)].map((m) => m[1]), ['23', '24'], 'the source number, and none for a bullet');
+  assert.ok(numbered.includes('<div class="card decision"><time>2026-12-14</time>'));
+});
+
+test('the Decisions count is the dated items only', () => {
+  const h = page('# T\n\n## Decisions\n\n1. 2026-12-10, owner: a.\n2. 2026-12-11, owner: b.\n\nOther:\n\n- not a decision\n- nor this\n');
+  assert.match(h, /<span class="count">\(2\)<\/span>/);
+});
+
+test('a stage summary lines its bar up in a right column on wide screens, with the triangle kept', () => {
+  const h = page(STAGES);
+  assert.match(h, /@media \(min-width: 48rem\) \{[^@]*\.milestone > summary \{[^}]*display: flex/);
+  assert.match(h, /\.milestone > summary::before \{[^}]*content/);
+  assert.match(h, /\.milestone\[open\] > summary::before \{[^}]*content/);
+  assert.match(h, /\.ms-progress \{[^}]*width: 16rem/);
+});
+
+test('a system theme change with no stored choice, or a data-theme change from outside, updates the label and the diagrams', async () => {
+  const md = '# T\n\n```mermaid\nflowchart TB\n  A --> B\n```\n';
+  const b = await browser(md, { source: 'flowchart TB\n  A --> B' });
+  assert.deepEqual([b.button.textContent, b.themes], ['Dark', ['default']]);
+  b.state.dark = true;
+  await b.mq.change();
+  assert.deepEqual([b.button.textContent, b.themes], ['Light', ['default', 'dark']]);
+  b.root.dataset.theme = 'light';
+  await b.observers[0]();
+  assert.deepEqual([b.button.textContent, b.themes], ['Dark', ['default', 'dark', 'default']]);
+  await b.mq.change();
+  assert.equal(b.themes.length, 3, 'an unchanged theme is not redrawn');
+  await b.button.click();
+  assert.deepEqual([b.themes.length, b.button.textContent], [4, 'Light'], 'a click redraws once');
+  await b.observers[0]();
+  assert.equal(b.themes.length, 4, 'the observer after a click does nothing more');
+});
+
+test('a table with a risk column stacks on a phone: level first, then the risk, other columns labelled', () => {
+  const h = page('# T\n\n| Risk | Likelihood | Mitigation |\n|---|---|---|\n| a | High | fix it |\n');
+  assert.match(h, /<table class="risk">/);
+  assert.match(h, /<tr><td>a<\/td><td class="level"><span class="badge high">[^]*?<\/span><\/td><td data-label="Mitigation">fix it<\/td><\/tr>/);
+  assert.match(h, /@media \(max-width: 480px\) \{[^@]*table\.risk tr \{[^}]*display: flex/);
+  assert.match(h, /table\.risk td\.level \{[^}]*order: -1/);
+  assert.match(h, /table\.risk td\[data-label\]::before \{[^}]*content: attr\(data-label\)/);
+  assert.ok(!page('# T\n\n| A | B |\n|---|---|\n| 1 | 2 |\n').includes('class="risk"'));
 });
 
 test('title comes first, then the claude:search meta under 600 characters', () => {
@@ -343,7 +391,8 @@ test('a task shows its header; the details sit in a nested details block', () =>
 test('a task without a bold lead uses its first sentence, ending at ". ", ": " or "; " outside backticks', () => {
   const sum = (md) => /<li class="task"><input type="checkbox" disabled> <details><summary>(.*?)<\/summary>(.*?)<\/details>/.exec(page(`# T\n\n- [ ] ${md}\n`));
   assert.deepEqual(sum('Run `a. b` now. Then stop.').slice(1), ['Run <code>a. b</code> now.', '<p>Then stop.</p>']);
-  assert.deepEqual(sum('Add a file: it holds x.').slice(1), ['Add a file', '<p>it holds x.</p>']);
+  assert.deepEqual(sum('Add a workflow file for CI: it holds x.').slice(1), ['Add a workflow file for CI', '<p>it holds x.</p>']);
+  assert.equal(sum('Add a file: it holds x. More.')[1], 'Add a file: it holds x.', 'a colon after under 20 characters is no end');
   assert.deepEqual(sum('Do one; do two.').slice(1), ['Do one', '<p>do two.</p>']);
   const long = `${'word '.repeat(40)}end. Next.`;
   const m = sum(long);
@@ -364,8 +413,12 @@ test('a long paragraph, quote and decision fold to their first sentence; short o
   const h = page(`# T\n\n${long}\n\n> ${long}\n\n## Decisions\n\n1. 2026-12-10, owner: ${long}\n2. 2026-12-11, owner: short.\n`);
   assert.match(h, /<details class="fold"><summary>First part\.<\/summary><p>First part\. more words/);
   assert.match(h, /<blockquote>\n?<details class="fold"><summary>First part\.<\/summary>/);
-  assert.match(h, /<details class="card decision"><summary><time>2026-12-10<\/time> owner<\/summary>/);
-  assert.match(h, /<div class="card decision"><time>2026-12-11<\/time> owner: short\.<\/div>/);
+  assert.match(h, /<details class="card decision"><summary><span class="num">1 ·<\/span> <time>2026-12-10<\/time> owner: First part\.<\/summary>/);
+  assert.match(h, /<div class="card decision"><span class="num">2 ·<\/span> <time>2026-12-11<\/time> owner: short\.<\/div>/);
+  const label = page(`# T\n\n${'Goal: '}${'word '.repeat(60)}end. Next.\n`);
+  assert.ok(label.includes('<summary>Goal: word word'), 'a fold does not end at a colon');
+  const semi = page(`# T\n\n${'Part one; '}${'word '.repeat(60)}\n`);
+  assert.ok(semi.includes('<summary>Part one</summary>'), 'a fold ends at a semicolon');
   assert.ok(!/<details class="fold">/.test(page('# T\n\nA short paragraph.\n')));
 });
 
@@ -387,9 +440,9 @@ test('risk levels get a dot and the word, and rows are ordered High, Medium, Low
   const h = page('# T\n\n| Risk | Likelihood | Impact |\n|---|---|---|\n| a | Low | High |\n| b | Happened | Low |\n| c | High | Low |\n| d | Medium | Medium |\n| e | High | High |\n| f | soon | x |\n');
   const rows = [...h.matchAll(/<tr><td>(\w)<\/td>/g)].map((m) => m[1]);
   assert.deepEqual(rows, ['c', 'e', 'd', 'a', 'b', 'f']);
-  assert.match(h, /<td><span class="badge high"><span class="dot" aria-hidden="true"><\/span>High<\/span><\/td>/);
+  assert.match(h, /<td class="level" data-label="Likelihood"><span class="badge high"><span class="dot" aria-hidden="true"><\/span>High<\/span><\/td>/);
   for (const level of ['medium', 'low', 'happened']) assert.ok(h.includes(`class="badge ${level}"`), level);
-  assert.ok(h.includes('<td>soon</td>'), 'an unknown value stays plain');
+  assert.ok(h.includes('data-label="Likelihood">soon</td>'), 'an unknown value stays plain');
   const other = page('# T\n\n| Name | Note |\n|---|---|\n| z | High |\n| a | Low |\n');
   assert.ok(!other.includes('class="badge') && other.indexOf('<td>z</td>') < other.indexOf('<td>a</td>'));
 });

@@ -35,17 +35,26 @@
     refresh(false);
   }
 
+  // The label and the diagrams follow the theme in force, however it changed: the button, the system setting or data-theme set from outside.
   const button = document.getElementById('theme');
+  let shown = dark();
   const label = () => { button.textContent = dark() ? 'Light' : 'Dark'; };
+  const sync = () => {
+    if (dark() === shown) return undefined;
+    shown = dark();
+    label();
+    return diagrams.length ? refresh(false) : undefined;
+  };
   button.hidden = false;
   label();
   button.addEventListener('click', () => {
     const next = dark() ? 'light' : 'dark';
     root.dataset.theme = next;
     try { window.localStorage.setItem(KEY, next); } catch (e) { /* storage blocked: the choice lasts for this visit */ }
-    label();
-    return diagrams.length ? refresh(false) : undefined;
+    return sync();
   });
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', sync);
+  new window.MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 
   // A link to a heading inside a closed block opens the blocks around it.
   const reveal = () => {

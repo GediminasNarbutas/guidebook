@@ -95,7 +95,7 @@ function parse(text) {
         const deeper = m && items.length && indent(lines[i]) > base;
         if (m && !deeper && (/\d/.test(m[1]) !== ordered || indent(lines[i]) < base)) break;
         const last = items.at(-1);
-        if (deeper) { last.sub.push(lines[i]); i++; } else if (m) { items.push({ text: m[2], sub: [] }); i++; } else if (/^\s{2,}\S/.test(lines[i]) && items.length) {
+        if (deeper) { last.sub.push(lines[i]); i++; } else if (m) { items.push({ text: m[2], num: ordered ? parseInt(m[1], 10) : null, sub: [] }); i++; } else if (/^\s{2,}\S/.test(lines[i]) && items.length) {
           if (last.sub.length) last.sub[last.sub.length - 1] += ` ${lines[i].trim()}`; else last.text += ` ${lines[i].trim()}`;
           i++;
         } else if (!lines[i].trim()) {
@@ -106,7 +106,7 @@ function parse(text) {
         } else break;
       }
       const dedent = (sub) => { const min = Math.min(...sub.map(indent)); return sub.map((l) => l.slice(min)).join('\n'); };
-      blocks.push({ type: 'list', ordered, items: items.map((t) => ({ text: t.text, sub: t.sub.length ? parse(dedent(t.sub)) : [] })) });
+      blocks.push({ type: 'list', ordered, items: items.map((t) => ({ text: t.text, num: t.num, sub: t.sub.length ? parse(dedent(t.sub)) : [] })) });
     } else {
       const para = [];
       for (; i < lines.length && lines[i].trim() && (!para.length || !startsBlock(lines, i)); i++) para.push(lines[i].trim());
@@ -120,6 +120,7 @@ const TASK = /^\[( |x|X)\]\s+(.*)$/;
 const plain = (s) => s.replace(/[`*]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
 
 const DECISIONS = /^decisions$/i;
+const DATED = /^\d{4}-\d\d-\d\d\b/;
 
 // Stages are "### M<n>" headings (also M2b); their tasks run to the next heading of level 3 or less.
 // The Decisions heading learns how many decisions follow it.
@@ -134,7 +135,7 @@ function milestones(blocks) {
     if (b.type === 'heading' && b.level === 2 && DECISIONS.test(plain(b.text).trim())) { decisions = b; b.decisions = 0; }
     if (b.type === 'heading' && b.level === 3 && /^M\d+[a-z]*\b/.test(b.text)) { cur = { done: 0, total: 0 }; list.push(cur); b.ms = cur; }
     if (b.type !== 'list') continue;
-    if (decisions) decisions.decisions += b.items.length;
+    if (decisions) decisions.decisions += b.items.filter((t) => DATED.test(t.text)).length;
     for (const t of b.items) {
       const m = TASK.exec(t.text);
       if (!m) continue;
@@ -149,13 +150,14 @@ function milestones(blocks) {
 const progress = (c, cls) => (c.total ? `<div class="${cls}"><progress value="${c.done}" max="${c.total}">${c.done} of ${c.total}</progress> <span>${c.done} of ${c.total} tasks done</span></div>` : '');
 const stageBar = (c) => (c.total ? `<span class="ms-progress"><progress value="${c.done}" max="${c.total}">${c.done} of ${c.total}</progress> <span>${c.done} of ${c.total}</span></span>` : '');
 
-// The first sentence of a text: it ends at ". ", ": " or "; " outside backticks (the dot stays, the colon and semicolon go).
-function firstSentence(text) {
+// The first sentence of a text: it ends at ". ", "; " or, after at least `colonMin` characters, ": " outside backticks
+// (the dot stays, the colon and semicolon go). A label before a colon is no sentence, so folds never end at one.
+function firstSentence(text, colonMin = Infinity) {
   let code = false;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === '`') code = !code;
-    else if (!code && '.:;'.includes(c) && (i + 1 === text.length || /\s/.test(text[i + 1]))) return { head: c === '.' ? text.slice(0, i + 1) : text.slice(0, i), rest: text.slice(i + 1).trim() };
+    else if (!code && (c === ':' ? i >= colonMin : '.;'.includes(c)) && (i + 1 === text.length || /\s/.test(text[i + 1]))) return { head: c === '.' ? text.slice(0, i + 1) : text.slice(0, i), rest: text.slice(i + 1).trim() };
   }
   return { head: text, rest: '' };
 }
@@ -171,7 +173,7 @@ const cutWord = (s) => {
 function lead(text) {
   const m = /^\*\*(.+?)\*\*\s*(.*)$/s.exec(text);
   if (m) return { head: m[1], details: m[2] };
-  const { head, rest } = firstSentence(text);
+  const { head, rest } = firstSentence(text, 20);
   return head.length > HEAD_MAX ? { head: cutWord(head), details: text } : { head, details: rest };
 }
 // A text that is long folds: the first sentence stays visible, the whole text sits one click deeper.
@@ -185,8 +187,13 @@ function tableHtml(b) {
   const risk = b.head.flatMap((h, i) => (RISK_COLUMN.test(plain(h).trim()) ? [i] : []));
   const rank = (r) => { const k = LEVELS.indexOf(r[risk[0]]); return k < 0 ? LEVELS.length : k; };
   const rows = risk.length ? b.rows.map((r, i) => [r, i]).sort((x, y) => rank(x[0]) - rank(y[0]) || x[1] - y[1]).map((x) => x[0]) : b.rows;
-  const cell = (c, i) => `<td>${risk.includes(i) && LEVELS.includes(c) ? badge(c) : inline(c)}</td>`;
-  return `<div class="tablewrap"><table>\n<thead><tr>${b.head.map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead>\n<tbody>\n${rows.map((r) => `<tr>${r.map(cell).join('')}</tr>`).join('\n')}\n</tbody>\n</table></div>`;
+  // On a phone a risk table stacks: the levels first, then the other columns, each after the first with its name as a label.
+  const cell = (c, i) => {
+    const isRisk = risk.includes(i);
+    const label = i > 0 && (!isRisk || risk.length > 1) ? ` data-label="${esc(plain(b.head[i]))}"` : '';
+    return `<td${isRisk ? ' class="level"' : ''}${label}>${isRisk && LEVELS.includes(c) ? badge(c) : inline(c)}</td>`;
+  };
+  return `<div class="tablewrap"><table${risk.length ? ' class="risk"' : ''}>\n<thead><tr>${b.head.map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead>\n<tbody>\n${rows.map((r) => `<tr>${r.map(cell).join('')}</tr>`).join('\n')}\n</tbody>\n</table></div>`;
 }
 
 function taskHtml(t, m, state) {
@@ -200,14 +207,15 @@ function taskHtml(t, m, state) {
 
 function decisionHtml(t, state) {
   const m = /^(\d{4}-\d\d-\d\d)\b[,\s]*(.*)$/.exec(t.text);
-  const [date, text] = m ? [`<time>${m[1]}</time> `, m[2]] : ['', t.text];
+  const num = t.num === null ? '' : `<span class="num">${t.num} ·</span> `;
+  const [date, text] = m ? [`${num}<time>${m[1]}</time> `, m[2]] : ['', t.text];
   const subs = t.sub.map((s) => blockHtml(s, state)).join('\n');
   if (text.length <= FOLD_MIN && !subs) return `<div class="card decision">${date}${inline(text)}</div>`;
   return `<details class="card decision"><summary>${date}${inline(cutWord(firstSentence(text).head))}</summary><p>${inline(text)}</p>${subs}</details>`;
 }
 
 function listHtml(b, state) {
-  if (state.inDecisions && b.items.some((t) => /^\d{4}-\d\d-\d\d\b/.test(t.text))) return `<div class="cards">\n${b.items.map((t) => decisionHtml(t, state)).join('\n')}\n</div>`;
+  if (state.inDecisions && b.items.some((t) => DATED.test(t.text))) return `<div class="cards">\n${b.items.map((t) => decisionHtml(t, state)).join('\n')}\n</div>`;
   const tag = b.ordered ? 'ol' : 'ul';
   const lis = b.items.map((t) => {
     const m = TASK.exec(t.text);
