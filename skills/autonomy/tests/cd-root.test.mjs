@@ -79,6 +79,15 @@ test('cd to the root at level ask asks as a plain push does', { skip: skipGit },
   assert.equal(decide('git push origin feat/x', ROOT, 'ask'), 'ask');
 });
 
+test('cd to the root, then the push in a group, is judged as the push alone', { skip: skipGit }, () => {
+  const grouped = (push) => `cd ${slashed} && (${push})`;
+  for (const [level, expected] of [['ask', 'ask'], ['push', 'pass'], ['merge', 'pass']]) {
+    assert.equal(decide(grouped('git push origin feat/x'), ROOT, level), expected, level);
+    assert.equal(decide(grouped(`git push origin ${DEFAULT}`), ROOT, level), 'deny', level);
+    assert.equal(decide(grouped('git push --force origin feat/x'), ROOT, level), 'deny', level);
+  }
+});
+
 rows('cd elsewhere', [
   `cd ${slashed}/sub && git push origin feat/x`,
   `cd ${other} && git push origin feat/y`,
@@ -86,7 +95,7 @@ rows('cd elsewhere', [
   'cd .. && git push origin feat/x',
   'cd . && git push origin feat/x',
 ], 'deny');
-// round eight: a path that starts with a dash or goes back up after a named folder, and a second cd, are not a shape
+// a path that starts with a dash or goes back up after a named folder, and a second cd, are not a shape
 // that is sent back either: they ask, as on main
 rows('cd elsewhere, a dash path, a path back up after a folder, or two cds', [
   `cd ${slashed}/.. && git push origin feat/x`,
@@ -157,7 +166,7 @@ rows('cd to the root, not the first command, unclear', [
   `cd ${R} && cd ${R} && git push origin feat/x`,
   `cd ${R} && cd sub && git push origin feat/x`,
 ], 'ask');
-// in another repository every other command in the text must be a cd: a group or another program asks
+// only one cd and the push may stand in the text: a group around the cd or another program asks
 rows('cd to the root, not the first command, another program or a group', [
   `(cd ${R} && git push origin feat/x)`,
   `{ cd ${R} && git push origin feat/x; }`,

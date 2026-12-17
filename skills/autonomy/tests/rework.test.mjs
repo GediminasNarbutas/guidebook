@@ -518,7 +518,7 @@ test('more setup files, and a trailing dot or space in any part of a name, keep 
 });
 
 // ---- round seven: exact shapes only
-test('another repository: only cds and the push, nothing around it, are sent back', { skip: skipGit }, () => {
+test('another repository: only one cd and the push, nothing around it, is sent back', { skip: skipGit }, () => {
   const o = fwd(OTHER);
   for (const command of [
     '../o || git push origin feature/x',
