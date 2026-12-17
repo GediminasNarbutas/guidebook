@@ -1738,6 +1738,7 @@ export function isConfigPath(file, cwd) {
 const CONFIG_FILE = {
   gitReads: /(?:)/,
   gitAdds: true,
+  gitIgnores: true,
   dir: /\.guidebook/,
   refers: /\.guidebook\/config\.json|\.guidebook\/?[^\s]{0,40}[*?[$]/,
   apart: (t) => t.includes('config.json') || /\.guidebook[^\s]{0,40}[*?[$]/.test(t),
@@ -1780,11 +1781,12 @@ const pureRead = (command) => ['bash', 'ps'].every((mode) => {
 
 const GIT_READ = /^\s*git(?:\.exe)?(?:\s+(?:--no-pager|-c\s+\S+))*\s+(?:diff|show|log|status|blame)(?=\s|$)/;
 const GIT_ADD = /^\s*git(?:\.exe)?(?:\s+(?:--no-pager|-c\s+\S+))*\s+add(?=\s|$)/;
+const GIT_CHECK_IGNORE = /^\s*git(?:\.exe)?(?:\s+(?:--no-pager|-c\s+\S+))*\s+check-ignore(?=\s|$)/;
 // -p, -i and -e, also combined or as long options: they can change what is staged by hand
 const BY_HAND = /\s(?:-[a-z]*[pie]|--[pie])/;
 
 // true when a shell command names the file and is not clearly a pure read (or, with runs, a plugin script run)
-function writesTo(command, { dir, refers, apart, runs, gitReads, gitAdds }) {
+function writesTo(command, { dir, refers, apart, runs, gitReads, gitAdds, gitIgnores }) {
   let text = String(command).toLowerCase().replace(/\\/g, '/').replace(/\/(\.\/)+/g, '/');
   if (!dir.test(text)) return false;
   if (runs) text = text.replace(/\s2>&1(?![\w&])/g, '');
@@ -1796,6 +1798,7 @@ function writesTo(command, { dir, refers, apart, runs, gitReads, gitAdds }) {
     found = true;
     if (gitReads?.test(ch) && GIT_READ.test(ch) && !/>|\s--ou/.test(ch)) continue; // --output writes
     if (gitAdds && GIT_ADD.test(ch) && !BY_HAND.test(ch) && !/>/.test(ch)) continue;
+    if (gitIgnores && GIT_CHECK_IGNORE.test(ch) && !/>/.test(ch)) continue; // a read: it only says whether a path is ignored
     const first = ch.split(/[\s\u200b]+/).find((x) => x) || '';
     if (!READERS.has(exeName(first)) || /[>]/.test(ch)) return true;
   }
