@@ -117,6 +117,33 @@ test('a mermaid fence keeps its source and the page loads only the pinned url wi
   assert.ok(scripts[0][0].includes('crossorigin="anonymous"'));
 });
 
+// runs the page's own diagram script against a stand-in for the browser and returns what was drawn
+async function drawn(source, naturalWidth) {
+  const script = /<script>(if \(window\.mermaid\)[\s\S]*?)<\/script>/.exec(page(`# T\n\n\`\`\`mermaid\n${source}\n\`\`\`\n`))[1];
+  const texts = [];
+  let svg = null;
+  const pre = { textContent: `${source}\n`, clientWidth: 800, removeAttribute() {}, querySelector: () => svg };
+  const mermaid = {
+    initialize() {},
+    async run() { texts.push(pre.textContent); svg = { viewBox: { baseVal: { width: naturalWidth(pre.textContent) } }, style: {} }; },
+  };
+  await new Function('window', 'mermaid', 'document', 'matchMedia', `return ${script.replace('if (window.mermaid) ', '')}`)(
+    { mermaid }, mermaid, { querySelectorAll: () => [pre] }, () => ({ matches: false }));
+  return { texts, minWidth: svg.style.minWidth };
+}
+
+test('a left-to-right diagram too wide to read is drawn top to bottom', async () => {
+  const { texts, minWidth } = await drawn('flowchart LR\n  A --> B', (t) => (t.includes('LR') ? 1600 : 300));
+  assert.deepEqual(texts.map((t) => t.split('\n')[0]), ['flowchart LR', 'flowchart TB']);
+  assert.equal(minWidth, '225px');
+});
+
+test('a diagram that fits keeps its direction, and one that stays wide scrolls instead of shrinking', async () => {
+  assert.deepEqual((await drawn('flowchart LR\n  A --> B', () => 900)).texts.length, 1);
+  const wide = await drawn('flowchart TB\n  A --> B', () => 2000);
+  assert.deepEqual([wide.texts.length, wide.minWidth], [1, '1500px']);
+});
+
 test('a plan without a mermaid fence loads no script from anywhere', () => {
   assert.ok(!/<script[^>]*\bsrc=/.test(page('# T\n\ntext\n')));
 });

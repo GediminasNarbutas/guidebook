@@ -148,6 +148,26 @@ function listHtml(b, inDecisions) {
   return `<${tag}>\n${lis.join('\n')}\n</${tag}>`;
 }
 
+// The page's diagram script. Mermaid shrinks a wide diagram until it fits, text included. Here no diagram goes below
+// 3/4 of its size (16px text stays 12px): a left-to-right flowchart that would is drawn top to bottom, any other scrolls.
+const DRAW = `if (window.mermaid) (async () => {
+  const MIN = 0.75, PADDING = 24;
+  mermaid.initialize({ startOnLoad: false, theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default' });
+  for (const pre of document.querySelectorAll('pre.mermaid')) {
+    const source = pre.textContent;
+    const draw = async (text) => {
+      pre.removeAttribute('data-processed');
+      pre.textContent = text;
+      await mermaid.run({ nodes: [pre], suppressErrors: true });
+      return pre.querySelector('svg');
+    };
+    const least = (svg) => svg.viewBox.baseVal.width * MIN;
+    let svg = await draw(source);
+    if (svg && least(svg) > pre.clientWidth - PADDING && /^\\s*(flowchart|graph)\\s+LR\\b/.test(source)) svg = await draw(source.replace('LR', 'TB'));
+    if (svg) svg.style.minWidth = least(svg) + 'px';
+  }
+})();`;
+
 // Markdown and a pin entry {url, integrity} -> the whole page.
 export function render(markdown, pin) {
   const text = lf(markdown);
@@ -197,7 +217,7 @@ export function render(markdown, pin) {
     hash: textHash(markdown),
     body: out.join('\n'),
     mermaid: mermaid
-      ? `<script src="${esc(pin.url)}" integrity="${esc(pin.integrity)}" crossorigin="anonymous"></script>\n<script>if (window.mermaid) { mermaid.initialize({ startOnLoad: false, theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default' }); mermaid.run({ querySelector: 'pre.mermaid' }); }</script>`
+      ? `<script src="${esc(pin.url)}" integrity="${esc(pin.integrity)}" crossorigin="anonymous"></script>\n<script>${DRAW}</script>`
       : '',
   };
   return read(path.join(HERE, 'templates', 'page.html.tmpl')).replace(/\{\{(\w+)\}\}/g, (_, k) => values[k]);

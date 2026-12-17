@@ -21,9 +21,12 @@ code { background: var(--code); padding: .1em .3em; border-radius: 4px; font: .9
 pre { background: var(--code); padding: .75rem; border-radius: 6px; overflow-x: auto; }
 pre code { background: none; padding: 0; }
 pre.mermaid { white-space: pre; }
+pre.mermaid svg { display: block; margin: 0 auto; }
 .tablewrap { overflow-x: auto; margin: 1rem 0; border: 1px solid var(--line); border-radius: 6px; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; vertical-align: top; padding: .4rem .6rem; border-bottom: 1px solid var(--line); }
+th, td { overflow-wrap: break-word; } /* a column is never narrower than its longest word; code may still break */
+td code { overflow-wrap: anywhere; }
 th { background: var(--card); }
 ul, ol { padding-left: 1.5rem; }
 li.task { list-style: none; margin-left: -1.25rem; }
@@ -38,6 +41,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 .cards { display: grid; gap: .6rem; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .8rem; }
 .card time { font-weight: 600; margin-right: .4rem; color: var(--accent); }
+@media (min-width: 70rem) { pre.mermaid { margin-inline: -4rem; } }
 @media (max-width: 480px) { main { padding: .5rem; } .milestone { padding: .25rem .6rem .5rem; } }
 </style>
 </head>
@@ -241,6 +245,22 @@ Roles: Haiku (<code>guidebook:chore-runner</code>) for the version task; Opus ma
 </ul>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js" integrity="sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2" crossorigin="anonymous"></script>
-<script>if (window.mermaid) { mermaid.initialize({ startOnLoad: false, theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default' }); mermaid.run({ querySelector: 'pre.mermaid' }); }</script>
+<script>if (window.mermaid) (async () => {
+  const MIN = 0.75, PADDING = 24;
+  mermaid.initialize({ startOnLoad: false, theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default' });
+  for (const pre of document.querySelectorAll('pre.mermaid')) {
+    const source = pre.textContent;
+    const draw = async (text) => {
+      pre.removeAttribute('data-processed');
+      pre.textContent = text;
+      await mermaid.run({ nodes: [pre], suppressErrors: true });
+      return pre.querySelector('svg');
+    };
+    const least = (svg) => svg.viewBox.baseVal.width * MIN;
+    let svg = await draw(source);
+    if (svg && least(svg) > pre.clientWidth - PADDING && /^\s*(flowchart|graph)\s+LR\b/.test(source)) svg = await draw(source.replace('LR', 'TB'));
+    if (svg) svg.style.minWidth = least(svg) + 'px';
+  }
+})();</script>
 </body>
 </html>

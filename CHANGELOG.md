@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Plan pages: a wide diagram is no longer shrunk until its text is unreadable. A left-to-right flowchart that does not fit is drawn top to bottom, any other wide diagram scrolls, and table columns no longer break inside a word.
+
 ## 0.6.2 - 2026-12-17
 
 Changed:
