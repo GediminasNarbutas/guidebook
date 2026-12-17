@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head><title>Guidebook learning loop: build plan</title>
-<meta name="claude:search" content="Guidebook learning loop: build plan. 37 of 47 tasks done in 6 milestones.">
-<meta name="guidebook:hash" content="911f98600ae8a688234b92a22dab116f9d920294a598ace633c670fa1fe49956">
+<meta name="claude:search" content="Guidebook learning loop: build plan. 37 of 48 tasks done in 6 milestones.">
+<meta name="guidebook:hash" content="7c36a7c6eec8dd09199cc10386229cd8689083482b66791da30b5b536b4fdb94">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -48,7 +48,7 @@ progress { width: 12rem; max-width: 60%; height: .8rem; vertical-align: middle; 
 <body>
 <main>
 <h1 id="guidebook-learning-loop-build-plan">Guidebook learning loop: build plan</h1>
-<div class="plan-progress"><progress value="37" max="47">37 of 47</progress> <span>37 of 47 tasks done</span></div>
+<div class="plan-progress"><progress value="37" max="48">37 of 48</progress> <span>37 of 48 tasks done</span></div>
 <blockquote>
 <p>Plan artifact · ECC plan flow · source design <code>docs/specs/2026-12-12-learning-design.md</code> · owner answers recorded 2026-12-12, design approved by the owner 2026-12-12 (F1 to F4 as recommended) · owner answers of 2026-12-14 recorded as decisions 17 to 23 and 26 to 36, of 2026-12-15 as decisions 37 to 40, of 2026-12-16 and 2026-12-17 as decisions 41 to 44, main-session decisions 24 and 25 · 0.6.0 merged, tagged and installed 2026-12-14; open: see M5</p>
 </blockquote>
@@ -167,7 +167,7 @@ Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:secur
 </section>
 <section class="milestone current">
 <h3 id="m5-release-and-install-push-and-pull-request-go-unasked-in-this-repository-decision-23-merge-tag-release-and-publish-ask-first">M5 Release and install (push and pull request go unasked in this repository, decision 23; merge, tag, release and publish ask first)</h3>
-<div class="ms-progress"><progress value="13" max="17">13 of 17</progress> <span>13 of 17 tasks done</span></div>
+<div class="ms-progress"><progress value="13" max="18">13 of 18</progress> <span>13 of 18 tasks done</span></div>
 <ul>
 <li class="task done"><input type="checkbox" disabled checked> Version <code>0.6.0</code> in <code>.claude-plugin/plugin.json</code> and <code>package.json</code>; set the release date on the <code>## 0.6.0</code> heading in <code>CHANGELOG.md</code>. Done: <code>claude plugin validate .</code> and <code>npm test</code> pass.</li>
 <li class="task done"><input type="checkbox" disabled checked> The two gate reviews (decision 27) on the diff added since <code>853374b</code>, in parallel: a mid to senior engineer on Opus through <code>guidebook:gate-reviewer</code>, a senior security expert on Opus through <code>ecc:security-reviewer</code>. HIGH and CRITICAL go through the failure loop, and the reviewer that found one checks the fix. Done: no HIGH or CRITICAL finding open; MEDIUM and LOW fixed or listed in the pull request.</li>
@@ -183,6 +183,7 @@ Roles: Opus (main session, <code>guidebook:gate-reviewer</code>, <code>ecc:secur
 <li class="task done"><input type="checkbox" disabled checked> Guard follow-up (decision 40): each ask message names the form that would pass, such as &quot;name the push target&quot; or &quot;run the program in a separate call&quot;, so the agent reworks the command instead of asking. Test first, reviews.</li>
 <li>Changed by decision 41: an unclear command with a known clear form is denied and sent back with that form, not asked. Only exact shapes are sent back; everything else asks as before, and nothing that is blocked or needs the owner is hidden. Shapes and forms: <code>skills/autonomy/limits.md</code>.</li>
 <li class="task done"><input type="checkbox" disabled checked> Release 0.6.2 (pull requests 20 and 21, decision 44) after the owner approved: version, changelog date, tag <code>guidebook--v0.6.2</code> on green <code>main</code>, the Windows PC updated, the merged branches deleted.</li>
+<li class="task"><input type="checkbox" disabled> <strong>Plan pages the owner can read at a glance.</strong> Decision 45. <code>skills/visibility/page.mjs</code> and its template: collapsible stages, task headers with folded details, risk colours, a light/dark switch; the approved rule text in standing rule 11, <code>guidebook:visibility</code>, <code>agents/planner.md</code> and the setup plan template; headers for the tasks of the learning, visibility and addons plans. Test first; pages looked at in a browser before the pull request.</li>
 <li class="task"><input type="checkbox" disabled> Issue 19, part 1, guard fixes (decisions 42 and 43), its own change after the decision 40 tasks. Test first, engineer and security reviews, <code>limits.md</code> updated; every outward, destructive and settings check stays as it is. In this order:</li>
 </ul>
 <ol>
@@ -246,6 +247,7 @@ Roles: Haiku (<code>guidebook:chore-runner</code>) for the version task; Opus ma
 <div class="card decision"><time>2026-12-16</time> owner, after a needless approval prompt for a reviewer&#39;s script and the question whether temporary files belong in an ignored folder inside the repository: &quot;keep the temp folder and fix the cause&quot;. The cause was the variable in the script path, not the folder: with the path written out, the guard passes it in both places. Not chosen: a temporary or worktree folder inside the repository (<code>npm test</code> would also run the test files of the copies in it).</div>
 <div class="card decision"><time>2026-12-17</time> owner, on issue 19 (https://github.com/GediminasNarbutas/guidebook/issues/19): &quot;yes, finish this PR as part of #19; then target #19 - because constant approvals for random, non-human readable scripts execution is time wasting and distracting; agents must negotiate with orchestrator and solve on their own, follow guardrails&quot;. The order the owner said yes to: guard fixes, then worktree and agent guidance, then a separate design for scope mode; all before the &quot;this machine only&quot; setup mode (decision 39) and GitHub Pages. A command is never disguised to get past the guard.</div>
 <div class="card decision"><time>2026-12-17</time> owner, after pull request 20 was merged: &quot;release 0.6.2 and delete the merged branches&quot;. 0.6.2 holds the guard change of decisions 40 and 41 and is released before the issue 19 fixes. The dev VM is deferred, in the owner&#39;s words: &quot;in current session - ignore devbox/vm&quot;; its update stays an open task.</div>
+<div class="card decision"><time>2026-12-17</time> owner, on the plan pages: &quot;always check html and other visual content for usability&quot;; &quot;do not add too much text information for the user&quot;; stages &quot;must be collapsable/expandable&quot;, collapsed with &quot;number of tasks done/total and progress bar&quot;, expanded with &quot;all of the tasks listed with a clear header/sentence/summary&quot;; &quot;details can be kept for agents, but only what is essential&quot;; &quot;all of this must also be added/updated to guidebook skills&quot;; &quot;risks section should also carry some traffic light principle&quot;. On the shown wording for standing rule 11, the visibility skill and the planner: &quot;approve, but dark/light should be as a button/switch&quot;. Only the current stage starts open.</div>
 </div>
 <p>Planner decisions (2026-12-12, not the owner&#39;s):</p>
 <ul>
