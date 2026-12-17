@@ -330,6 +330,11 @@ const PROG_KEY = new RegExp('^(core\\.(editor|pager|sshcommand|fsmonitor|askpass
 const TARGET_KEY = /^(remote\..+|push\..+|branch\.(?!.*\.description$).+|url\..+)$/i;
 const PUSHES = /\bpush\b(?![.\w=-])/i;
 const PROG_LABEL = 'A git setting that names a program to run or changes where a push goes';
+// Bash only: GIT_SSH_COMMAND set to `ssh` with only -o options from this exact list does not name another program. SSH_VALUE
+// is the whole value; SSH_ASSIGN the whole assignment in the raw text: quoted once, then a space, `;` or the end
+const SSH_VALUE = String.raw`ssh(?: -o (?:ServerAlive(?:Interval|CountMax)=\d+|ConnectTimeout=\d+|BatchMode=yes))+`;
+const SSH_ASSIGN = new RegExp(String.raw`(^|[\s;&|(])GIT_SSH_COMMAND=(?:"${SSH_VALUE}"|'${SSH_VALUE}')(?=[ ;]|$)`, 'g');
+const SSH_WHOLE = new RegExp(`^GIT_SSH_COMMAND=${SSH_VALUE}$`);
 const PROG_ENV = /(^|[\s;&|(:])(GIT_EDITOR|GIT_PAGER|GIT_SSH_COMMAND|GIT_SSH|GIT_SEQUENCE_EDITOR|GIT_EXTERNAL_DIFF|GIT_ASKPASS|GIT_PROXY_COMMAND|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_\d+|GIT_CONFIG_VALUE_\d+|GIT_CONFIG_PARAMETERS|GIT_CONFIG_GLOBAL|GIT_CONFIG_SYSTEM|GIT_CONFIG|RIPGREP_CONFIG_PATH)\s*=/i;
 // git commands that move HEAD or change a push target: a later push with no refspec, HEAD or @ is unresolved
 function movesHead(sub, rest, defaults) {
@@ -1324,7 +1329,7 @@ function evalSegment(words, c, depth, weak, out) {
       const val = w.v.slice(am[0].length);
       const spaced = [...val].some(isSep);
       // c="git push origin f": the value may be run later, so judge it as a weak finding
-      if (spaced) evalString(val, c, depth + 1, true, out);
+      if (spaced && !(!c.resplit && SSH_WHOLE.test(w.v))) evalString(val, c, depth + 1, true, out);
       // PowerShell: $r=git push origin f runs git
       if (w.v.startsWith('$') && val && !spaced) {
         ws[0] = { v: val, q: w.q, dyn: w.dyn, lit: !/[$`*?[\]{}%]/.test(val) }; continue;
@@ -1561,7 +1566,8 @@ export function classify(rawCommand, opts = {}) {
     out.push(F('unsure', 'stdin-code', "This writes into git's own files (hooks or config)"));
     c.complex = true;
   }
-  if (PROG_ENV.test(text) && /\b(git|rg)\b/i.test(text)) out.push(F('unsure', 'git-program', PROG_LABEL));
+  const envText = c.resplit ? text : text.replace(SSH_ASSIGN, '$1 ');
+  if (PROG_ENV.test(envText) && /\b(git|rg)\b/i.test(text)) out.push(F('unsure', 'git-program', PROG_LABEL));
   if (PS_CALL.test(text)) out.push(F('unsure', 'dynamic-command', 'This command calls a program computed at run time, which the guard cannot resolve'));
   evalString(text, c, 0, false, out);
   // catch-all: a runner, pipe, redirect, background job, subshell or unresolved finding with git or gh text
